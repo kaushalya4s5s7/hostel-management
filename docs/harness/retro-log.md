@@ -61,3 +61,17 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   (`env -u DATABASE_URL pnpm start` → exit 1).
 - **Also from that review:** `z.url` with only `protocol` accepts `postgres:SECRET` (no host);
   `z.coerce.number` accepts `0x10` and `1e3`. Both are now tested.
+
+### R8: Next.js compiles `instrumentation.ts` for the Edge runtime too
+- **Problem:** `process.exit` in `register()` gave a Turbopack warning ("not supported in the
+  Edge Runtime"), although no route uses Edge.
+- **Permanent fix:** Node-only start-up code lives in `src/server/startup.ts`, imported inside
+  the `NEXT_RUNTIME === "nodejs"` branch (the documented pattern). A build warning is worth
+  reading: ticket 10's CI build will fail on new warnings.
+
+### R9: a stray `next-server` kept the port
+- **Problem:** a manual HTTP check hit an older build: `pkill -f "next start"` doesn't match the
+  `next-server` child process, so it kept port 3999.
+- **Permanent fix:** stop servers with `pkill -f "next-server|next start"` and check the port
+  (`lsof -iTCP:<port> -sTCP:LISTEN`) before trusting a manual probe. The evaluator agent starts
+  its own server on a fresh port.

@@ -21,8 +21,13 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 |---|---|
 | `src/app/` | Next.js App Router entry (`layout.tsx`, `page.tsx`, `globals.css`): still the starter page; replaced by feature 0 `foundation` |
 | `src/proxy.ts` | Runs before every page, route and 404: stamps `X-Request-ID` (no I/O) |
-| `src/instrumentation.ts` | Server start-up: validates env, exits on a bad configuration |
+| `src/instrumentation.ts` | Server start-up hook; on Node.js calls `src/server/startup.ts` (env check, exit on failure) |
 | `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
+| `src/app/api/ready/` | `GET /api/ready`: 200/503 from `src/server/health/readiness.ts` |
+| `src/server/db/` | Drizzle schema (`schema.ts`), pooled client (`client.ts`), `checkDatabase()` (`health.ts`) |
+| `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |
+| `drizzle/` | Committed migrations, generated from `src/server/db/schema.ts`; never edited once applied |
+| `compose.yaml`, `scripts/db/` | Local Postgres 16 (port 5433, databases `hostel` and `hostel_test`), drift check, DB ping |
 | `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` mirrors its keys |
 | `src/server/errors.ts` | `Result<T>`, error codes → HTTP status, `AppError`, `action()` and `route()` wrappers |
 | `src/server/logger.ts` | pino JSON lines through `redact()` (objects and child bindings), `requestLogger()` bound to the request id |
@@ -31,9 +36,10 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/lib/pagination.ts` | `parsePagination()`: page/pageSize from search params, clamped to `MAX_PAGE_SIZE` |
 | `src/lib/redact.ts` | `redact()`: sensitive fields (any case, compound names, arrays, errors) → `[redacted]`; used by the logger and audit |
 | `src/lib/request-id.ts` | Request-id header name and validation (shared by proxy and logger) |
-| `tests/support/` | Test-only stand-ins (e.g. `server-only` for Vitest) |
+| `tests/support/` | Test-only stand-ins (`server-only`), the test database URL, global setup (reset + migrate) |
+| `tests/db/` | Integration tests against the real test database |
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |
-| `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, Vitest |
+| `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, migration drift, Vitest (exit 3 if the test database is down) |
 | `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
 | `scripts/plan.py` | Spec/ticket frontmatter validation, AC coverage, `next` / `status` |
 | `scripts/check_docs.py` | Fails on dead paths, version drift and broken structure in agent docs |
@@ -69,5 +75,6 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
 | A layer rule | `.dependency-cruiser.cjs` and the table above |
 | Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |
+| The database schema | `src/server/db/schema.ts`, then `pnpm db:generate --name <change>`; commit `drizzle/` (verify fails on drift) |
 | Add an environment variable | `src/server/env.ts` schema, `.env.example`, README table, doc 09 §9.5 |
 | Hook behaviour | `.claude/hooks/*.py` and `tests/harness/` |

@@ -1,34 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const env = vi.hoisted(() => vi.fn());
-vi.mock("@/server/env", () => ({ env }));
+const validateStartup = vi.hoisted(() => vi.fn());
+vi.mock("./server/startup", () => ({ validateStartup }));
 
 const { register } = await import("./instrumentation");
 
 describe("instrumentation register()", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    env.mockReset();
+    validateStartup.mockReset();
   });
 
-  // AC1: configuration is validated when the server starts, not on the first request.
-  it("validates the environment at Node.js server start-up", async () => {
+  // AC1: configuration is validated when the Node.js server starts.
+  it("runs the start-up checks on the Node.js runtime", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     await register();
-    expect(env).toHaveBeenCalledOnce();
+    expect(validateStartup).toHaveBeenCalledOnce();
   });
 
-  // AC1: Next.js logs an error thrown from register() but keeps serving, so register() stops
-  // the process itself, printing only the variable names and rules.
-  it("prints the configuration error and exits with status 1", async () => {
-    vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    env.mockImplementation(() => {
-      throw new Error("Invalid environment configuration:\n  DATABASE_URL: is required");
-    });
-    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
-    const print = vi.spyOn(console, "error").mockImplementation(() => {});
+  // AC1: other runtimes (none used; ADR-019) skip the Node-only checks.
+  it("does nothing on another runtime", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "edge");
     await register();
-    expect(print).toHaveBeenCalledWith(expect.stringContaining("DATABASE_URL: is required"));
-    expect(exit).toHaveBeenCalledWith(1);
+    expect(validateStartup).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,8 @@ its folder.
 | Task | Command |
 |---|---|
 | Set up (deps, git hook) | `scripts/init.sh` |
+| Start the database (Postgres 16, Docker) | `pnpm db:up` |
+| New migration after a schema change | `pnpm db:generate --name <change>` |
 | **Definition of done** (format, lint, types, architecture, docs, plan, tests) | `scripts/verify.sh` |
 | Fast gate (no tests) | `scripts/verify.sh --quick` |
 | One test file | `pnpm vitest run tests/harness/repo-hygiene.test.ts` |

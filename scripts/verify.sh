@@ -5,7 +5,8 @@
 #   scripts/verify.sh          full gate
 #   scripts/verify.sh --quick  everything except tests
 #
-# Exit codes: 0 green, 1 a check failed, 3 environment not initialised (run scripts/init.sh)
+# Exit codes: 0 green, 1 a check failed, 3 environment not initialised (run scripts/init.sh,
+# or start the test database: docker compose up -d --wait)
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,8 +38,14 @@ step "types (tsc)"                "$BIN/tsc" --noEmit
 step "architecture rules"         "$BIN/depcruise" --config .dependency-cruiser.cjs src
 step "agent docs match repo"      python3 scripts/check_docs.py
 step "specs and tickets valid"    python3 scripts/plan.py validate
+step "migrations match schema"    scripts/db/check-drift.sh
 
 if [ "${1:-}" != "--quick" ]; then
+  if ! node scripts/db/ping.mjs; then
+    echo "verify: test database unreachable. Run: docker compose up -d --wait" >&2
+    echo "verify: NOT INITIALISED"
+    exit 3
+  fi
   step "tests (vitest)" "$BIN/vitest" run
 fi
 

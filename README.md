@@ -22,6 +22,9 @@ Requirements: Node.js 24, pnpm 9 (`corepack enable`), Python 3 (harness scripts)
 
 ```bash
 scripts/init.sh        # install dependencies, activate the pre-commit gate
+pnpm db:up             # Postgres 16 in Docker on 127.0.0.1:5433 (hostel, hostel_test)
+cp .env.example .env.local   # then set DATABASE_URL (see below)
+pnpm db:migrate        # apply drizzle/ migrations
 pnpm dev               # http://localhost:3000
 scripts/verify.sh      # the definition of done: prints "verify: GREEN"
 ```

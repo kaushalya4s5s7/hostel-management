@@ -12,6 +12,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.{ts,tsx}"],
     exclude: ["node_modules/**", "e2e/**", ".next/**"],
     environment: "node",
+    globalSetup: ["tests/support/global-setup.ts"],
     restoreMocks: true,
   },
 });
