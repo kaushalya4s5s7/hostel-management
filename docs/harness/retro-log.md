@@ -288,3 +288,13 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** the test now demotes the owner to warden, as ticket 04's own reset test does.
   Rule for parallel waves: the coordinator runs the full `verify.sh` (and e2e) on every merge
   result before committing it, never trusting the branches' own GREEN.
+
+### R33: (reserved for ticket identity-and-access-03, filled on merge)
+
+### R34: a run forgot its own test database
+- **Problem:** the ticket 04 follow-up agent ran `scripts/verify.sh` once without exporting its
+  `TEST_DATABASE_ADMIN_URL`, so it used the shared `hostel_test`, the one the stop hook also
+  resets (R24). It passed, and was re-run on its own database before committing.
+- **Permanent fix:** guide only so far: every parallel-agent brief starts with the export line
+  (AGENTS.md commands table). If it recurs, `verify.sh` should refuse to run from a worktree
+  under the session scratchpad unless `TEST_DATABASE_ADMIN_URL` is set.
