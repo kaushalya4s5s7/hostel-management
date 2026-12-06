@@ -5,7 +5,20 @@ import { env } from "../env";
 export { auth } from "./auth";
 export { signUpOwner, signUpOwnerSchema, type SignUpOwnerInput } from "./sign-up";
 export { minimumPasswordLength, PASSWORD_MAX_LENGTH } from "./password";
-export { pendingVerificationEmail, rememberPendingVerification } from "./pending-verification";
+export {
+  pendingResetEmail,
+  pendingVerificationEmail,
+  rememberPendingReset,
+  rememberPendingVerification,
+} from "./pending-verification";
+export {
+  currentSession,
+  endSession,
+  listUserSessions,
+  requestClientIp,
+  type SessionSummary,
+} from "./sessions";
+export { withRetryAfter } from "./http";
 export { getCtx, getPageCtx, getPageMember } from "./get-ctx";
 export type { Ctx } from "./ctx";
 export { authorize, type Access, type Resource } from "./authorize";

@@ -288,3 +288,35 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** the test now demotes the owner to warden, as ticket 04's own reset test does.
   Rule for parallel waves: the coordinator runs the full `verify.sh` (and e2e) on every merge
   result before committing it, never trusting the branches' own GREEN.
+
+### R33: the auth rate limits keyed on an address the client chose
+- **Problem (identity-and-access-03, KD3):** Better Auth reads the client IP from
+  `x-forwarded-for`, and `next start` keeps a client-sent value. Anyone could send a new
+  address with every request and get a fresh bucket, so the per-IP limits on sign-in, codes and
+  sign-up did nothing (R30's e2e workaround depended on that same hole).
+- **Permanent fix:** `src/proxy.ts` always overwrites `x-hm-client-ip` with one entry of
+  `x-forwarded-for`, counted from the right (`TRUSTED_PROXY_HOPS`, default 0 = the address the
+  edge appends), and deletes it when that entry isn't an IP. Better Auth and `signUpOwner` read
+  only that header (`advanced.ipAddress.ipAddressHeaders`). Tests: `src/proxy.test.ts` (a forged
+  `x-hm-client-ip` is replaced; `"forged, real"` yields `real`), `tests/db/sign-in.test.ts` (a
+  changing `x-forwarded-for` doesn't reset the count). e2e keeps its own buckets: with no proxy
+  in front, `clientContext()`'s single address *is* the rightmost entry. KD4: confirm the hop
+  count on Amplify before relying on it.
+
+### R34: a session cap stored in `expires_at` turned every request into a write
+- **Problem (identity-and-access-03):** the 12 h cap for owners/admins was first stored by
+  shortening `session.expires_at`. Better Auth refreshes a session when
+  `expiresAt - expiresIn + updateAge <= now`, which a shortened expiry always meets, so every
+  request by a privileged user updated the session row. Ticket 04's "context costs two queries"
+  test caught it after the merge.
+- **Permanent fix:** `expires_at` keeps sliding; the cap lives in its own
+  `session.absolute_expires_at`, set at creation with the `Clock` and enforced in the auth hooks
+  (delete + signed out). Lesson: a query-count test is also a guard on library side effects.
+
+### R35: throwing from a Better Auth `after` hook keeps the endpoint's status
+- **Problem (identity-and-access-03):** mapping verify-email's code errors to one response in
+  an `after` hook changed the body, but the status stayed the endpoint's original one (403 vs
+  400), so the responses still differed.
+- **Permanent fix:** refusals that must look identical are decided in a `before` hook
+  (`checkVerificationCode` checks the code first, then the endpoint runs); an equal-response
+  test over HTTP covers every failure kind.

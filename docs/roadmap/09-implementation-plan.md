@@ -113,6 +113,10 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `MAIL_BACKEND` / `MAIL_FROM` | `capture` / — | `capture` keeps mail for `/dev/mailbox`; `ses` required in production, and then `MAIL_FROM` too | 1, 11 |
 | `OTP_VALID_MINUTES` / `INVITATION_VALID_DAYS` | `10` / `7` | Verification/reset code and staff invitation validity (doc 02 §2.8); the mail text and the expiry check read the same values | 1 |
 | `OTP_MAX_ATTEMPTS` | `3` | Wrong tries before a verification or reset code is invalid (doc 02 §2.8) | 1 |
+| `SESSION_DAYS` / `PRIVILEGED_SESSION_HOURS` | `7` / `12` | Sliding session days; hours after sign-in for owner/admin/platform roles (doc 02 §2.8) | 1 |
+| `SIGN_IN_MAX_FAILURES` / `SIGN_IN_WINDOW_MINUTES` / `SIGN_IN_MAX_PER_IP` | `5` / `15` / `30` | Failed sign-ins per account + IP per window (doc 02 §2.8); sign-ins per IP per window, any account (A10) | 1 |
+| `SIGN_UP_MAX_PER_HOUR` | `20` | Owner sign-ups per client address per hour (A10) | 1 |
+| `TRUSTED_PROXY_HOPS` | `0` | Proxies after the edge that append to `x-forwarded-for` (client address resolution in `proxy.ts`) | 1 |
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |
 | `PAYMENT_WEBHOOK_SECRET` | — (required) | HMAC secret for webhooks | 6 |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys; required when `PAYMENT_PROVIDER=razorpay`; `rzp_test_` prefix enforced | 6 |

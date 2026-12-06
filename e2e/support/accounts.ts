@@ -42,10 +42,12 @@ export async function signUpVerifiedOwner(
 }
 
 /**
- * A browser context that looks like its own client to the auth rate limits: Better Auth keys
- * them on `X-Forwarded-For` (Next.js keeps a client-sent value), so parallel tests that each
- * verify an email don't share one bucket of 3 attempts a minute. Addresses come from the
- * benchmarking range 198.18.0.0/15, never a real client.
+ * A browser context that looks like its own client to the auth rate limits, so parallel tests
+ * that each verify an email don't share one bucket of 3 attempts a minute. The proxy takes the
+ * client address from the rightmost `X-Forwarded-For` entry (`TRUSTED_PROXY_HOPS` = 0); in
+ * production the edge appends the real one after anything a client sends (R33), but e2e has no
+ * proxy in front, so this single address is used. Addresses come from the benchmarking range
+ * 198.18.0.0/15, never a real client.
  */
 export async function clientContext(browser: Browser): Promise<BrowserContext> {
   const octet = () => Math.floor(Math.random() * 254) + 1;

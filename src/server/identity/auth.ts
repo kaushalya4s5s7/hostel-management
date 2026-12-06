@@ -1,18 +1,28 @@
 import "server-only";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getIP,
+  getSessionFromCtx,
+  isAPIError,
+} from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
 import { emailOTP } from "better-auth/plugins";
+import { CLIENT_IP_HEADER } from "@/lib/client-ip";
+import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
 import * as schema from "../db/schema";
 import { env, type Env } from "../env";
-import { logger } from "../logger";
+import { logger, requestLogger, type Logger } from "../logger";
 import { resetCodeMail, sendMail, verificationCodeMail, type MailMessage } from "../mail";
 import { normalizeEmail } from "./email";
 import { checkPassword } from "./password";
 import { userHasMfa } from "./mfa";
+import { isPrivilegedUser } from "./privileged";
+import { clearThrottle, hitThrottle, pruneThrottles, throttleKey } from "./throttle";
 
 /**
  * Better Auth (ADR-004, ADR-021): email + password, sessions in Postgres, email codes for
@@ -33,13 +43,26 @@ export type SendCode = (message: {
 
 export type AuthConfig = Pick<
   Env,
-  "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "APP_ENV" | "OTP_VALID_MINUTES" | "OTP_MAX_ATTEMPTS"
+  | "BETTER_AUTH_SECRET"
+  | "BETTER_AUTH_URL"
+  | "APP_ENV"
+  | "OTP_VALID_MINUTES"
+  | "OTP_MAX_ATTEMPTS"
+  | "SESSION_DAYS"
+  | "PRIVILEGED_SESSION_HOURS"
+  | "SIGN_IN_MAX_FAILURES"
+  | "SIGN_IN_WINDOW_MINUTES"
+  | "SIGN_IN_MAX_PER_IP"
 >;
 
 export interface AuthDependencies {
   database: Database;
   config: AuthConfig;
   sendCode: SendCode;
+  /** "Now" for the session cap and the throttles (ADR-018); tests fake `Date` instead. */
+  clock?: Clock;
+  /** Parent of the per-request logger; defaults to the process logger. */
+  logger?: Logger;
 }
 
 /** Upper bound the library checks before hashing; the policy's own maximum (128) is stricter. */
@@ -63,7 +86,23 @@ export const DISABLED_PATHS: readonly string[] = [
   "/change-email",
   "/email-otp/request-email-change",
   "/email-otp/change-email",
+  // Deprecated duplicate of /email-otp/request-password-reset.
+  "/forget-password/email-otp",
+  // Its raw OTP_EXPIRED / TOO_MANY_ATTEMPTS exist only for real accounts (an account oracle).
+  // The reset policy still calls it server-side (`checkResetPassword`); see the hook.
+  "/email-otp/check-verification-otp",
 ];
+
+const CHECK_CODE_PATH = "/email-otp/check-verification-otp";
+const VERIFY_EMAIL_PATH = "/email-otp/verify-email";
+/** The part of the library's endpoint context the session cap needs. */
+type AuthContextLike = { internalAdapter: { deleteSession: (token: string) => Promise<unknown> } };
+
+const SIGN_IN_PATH = "/sign-in/email";
+const GET_SESSION_PATH = "/get-session";
+const DAY_SECONDS = 24 * 60 * 60;
+/** Counters older than this are certainly outside every window; pruned after a sign-in. */
+const THROTTLE_RETENTION_MS = DAY_SECONDS * 1000;
 
 /**
  * Where a signed-in user's new password arrives, and in which body field: the policy runs
@@ -85,7 +124,7 @@ function weakPassword(message: string): APIError {
   return new APIError("BAD_REQUEST", { code: "WEAK_PASSWORD", message });
 }
 
-/** The one answer to a reset code that doesn't work, for any email (AC5). */
+/** The one answer to a reset or verification code that doesn't work, for any email (AC5). */
 function codeRefused(): APIError {
   return new APIError("BAD_REQUEST", {
     code: "INVALID_OTP",
@@ -97,9 +136,51 @@ function errorCode(error: unknown): string | undefined {
   return error instanceof APIError ? (error.body?.code as string | undefined) : undefined;
 }
 
-export function createAuth({ database, config, sendCode }: AuthDependencies) {
+export function createAuth({
+  database,
+  config,
+  sendCode,
+  clock = systemClock,
+  logger: parentLogger,
+}: AuthDependencies) {
+  const log = () => requestLogger(parentLogger);
+  const signInRule = {
+    max: config.SIGN_IN_MAX_FAILURES,
+    windowSeconds: config.SIGN_IN_WINDOW_MINUTES * 60,
+  };
+  const clientIp = (ctx: { request?: Request; headers?: Headers }) => {
+    const source = ctx.request ?? ctx.headers;
+    return source ? getIP(source, options) : null;
+  };
+  /** Failed sign-ins are counted per account + client address (doc 02 §2.8). */
+  const signInKey = (ctx: { request?: Request; headers?: Headers }, email: string) =>
+    throttleKey("sign-in", normalizeEmail(email), clientIp(ctx));
+
   /** Set once the instance exists: the reset check calls the library's own code check. */
-  const library: { checkCode?: (body: { email: string; otp: string }) => Promise<unknown> } = {};
+  const library: {
+    checkCode?: (body: { email: string; otp: string; type: CodePurpose }) => Promise<unknown>;
+  } = {};
+
+  /**
+   * Email verification by code gets the same treatment as reset (ticket 02 review N1): the
+   * code is checked first by the library's own check (a wrong guess counts one attempt, a
+   * correct code stays unused for the endpoint), and every refusal is the one `codeRefused()`
+   * answer, since an expired or used-up code exists only for a real account.
+   */
+  async function checkVerificationCode(body: Record<string, unknown>): Promise<void> {
+    const { otp, email } = body;
+    if (typeof otp !== "string" || typeof email !== "string") return; // the schema rejects it
+    const { checkCode } = library;
+    if (!checkCode) throw new Error("auth: code check used before the instance exists");
+    try {
+      await checkCode({ email: normalizeEmail(email), otp, type: "email-verification" });
+    } catch (error) {
+      if ([...CODE_FAILURES, "USER_NOT_FOUND"].includes(errorCode(error) ?? "")) {
+        throw codeRefused();
+      }
+      throw error;
+    }
+  }
 
   /**
    * The policy for a reset by code, in an order that never reveals whether the account exists
@@ -125,7 +206,7 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
     const { checkCode } = library;
     if (!checkCode) throw new Error("auth: reset policy used before the instance exists");
     try {
-      await checkCode({ email, otp });
+      await checkCode({ email, otp, type: "forget-password" });
     } catch (error) {
       if (CODE_FAILURES.includes(errorCode(error) ?? "")) throw codeRefused();
       throw error;
@@ -136,12 +217,65 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
     if (!own.ok) throw weakPassword(own.message);
   }
 
+  /** Whether a session is past its privileged cap (Clock), in which case it is deleted. */
+  const pastCap = (session: { absoluteExpiresAt?: unknown } | undefined) => {
+    const cap = session?.absoluteExpiresAt;
+    if (!cap) return false;
+    const end = new Date(cap as string | Date).getTime();
+    return !(end > clock.now().getTime());
+  };
+  const endIfPastCap = async (
+    ctx: { context: AuthContextLike },
+    current: { session: { token: string; absoluteExpiresAt?: unknown } } | null,
+  ): Promise<boolean> => {
+    if (!current || !pastCap(current.session)) return false;
+    await ctx.context.internalAdapter.deleteSession(current.session.token);
+    (await log()).info({ reason: "auth.session_expired", scope: "privileged" }, "session ended");
+    return true;
+  };
+
   const policy = createAuthMiddleware(async (ctx) => {
-    // A route with a parameter can't be listed in `disabledPaths` (see DISABLED_PATHS).
-    if (DISABLED_PATHS.includes(ctx.path)) throw new APIError("NOT_FOUND");
+    // A route with a parameter can't be listed in `disabledPaths` (see DISABLED_PATHS). The
+    // code check stays callable from the server (no request), for `checkResetPassword` only.
+    const internalCodeCheck = ctx.path === CHECK_CODE_PATH && !ctx.request;
+    if (DISABLED_PATHS.includes(ctx.path) && !internalCodeCheck) throw new APIError("NOT_FOUND");
+
+    // A privileged session past its cap is ended before any endpoint can use it. The session
+    // read here is the one the endpoint reuses (ctx.context.session), so this adds no query.
+    // /get-session resets that cache, so it is checked after it runs (`outcome`).
+    if (ctx.path !== GET_SESSION_PATH && ctx.headers?.get("cookie")?.includes("session_token")) {
+      if (await endIfPastCap(ctx, await getSessionFromCtx(ctx))) ctx.context.session = null;
+    }
 
     const body = ctx.body as Record<string, unknown> | undefined;
     if (!body || typeof body !== "object") return;
+
+    // Five failed sign-ins per account + IP in 15 minutes, then 429 (AC4). A hook, so it holds
+    // for the HTTP route and for auth.api calls alike (retro R17). Every attempt counts; a
+    // success clears the counter (after hook), so what accumulates is a run of failures.
+    if (ctx.path === SIGN_IN_PATH && typeof body.email === "string") {
+      const result = await hitThrottle(
+        database,
+        signInKey(ctx, body.email),
+        signInRule,
+        clock.now(),
+      );
+      if (!result.allowed) {
+        (await log()).warn(
+          { reason: "auth.rate_limited", scope: "sign-in" },
+          "sign-in rate limited",
+        );
+        const minutes = Math.ceil(result.retryAfterSeconds / 60);
+        throw new APIError(
+          "TOO_MANY_REQUESTS",
+          {
+            code: "RATE_LIMITED",
+            message: `Too many sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+          },
+          { "Retry-After": String(result.retryAfterSeconds) },
+        );
+      }
+    }
 
     // The OTP endpoint would send codes for sign-in or an email change too.
     if (
@@ -155,6 +289,7 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
     }
 
     if (ctx.path === RESET_PATH) await checkResetPassword(body);
+    if (ctx.path === VERIFY_EMAIL_PATH) await checkVerificationCode(body);
 
     const field = PASSWORD_FIELDS[ctx.path];
     if (field) {
@@ -171,7 +306,47 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
     }
   });
 
-  const instance = betterAuth({
+  /**
+   * After each endpoint: log lines with reason codes (no email, code or token), and the end
+   * of a run of failed sign-ins.
+   */
+  const outcome = createAuthMiddleware(async (ctx) => {
+    const returned = ctx.context.returned;
+    const failed = isAPIError(returned);
+    const code = failed ? (returned.body?.code as string | undefined) : undefined;
+    if (ctx.path === GET_SESSION_PATH && !failed && returned && typeof returned === "object") {
+      const current = returned as { session: { token: string; absoluteExpiresAt?: unknown } };
+      if (await endIfPastCap(ctx, current.session ? current : null)) return null;
+    }
+    if (ctx.path === SIGN_IN_PATH) {
+      const body = ctx.body as { email?: unknown } | undefined;
+      if (failed) {
+        if (code !== "RATE_LIMITED") {
+          (await log()).warn(
+            { reason: "auth.sign_in_failed", code: code ?? returned.status },
+            "sign-in failed",
+          );
+        }
+      } else if (typeof body?.email === "string") {
+        await clearThrottle(database, signInKey(ctx, body.email));
+        await pruneThrottles(database, new Date(clock.now().getTime() - THROTTLE_RETENTION_MS));
+        (await log()).info({ reason: "auth.signed_in" }, "signed in");
+      }
+    } else if (ctx.path === "/sign-out" && !failed) {
+      (await log()).info({ reason: "auth.signed_out" }, "signed out");
+    } else if (ctx.path === RESET_PATH) {
+      if (failed) {
+        (await log()).warn(
+          { reason: "auth.password_reset_failed", code: code ?? returned.status },
+          "password reset failed",
+        );
+      } else {
+        (await log()).info({ reason: "auth.password_reset" }, "password reset; all sessions ended");
+      }
+    }
+  });
+
+  const options = {
     appName: "Hostel Management",
     secret: config.BETTER_AUTH_SECRET,
     ...(config.BETTER_AUTH_URL ? { baseURL: config.BETTER_AUTH_URL } : {}),
@@ -202,27 +377,63 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
     session: {
       // No cookie cache: a deleted session row ends access on the very next request (F14.2).
       cookieCache: { enabled: false },
+      // Sliding: each use (at most once a day) moves the end to SESSION_DAYS from now.
+      expiresIn: config.SESSION_DAYS * DAY_SECONDS,
+      updateAge: DAY_SECONDS,
       additionalFields: {
         // The role this session acts in (identity-and-access-04); set by the server only.
         activeMembershipId: { type: "string", required: false, input: false },
+        // The privileged cap (below); never accepted from a client.
+        absoluteExpiresAt: { type: "date", required: false, input: false },
       },
     },
-    rateLimit: { enabled: true, storage: "database" },
+    databaseHooks: {
+      session: {
+        create: {
+          // Owner/admin/platform roles: the session ends PRIVILEGED_SESSION_HOURS after sign-in
+          // however active it is (doc 02 §2.8). The cap is stored on the row and enforced by
+          // the hooks (`endIfPastCap`). `expires_at` keeps sliding as usual: capping it would
+          // make the library refresh (write) the session on every request.
+          before: async (session: { userId: string }) => {
+            if (!(await isPrivilegedUser(database, session.userId))) return;
+            const cap = new Date(
+              clock.now().getTime() + config.PRIVILEGED_SESSION_HOURS * 3600_000,
+            );
+            return { data: { ...session, absoluteExpiresAt: cap } };
+          },
+        },
+      },
+    },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      // The library's own per-IP limit on sign-in (any account, against password spraying);
+      // the per account + IP limit is the hook above. Flood protection is the edge's (WAF).
+      customRules: {
+        [SIGN_IN_PATH]: {
+          window: config.SIGN_IN_WINDOW_MINUTES * 60,
+          max: config.SIGN_IN_MAX_PER_IP,
+        },
+      },
+    },
     advanced: {
       // Native joins: the per-request session lookup is one query, session ⋈ user (getCtx).
       database: { joins: true },
       useSecureCookies: config.APP_ENV === "production",
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
+      // The proxy resolves the client address from x-forwarded-for behind CloudFront and
+      // overwrites this header, so rate limits key on the real client (src/lib/client-ip.ts).
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     disabledPaths: [...DISABLED_PATHS],
-    hooks: { before: policy },
+    hooks: { before: policy, after: outcome },
     telemetry: { enabled: false },
     logger: {
       level: "warn",
       // The library's message only: its extra arguments can carry request data.
       log: (level, message) => {
         const method = level === "error" ? "error" : level === "warn" ? "warn" : "info";
-        logger()[method]({ reason: "auth.library" }, message);
+        (parentLogger ?? logger())[method]({ reason: "auth.library" }, message);
       },
     },
     plugins: [
@@ -242,9 +453,11 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
       // Must stay last: it copies Set-Cookie from auth calls made in server actions.
       nextCookies(),
     ],
-  });
-  library.checkCode = ({ email, otp }) =>
-    instance.api.checkVerificationOTP({ body: { email, otp, type: "forget-password" } });
+  } satisfies BetterAuthOptions;
+
+  const instance = betterAuth(options);
+  library.checkCode = ({ email, otp, type }) =>
+    instance.api.checkVerificationOTP({ body: { email, otp, type } });
   return instance;
 }
 

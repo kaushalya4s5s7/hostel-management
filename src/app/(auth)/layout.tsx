@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
 
-/** Public account pages (sign-up, verification; sign-in and reset arrive in ticket 03). */
+/**
+ * Account pages: public ones (sign-up, verification, sign-in, password reset) and, until the
+ * app shell exists (ticket 05), the signed-in account security page.
+ */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <>
