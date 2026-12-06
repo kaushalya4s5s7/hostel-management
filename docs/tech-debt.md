@@ -6,11 +6,11 @@ item by removing it here and noting the commit in the feature's progress.md.
 
 ## Pick up here (in order)
 
-1. **Feature 0 `foundation`, Phase 2:** write the foundation spec (docs/specs/foundation.md) from
-   `docs/harness/spec-template.md` (doc 09 §9.1 row 0) and get human approval.
-2. Then tickets (docs/plans/foundation/), built one per context with `/slice`.
+1. **Feature 0 `foundation`, Phase 4:** build the next ticket (`python3 scripts/plan.py next
+   docs/plans/foundation`), one per context with `/slice`.
+2. After the last ticket: `spec-reviewer` and `evaluator`, then the retro.
 3. The walking-skeleton deploy in `foundation` needs from the human: an AWS account with
-   `ap-south-1` enabled (`aws sts get-caller-identity` works) and a public GitHub repository.
+   `ap-south-1` enabled (`aws sts get-caller-identity` works) and a GitHub repository (private for now, public before submission).
 
 ## Deferred by design (each has a trigger)
 

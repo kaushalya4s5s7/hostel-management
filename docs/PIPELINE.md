@@ -17,8 +17,10 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 |---|---|
 | 0 Baseline | ✅ PRD (`0323fa7`) and untouched scaffold (`3952d67`) committed; TypeScript harness installed; `verify.sh` GREEN; lint hook, layer rules, docs check and test guard each proven to fire (retro R1–R3) |
 | 1 Refine design | ✅ Docs 01–10 + GLOSSARY; grilling Q1–Q5 done; all 20 ADRs **Accepted**; human approved the design (2026-12-06) |
-| 2 Spec | 🟡 Next: `foundation` spec (doc 09 §9.1 row 0) |
-| 3–7 | not started |
+| 2 Spec | ✅ `foundation` approved (2026-12-06) |
+| 3 Plan | ✅ `foundation`: 11 tickets in `docs/plans/foundation/` |
+| 4 Build | 🟡 `foundation` ticket by ticket (`plan.py next docs/plans/foundation`) |
+| 5–7 | not started |
 
 ## Phase 1 open items to grill
 - ~~ADR-002 Stage 0 database exposure~~ → public TLS endpoint, accepted (doc 10 §10.8.1).
@@ -36,3 +38,4 @@ Grilling complete; design approved.
 | 2026-12-06 | Baseline and scaffold committed; harness methodology generalised; hosting decided (AWS Amplify, ADR-015); Phase 1 design docs drafted |
 | 2026-12-06 | Grilling: Q1 ADR-002 public TLS RDS accepted; Q2 ADR-004 strict NIST password policy accepted; Q3 ADR-005 RLS in Phase 1 accepted; Q4 ADR-009 simulated + Razorpay test accepted; Q5 interpretations and thresholds confirmed |
 | 2026-12-06 | Design approved; all ADRs Accepted. Phase 0: harness ported to TypeScript (hooks, verify, plan, check_docs, pre-commit, judges); verify GREEN; sensors proven |
+| 2026-12-06 | `foundation` spec approved; 11 tickets planned; repository stays private for now (human) |

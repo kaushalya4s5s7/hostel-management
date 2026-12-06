@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: foundation
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-06
 plan: docs/plans/foundation/
 adrs: [ADR-001, ADR-002, ADR-003, ADR-005, ADR-012, ADR-013, ADR-014, ADR-015, ADR-018, ADR-019, ADR-020]
 requirements: [N5, N7, N12, N13, N15, A2, A3, A5, A9]
