@@ -46,8 +46,9 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/lib/utils.ts` | `cn()` class merging, re-exported from the shadcn `cn` package (replaces clsx + tailwind-merge) |
 | `tests/support/` | Test-only stand-ins (`server-only`), the test database URL, global setup (reset + migrate) |
 | `tests/db/` | Integration tests against the real test database (as `app_rw`; catalogue checks as admin) |
-| `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook, rendering config + Edge scan, drift check |
+| `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook, rendering config + Edge scan, drift check, CI workflow shape |
 | `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, migration drift, Vitest (exit 3 if the test database is down) |
+| `.github/workflows/ci.yml` | CI on every push and pull request: Postgres 16 service, `scripts/verify.sh`, then `pnpm test:e2e`; actions pinned to SHAs |
 | `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
 | `scripts/plan.py` | Spec/ticket frontmatter validation, AC coverage, `next` / `status` |
 | `scripts/check_docs.py` | Fails on dead paths, version drift and broken structure in agent docs |
