@@ -19,10 +19,31 @@ export {
   type SessionSummary,
 } from "./sessions";
 export { withRetryAfter } from "./http";
-export { getCtx, getPageCtx, getPageMember, getPageUser, getPortalCtx } from "./get-ctx";
+export {
+  getCtx,
+  getPageCtx,
+  getPageMember,
+  getPageUser,
+  getPortalCtx,
+  getSessionUser,
+} from "./get-ctx";
 export type { Ctx } from "./ctx";
 export { authorize, type Access, type Resource } from "./authorize";
-export { PERMISSIONS, roleAllows, type Permission } from "./permissions";
+export { PERMISSIONS, roleAllows, assignableRoles, type Permission } from "./permissions";
+export {
+  acceptInvitation,
+  acceptInvitationSchema,
+  invitationIdSchema,
+  inviteStaff,
+  inviteStaffSchema,
+  listStaff,
+  readInvitation,
+  resendInvitation,
+  revokeInvitation,
+  type InvitationPreview,
+  type PendingInvitation,
+  type StaffMember,
+} from "./invitations";
 export { landingPath, type UserMembership } from "./memberships";
 
 /** How long a verification or reset code is valid, for the pages that mention it. */

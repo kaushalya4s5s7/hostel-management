@@ -27,6 +27,14 @@ const currentSession = cache(async (): Promise<SessionUser | null> =>
   sessionUser(auth(), await headers()),
 );
 
+/**
+ * The signed-in user of a public page or action (`/invite/[token]`), or null: no redirect.
+ * Shares the request's one session lookup with getCtx.
+ */
+export async function getSessionUser(): Promise<SessionUser | null> {
+  return currentSession();
+}
+
 const ctxFor = cache(async (orgSlug: string): Promise<CtxResult> =>
   resolveCtx(db(), await currentSession(), orgSlug),
 );

@@ -345,3 +345,14 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   (`git worktree add --detach <scratchpad>/review-<ticket> <commit>`, own test database), never
   the shared checkout; merges are finished and committed before any reviewer is dispatched on
   that tree.
+
+### R39: `git stash drop` after a conflicted pop discarded a page the merge had replaced
+- **Problem (identity-and-access-07):** to merge the feature branch into a worktree with
+  uncommitted work, the work was stashed (`-u`), the branch merged, and the stash popped. Ticket
+  05 had added a placeholder at the same path as an untracked page of this ticket, so the pop
+  kept the stash ("already exists, no checkout") and left the placeholder in place; the stash
+  was then dropped, losing the page. It was recovered from the dangling stash commit's third
+  parent (`git fsck`, `git show <commit>^3:<path>`).
+- **Permanent fix:** commit work in progress on the ticket branch before merging another branch
+  into it (amend or squash later), never stash across a merge. If a pop reports a kept stash,
+  read every "already exists" line before dropping it.

@@ -77,7 +77,23 @@ describe("parseEnv", () => {
       SIGN_IN_MAX_PER_IP: 30,
       SIGN_UP_MAX_PER_HOUR: 20,
       TRUSTED_PROXY_HOPS: 0,
+      INVITE_ACCEPT_MAX_ATTEMPTS: 10,
+      INVITE_ACCEPT_WINDOW_MINUTES: 15,
     });
+  });
+
+  // identity-and-access-07: the invitation acceptance limit is a limit, so it comes from env.
+  it("reads INVITE_ACCEPT_MAX_ATTEMPTS and INVITE_ACCEPT_WINDOW_MINUTES as positive integers", () => {
+    const env = parseEnv({
+      ...valid,
+      INVITE_ACCEPT_MAX_ATTEMPTS: "4",
+      INVITE_ACCEPT_WINDOW_MINUTES: "30",
+    });
+    expect(env.INVITE_ACCEPT_MAX_ATTEMPTS).toBe(4);
+    expect(env.INVITE_ACCEPT_WINDOW_MINUTES).toBe(30);
+    expect(() => parseEnv({ ...valid, INVITE_ACCEPT_MAX_ATTEMPTS: "0" })).toThrow(
+      /INVITE_ACCEPT_MAX_ATTEMPTS/,
+    );
   });
 
   // AC17: the code and invitation validity windows are limits, so they come from env (doc 02 §2.8).
