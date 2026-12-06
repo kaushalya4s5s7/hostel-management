@@ -336,3 +336,12 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** the helper compares with `lower($1)` and asserts exactly one row changed, so
   a silent no-op can't pass. Rule: any test that finds a user by e-mail outside the app's own
   API normalises the address the way `auth.ts` does (trim + lower-case).
+
+### R38: a reviewer caught the main tree mid-merge
+- **Problem:** the spec review of ticket 03 ran `verify.sh` in the main checkout while the
+  coordinator was resolving the ticket 05 merge there (unresolved conflicts, duplicate R33), so
+  it reported RED and had to rebuild a clean copy with `git archive` to judge the ticket.
+- **Permanent fix:** reviewers get their own detached worktree at the commit under review
+  (`git worktree add --detach <scratchpad>/review-<ticket> <commit>`, own test database), never
+  the shared checkout; merges are finished and committed before any reviewer is dispatched on
+  that tree.
