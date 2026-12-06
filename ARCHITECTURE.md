@@ -19,7 +19,10 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 
 | Path | Owns |
 |---|---|
-| `src/app/` | Next.js App Router entry (`layout.tsx`, `page.tsx`, `globals.css`): still the starter page; replaced by feature 0 `foundation` |
+| `src/app/` | App Router entry: root `layout.tsx` (fonts, `lang="en-IN"`, skip link, theme provider with the CSP nonce, toaster), public landing `page.tsx`, `globals.css` (design tokens, light/dark, bed-state colours) |
+| `src/components/ui/` | shadcn/ui primitives (button, input, label, card, badge, skeleton) sized for 44 px touch targets; `toast.tsx` (Radix Toast, `toast()`) |
+| `src/components/` | Shared UI: `bed-state-badge.tsx` (label + colour + icon), `theme/` (provider, switch), `landing/` |
+| `e2e/`, `playwright.config.ts` | Playwright against a production build as `app_rw`: axe light/dark at 320/1280 px, keyboard, theme, CSP, HTTP headers |
 | `src/proxy.ts` | Runs before every page, route and 404: `X-Request-ID`, per-request CSP nonce, security headers (no I/O) |
 | `src/lib/security-headers.ts` | CSP and the other security headers; HSTS only when `APP_ENV=production` |
 | `next.config.ts` | Cache Components and partial prefetching off (ADR-019); no `X-Powered-By` |
@@ -40,6 +43,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/lib/pagination.ts` | `parsePagination()`: page/pageSize from search params, clamped to `MAX_PAGE_SIZE` |
 | `src/lib/redact.ts` | `redact()`: sensitive fields (any case, compound names, arrays, errors) → `[redacted]`; used by the logger and audit |
 | `src/lib/request-id.ts` | Request-id header name and validation (shared by proxy and logger) |
+| `src/lib/utils.ts` | `cn()` class merging for components |
 | `tests/support/` | Test-only stand-ins (`server-only`), the test database URL, global setup (reset + migrate) |
 | `tests/db/` | Integration tests against the real test database (as `app_rw`; catalogue checks as admin) |
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |

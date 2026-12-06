@@ -16,6 +16,7 @@ its folder.
 | **Definition of done** (format, lint, types, architecture, docs, plan, tests) | `scripts/verify.sh` |
 | Fast gate (no tests) | `scripts/verify.sh --quick` |
 | One test file | `pnpm vitest run tests/harness/repo-hygiene.test.ts` |
+| End-to-end (builds the app; database up) | `pnpm test:e2e` |
 | Run the app | `pnpm dev` → `http://localhost:3000` |
 | What's planned / next ticket | `python3 scripts/plan.py status` / `python3 scripts/plan.py next docs/plans/<feature>` |
 

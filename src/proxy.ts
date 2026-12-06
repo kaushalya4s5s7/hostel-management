@@ -1,10 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/request-id";
-import { securityHeaders, type SecurityMode } from "@/lib/security-headers";
+import { NONCE_HEADER, securityHeaders, type SecurityMode } from "@/lib/security-headers";
 import { env } from "@/server/env";
-
-/** Read by the root layout (theme script); Next.js reads the nonce from the CSP itself. */
-export const NONCE_HEADER = "x-nonce";
 
 function newNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));

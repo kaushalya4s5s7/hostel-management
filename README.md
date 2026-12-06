@@ -28,6 +28,7 @@ pnpm db:bootstrap      # create the migrator and app_rw roles (DATABASE_ADMIN_UR
 pnpm db:migrate        # apply drizzle/ migrations as migrator (MIGRATION_DATABASE_URL)
 pnpm dev               # http://localhost:3000
 scripts/verify.sh      # the definition of done: prints "verify: GREEN"
+pnpm test:e2e          # Playwright on a production build (resets hostel_test first)
 ```
 
 ## How this was built

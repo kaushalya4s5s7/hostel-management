@@ -6,6 +6,9 @@
  * - `local`: a production build on http://localhost (tests, `pnpm start`): no upgrades.
  * - `development`: `next dev`, which needs `eval` for React's debugging aids.
  */
+/** Request header carrying the CSP nonce from the proxy to the root layout (theme script). */
+export const NONCE_HEADER = "x-nonce";
+
 export type SecurityMode = "production" | "local" | "development";
 
 const NONCE = /^[A-Za-z0-9+/]+={0,2}$/;

@@ -285,12 +285,14 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   system, light/dark, WCAG 2.2 AA, labels as well as colours.
 - **Decision:** Tailwind CSS 4 + shadcn/ui (Radix primitives, accessible) with one token set
   (colour, spacing, radius, typography); `lucide-react` icons; TanStack Table for data tables;
-  React Hook Form + Zod (same schemas as the server); `sonner` toasts; `next-themes`. Status
+  React Hook Form + Zod (same schemas as the server); toasts on Radix Toast; `next-themes`. Status
   badges always carry text. Layout: management app shell (sidebar per PRD §11 modules) and a
   mobile-first resident portal.
 - **Alternatives:** MUI/Ant Design (heavier, harder to make distinctive, runtime CSS-in-JS);
   Chakra (runtime styling cost).
 - **Consequences:** Components are owned in-repo (`src/components/ui`), consistent and accessible.
+- **Amended (2026-12-06, foundation-09):** `sonner` replaced by Radix Toast: sonner injects a
+  `<style>` element at runtime without a nonce, which the CSP (AC15) blocks.
 
 ## ADR-014: Testing: Vitest on real Postgres, Playwright E2E, architecture rules
 - **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)

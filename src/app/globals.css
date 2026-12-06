@@ -1,26 +1,157 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Dark mode follows the `.dark` class next-themes puts on <html>. */
+@custom-variant dark (&:is(.dark *));
 
+/*
+ * Design tokens (ticket foundation-09). Every colour pair below meets WCAG 2.2 AA (4.5:1 for
+ * text) in its theme. Bed and invoice statuses always pair a colour with a text label and an
+ * icon (doc 05 §5.12, PRD §11); the colour never carries the meaning alone.
+ */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-vacant: var(--vacant);
+  --color-vacant-surface: var(--vacant-surface);
+  --color-reserved: var(--reserved);
+  --color-reserved-surface: var(--reserved-surface);
+  --color-occupied: var(--occupied);
+  --color-occupied-surface: var(--occupied-surface);
+  --color-cleaning: var(--cleaning);
+  --color-cleaning-surface: var(--cleaning-surface);
+  --color-maintenance: var(--maintenance);
+  --color-maintenance-surface: var(--maintenance-surface);
+  --color-blocked: var(--blocked);
+  --color-blocked-surface: var(--blocked-surface);
+
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-plex-condensed), var(--font-plex-sans), ui-sans-serif, sans-serif;
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --radius: 0.5rem;
+
+  --background: #f7f8fa;
+  --foreground: #1b2430;
+  --card: #ffffff;
+  --card-foreground: #1b2430;
+  --popover: #ffffff;
+  --popover-foreground: #1b2430;
+  --primary: #0f6e74;
+  --primary-foreground: #ffffff;
+  --secondary: #e8ecf1;
+  --secondary-foreground: #1b2430;
+  --muted: #eef1f4;
+  --muted-foreground: #4f5b6b;
+  --accent: #e2f0f0;
+  --accent-foreground: #0b4f53;
+  --destructive: #b42318;
+  --border: #d5dbe3;
+  --input: #8a95a5;
+  --ring: #0f6e74;
+
+  --vacant: #1d6b38;
+  --vacant-surface: #e3f3e8;
+  --reserved: #7f5200;
+  --reserved-surface: #fbf0d9;
+  --occupied: #3a3f9c;
+  --occupied-surface: #e7e8f8;
+  --cleaning: #0a5f80;
+  --cleaning-surface: #e0f1f8;
+  --maintenance: #a3232a;
+  --maintenance-surface: #fbe6e6;
+  --blocked: #4a5361;
+  --blocked-surface: #e9ecf0;
+}
+
+.dark {
+  --background: #10161d;
+  --foreground: #e6eaf0;
+  --card: #17202a;
+  --card-foreground: #e6eaf0;
+  --popover: #17202a;
+  --popover-foreground: #e6eaf0;
+  --primary: #3fb5ba;
+  --primary-foreground: #0a1e20;
+  --secondary: #222c38;
+  --secondary-foreground: #e6eaf0;
+  --muted: #1c2530;
+  --muted-foreground: #a3adbb;
+  --accent: #173337;
+  --accent-foreground: #b9e6e8;
+  --destructive: #f2958f;
+  --border: #2c3745;
+  --input: #6b7686;
+  --ring: #3fb5ba;
+
+  --vacant: #86d9a1;
+  --vacant-surface: #132a1c;
+  --reserved: #f0c36e;
+  --reserved-surface: #2e2410;
+  --occupied: #b0b4f6;
+  --occupied-surface: #1f2144;
+  --cleaning: #82cdec;
+  --cleaning-surface: #0f2734;
+  --maintenance: #f3a1a3;
+  --maintenance-surface: #35161a;
+  --blocked: #b8c0cc;
+  --blocked-surface: #232a33;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  html {
+    @apply font-sans;
+    /* Amounts and bed counts line up in columns. */
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  /* One visible focus style for everything focusable (AC16). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
