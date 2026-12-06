@@ -1,9 +1,0 @@
-
-> hostel-management@0.1.0 start /private/tmp/claude-501/s/760534367837/scratchpad/main-wt
-> next start "--port" "3200"
-
-▲ Next.js 16.5.0
-- Local:         http://localhost:3200
-- Network:       http://192.168.1.33:3200
-✓ Ready in 74ms
-✓ Running next.config.ts took 16ms

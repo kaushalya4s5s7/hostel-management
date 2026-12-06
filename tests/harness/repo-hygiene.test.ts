@@ -26,4 +26,12 @@ describe("repository hygiene", () => {
   it("keeps harness state out of git", () => {
     expect(isIgnored(".claude/.state/last-green")).toBe(true);
   });
+
+  // Retro R19: local build/server logs were committed once; logs can carry environment details.
+  it("keeps log files out of git, and none is tracked", () => {
+    expect(isIgnored("build.log")).toBe(true);
+    expect(isIgnored("e2e/start.log")).toBe(true);
+    const tracked = execFileSync("git", ["ls-files", "*.log", "**/*.log"], { encoding: "utf8" });
+    expect(tracked.trim()).toBe("");
+  });
 });
