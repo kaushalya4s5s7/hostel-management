@@ -16,13 +16,13 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 | Phase | Status |
 |---|---|
 | 0 Baseline | 🟡 PRD committed (`0323fa7`); untouched Next.js 16.5 scaffold committed (`3952d67`). Next: TypeScript harness, `verify.sh` GREEN, lint hook proven |
-| 1 Refine design | 🟡 Docs 01–10 + GLOSSARY drafted; doc 07 research (67 refs) folded into ADR-004, -005, -006, -007, -010, -011, -020; ADR-002, -004, -015 **Accepted**; the rest Proposed. Next: grilling → ADRs Accepted, human approval |
+| 1 Refine design | 🟡 Docs 01–10 + GLOSSARY drafted; doc 07 research (67 refs) folded into ADR-004, -005, -006, -007, -010, -011, -020; ADR-002, -004, -005, -015 **Accepted**; the rest Proposed. Next: grilling → ADRs Accepted, human approval |
 | 2–7 | not started |
 
 ## Phase 1 open items to grill
 - ~~ADR-002 Stage 0 database exposure~~ → public TLS endpoint, accepted (doc 10 §10.8.1).
 - ~~ADR-004 password policy~~ → strict NIST, 15 chars single-factor / 8 with MFA, accepted.
-- ADR-005 RLS now vs as the first hardening step.
+- ~~ADR-005 RLS timing~~ → RLS on in Phase 1 (two layers), accepted.
 - ADR-009 Razorpay test mode vs simulated-only.
 - Scope interpretations in doc 01 §1.4 (semester, late fee, proration, OTP, WhatsApp).
 - Thresholds in doc 02 (₹25,000 approval threshold, 48 h holds, reminder schedule).
@@ -31,4 +31,4 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 | Date | Entry |
 |---|---|
 | 2026-12-06 | Baseline and scaffold committed; harness methodology generalised; hosting decided (AWS Amplify, ADR-015); Phase 1 design docs drafted |
-| 2026-12-06 | Grilling: Q1 ADR-002 public TLS RDS accepted; Q2 ADR-004 strict NIST password policy accepted |
+| 2026-12-06 | Grilling: Q1 ADR-002 public TLS RDS accepted; Q2 ADR-004 strict NIST password policy accepted; Q3 ADR-005 RLS in Phase 1 accepted |

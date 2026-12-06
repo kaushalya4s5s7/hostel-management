@@ -89,16 +89,31 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   (security risk).
 - **Consequences:** Revocation = delete session rows. Demo logins use real accounts (ADR-017).
 
-## ADR-005: Tenant isolation and authorisation in the application layer
-- **Status:** Proposed
+## ADR-005: Tenant isolation in two layers (application + Postgres RLS); RBAC with scopes
+- **Status:** Accepted (2026-12-06, grilling Q3: RLS switched on in Phase 1)
 - **Derived from:** doc 01 N4, N5, F1.4, F14, F15.2; PRD §7 role table; doc 03 §3.5 (matrix); doc 05 §5.5
 - **Context:** Cross-tenant leakage is a **Critical** risk (PRD §16). PRD §7: deny by default;
   role + property + record scope; users may hold several roles.
 - **Decision:**
   - Every tenant table has `org_id`; property-scoped tables also have `property_id`.
-  - **RLS-ready from day one** (doc 07 §7.4): migrations run as an owner role; the app connects
-    as a separate `app_rw` role that does **not** own the tables, so enabling `FORCE ROW LEVEL
-    SECURITY` with a per-transaction tenant setting later needs no migration of ownership.
+  - **Layer 1 (application):** described below: scoped queries + `authorize()`.
+  - **Layer 2 (database): Postgres row-level security on from Phase 1** (doc 05 §5.5):
+    - Roles: migrations run as the owner role `migrator`; the app connects as `app_rw`, which
+      does **not** own the tables and has `NOBYPASSRLS`. **No runtime role bypasses RLS.**
+    - Every table with `org_id` has `ENABLE` + `FORCE ROW LEVEL SECURITY` and one policy:
+      `USING (org_id = current_setting('app.org_id', true)::uuid) WITH CHECK (same)`.
+      If the setting is missing, the expression is NULL → **no rows (fails closed)**.
+    - `withTenant(ctx, fn)` opens a transaction and first runs
+      `SELECT set_config('app.org_id', $1, true)`. The `true` makes it **transaction-local**, so
+      a pooled connection can never carry one tenant's setting into another request.
+    - RLS enforces the **organisation** boundary only; property scope and ownership stay in
+      layer 1 (they vary by role and would make policies complex and slow).
+    - Global tables have no tenant policy: Better Auth tables (users can belong to several
+      orgs), `organizations`, `plans`, `subscriptions`, `jobs`, platform audit.
+    - Cross-tenant work never bypasses RLS: each job carries its `org_id` and runs inside
+      `withTenant`; the cycle/reminder sweepers loop org by org; payment webhooks take the
+      `org_id` from the HMAC-verified payload (we put it in the order notes) and then match the
+      payment under RLS; platform/support staff act on one organisation at a time (audited).
   - All reads/writes go through scoped data-access functions that take a `Ctx` (user, org,
     active role, permitted property ids) and add the scope to the `WHERE` clause.
   - One policy: `authorize(ctx, permission, resource?)` over a static role → permission matrix +
@@ -107,10 +122,19 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   - Phase 1 roles: platform_admin, support_operator, owner, admin, warden, accountant,
     maintenance, resident.
   - Generated tests: every role × every permission × own/other org/property.
-- **Alternatives:** Postgres row-level security now (strong defence in depth, but every request
-  needs a transaction with `set_config`; more setup time). It's the first item in tech debt.
-  Per-tenant databases (overkill at this scale).
-- **Consequences:** One choke point to test; RLS can be added later without changing services.
+  - RLS tests (connected as `app_rw`): no setting → zero rows; org A setting → org B rows
+    invisible, and inserts/updates into org B rejected by `WITH CHECK`; a catalogue test fails
+    if any table with an `org_id` column lacks `relrowsecurity` **and** `relforcerowsecurity`.
+- **Why now (derived):** cross-tenant leakage is rated **Critical** (PRD §16) and N4 requires
+  isolation; one forgotten `WHERE` in layer 1 would otherwise be a breach. With RLS, that bug
+  returns nothing. The human chose two layers in grilling Q3.
+- **Alternatives:** Application layer only, with RLS as the first hardening step (simpler
+  request path, but one layer of defence for a Critical risk). Schema or database per tenant
+  (migrations × N, connection count, cost at 1,000 tenants).
+- **Consequences:** Every request runs in a transaction that starts with one `set_config`
+  (about one extra round trip, well inside the 30 ms budget, doc 10 §10.1). Policies use
+  `org_id`, which leads every index, so the planner cost is negligible. Tenant-unaware code
+  paths (sweepers, webhooks) must be written org by org. Policies are reviewed in migrations.
 
 ## ADR-006: Money in integer paise; append-only ledger; maker-checker
 - **Status:** Proposed

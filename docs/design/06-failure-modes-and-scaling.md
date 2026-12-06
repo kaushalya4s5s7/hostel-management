@@ -42,7 +42,8 @@
 | Slow query | p95 breach | Tenant-first indexes; `statement_timeout = 10 s`; query-plan tests for hot paths |
 | Bad or missing configuration | Insecure or broken boot | Zod env validation fails at startup with a clear message (P25) |
 | Leaked secret | Account takeover / forged webhooks | Secrets only in Amplify env / Secrets Manager; rotation procedure in the README; no secrets in logs |
-| Cross-tenant access attempt (IDOR) | Data leak | Scoped queries + `authorize()`; 404; generated matrix tests (doc 05 §5.5) |
+| Cross-tenant access attempt (IDOR) | Data leak | Scoped queries + `authorize()`; 404; generated matrix tests; RLS returns nothing even if a filter is missed (doc 05 §5.5) |
+| Tenant setting leaks across pooled connections | Wrong tenant's rows | `set_config(..., true)` is transaction-local; every query runs inside `withTenant`; a test reuses one connection across two orgs |
 | Revoked staff still has a session | Unauthorised access | Revocation deletes session rows; the next request is unauthenticated (F14.2) |
 | Credential stuffing / OTP brute force | Account takeover | Rate limits stored in the DB so they hold across instances (doc 02 §2.8, doc 07 §7.10), MFA for privileged roles, WAF rate rules |
 | Clock or timezone edge (month end, DST-free IST, leap year) | Wrong proration/due dates | `Clock` injection, `date` columns in the property timezone, boundary tests (Feb 28/29, 30/31-day months) |
@@ -69,13 +70,14 @@
 | Dashboard p95 > 2 s at the largest org | Per-org materialised summaries refreshed by jobs; re-enable Cache Components with per-tenant keys | Metrics module (doc 05 §5.10) |
 | Reports/exports slow the primary | Read replica for the reports module | Reports read through their own query builders |
 | `audit_log` > 50 M rows | Monthly partitions; archive old partitions to S3 | Append-only table, `created_at` in its indexes |
-| A real tenant beyond the demo/pilot | Postgres RLS as defence in depth; private RDS | `scoped(ctx)` already sets the tenant per query |
+| A real tenant beyond the demo/pilot | Private RDS (doc 10 §10.8.1) | Connection string unchanged |
 | Requests needing > 60 s / > 6 MB, WebSockets, or custom runtime | Move compute to ECS Fargate (or EC2 + ALB) | Platform-independent code; adapters (SYSTEM-DESIGN A4) |
 | Data larger than one DB | Shard by `org_id` | Every index starts with `org_id` |
 
 ## 6.5 Security gaps closed at Stage 0
 
 - Server-side authorisation on every action/route; deny by default; 404 for foreign ids.
+- Tenant isolation in two layers: scoped queries + Postgres RLS (forced, fail-closed, no bypass role).
 - Revocable DB sessions; MFA for privileged roles; rate-limited auth and OTP.
 - Private S3 with short-lived presigned URLs; type/size/magic-byte checks; attachment + nosniff.
 - Signed webhooks; no card data stored; provider confirmation only.
@@ -87,7 +89,6 @@
 
 ## 6.6 Security gaps noted, not built (in `docs/tech-debt.md`)
 
-- Postgres RLS (defence in depth).
 - Private RDS + NAT.
 - Malware scanning of uploads (S3 + GuardDuty Malware Protection).
 - Field-level encryption for future health/safeguarding data (Phase 2).

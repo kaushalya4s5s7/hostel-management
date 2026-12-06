@@ -131,6 +131,6 @@ Doc 02 derives the defaults whose value matters (batch seconds, upload cap, page
 ## 9.6 Explicitly NOT building
 - PRD FR-18…FR-41 (Phase 2, 3 and future).
 - WhatsApp/SMS delivery (channel interface only), live payment settlement, KYC/e-sign/DigiLocker.
-- Postgres row-level security, private RDS + NAT, SQS workers, RDS Proxy, a CDK stack beyond
+- Private RDS + NAT, SQS workers, RDS Proxy, a CDK stack beyond
   what release needs. Each is in `docs/tech-debt.md` with its trigger.
 - Regional language translations (strings stay translatable; formatting is locale-aware).

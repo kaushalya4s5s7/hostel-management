@@ -161,7 +161,7 @@ settlement files too, so the flow can be demonstrated.
 | Isolation option | Gains | Cost | Verdict |
 |---|---|---|---|
 | **Shared schema + `org_id`, scoped data layer** | One DB, simple ops, tenant-first indexes | Relies on code discipline, so it needs tests + one choke point | ✅ |
-| + Postgres row-level security (RLS) | Defence in depth at the DB | Per-request transaction + `set_config`; pooled serverless connections make it error-prone | ✗ now; **first tech-debt item**, trigger: before onboarding a second real tenant |
+| **+ Postgres row-level security (RLS)** | Defence in depth: a missing filter in code returns nothing | Per-request transaction + transaction-local `set_config` (safe with pooling); org-by-org sweepers | ✅ **Phase 1** (grilling Q3) |
 | Schema per tenant | Strong isolation | Migrations × N tenants; connection explosion | ✗ |
 | Database per tenant | Strongest | Cost and ops at 1,000 tenants | ✗ (enterprise option later) |
 
@@ -179,10 +179,18 @@ settlement files too, so the flow can be demonstrated.
   (resident ⇢ `residents.user_id = ctx.userId`, maintenance ⇢ `assignee = membership`).
 - Foreign ids → 404. An architecture rule forbids importing the raw DB client outside
   `src/server/db` and services.
+- **RLS (layer 2).** `withTenant(ctx, fn)` wraps the request's queries in one transaction whose
+  first statement is `set_config('app.org_id', ctx.orgId, true)`. Policies compare `org_id`
+  with that setting; missing setting → no rows. Transaction-local scope is what makes it safe
+  on pooled serverless connections: the value disappears at commit/rollback. No runtime role
+  has `BYPASSRLS`; jobs, sweepers, webhooks and platform staff all set one org at a time.
+  RLS covers the org boundary; property scope and ownership remain in `scoped()`/`authorize()`.
 
 **Tests.** A generator enumerates every server action × role × {own scope, other property,
 other org} and asserts allowed / `FORBIDDEN` / `NOT_FOUND`. A revoked membership's next request
-→ `UNAUTHENTICATED` (sessions deleted, F14.2).
+→ `UNAUTHENTICATED` (sessions deleted, F14.2). RLS tests run as `app_rw` with layer 1 bypassed
+(raw SQL): no setting → 0 rows; foreign org → 0 rows and `WITH CHECK` rejects writes; a
+catalogue test asserts every `org_id` table has RLS enabled and forced.
 
 ---
 

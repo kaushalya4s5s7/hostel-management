@@ -8,7 +8,7 @@ eventually consistent behaviour on the paths they don't.**
 
 | Path | Frequency | User feels it? | Budget | How we hit it |
 |---|---|---|---|---|
-| Session + context + authorise | Every request | Indirectly | < 30 ms | Indexed session lookup; one membership query; matrix in memory |
+| Session + context + authorise | Every request | Indirectly | < 30 ms | Indexed session lookup; one membership query; matrix in memory; one `set_config` for RLS |
 | Dashboard (command centre) | High (staff home) | **Yes** | < 2 s (N1), target < 500 ms | Live aggregates on tenant-first + partial indexes (doc 02 §2.3) |
 | Occupancy board | High | **Yes** | < 500 ms | One property/block at a time; indexed bed + stay scan |
 | Lists (residents, invoices, tickets) | High | **Yes** | < 300 ms | Indexed, paginated (max 100), stable order |
@@ -28,7 +28,6 @@ eventually consistent behaviour on the paths they don't.**
 | Live aggregates instead of precomputed dashboards | Materialised views + invalidation | < 200 ms at the largest size (doc 02 §2.3) |
 | Single-AZ DB at the pilot | Multi-AZ from day one (~2× DB cost) | Backups + PITR protect data; Multi-AZ is one setting when uptime SLOs bind |
 | Public TLS-only DB endpoint at the pilot | NAT gateway (~US$30+/month) + private subnets | Strong credentials + TLS; moving to private is a planned trigger (doc 06 §6.4) |
-| Application-layer tenant isolation without RLS | RLS plumbing in every request | One choke point + generated cross-tenant tests; RLS is the first hardening step |
 | Simulated/test-mode payments | A live merchant account | KYC is outside the assignment; the adapter makes live mode a configuration change |
 | Email + in-app only | WhatsApp/SMS providers | Channel interface ready; provider approval out of scope |
 
@@ -53,7 +52,7 @@ Cost (order of magnitude): Amplify build/compute usage + RDS `db.t4g.micro` + S3
 **Trigger:** the first paying tenants, or a 99.9 % SLO commitment (N9).
 
 Changes: RDS **Multi-AZ** + **RDS Proxy**; RDS moved to **private subnets** with the Amplify
-network connector (+ NAT); **Postgres RLS** enabled; **SQS + Lambda** workers for jobs;
+network connector (+ NAT); **SQS + Lambda** workers for jobs;
 GuardDuty malware scanning on the documents bucket; WAF managed rule groups; SES
 dedicated configuration set with bounce/complaint handling via SNS. Seams: connection string,
 `JobRunner`, storage adapter: no business code changes.

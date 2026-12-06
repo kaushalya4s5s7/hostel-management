@@ -203,8 +203,8 @@ List ordering always has a unique tiebreak (`…, id`) included in the index (P2
    resource → 404, on a visible resource without the permission → 403.
 5. **Entitlements** (writes only): subscription status and plan quotas (F17); read-only → 403
    with a reason code.
-6. **Service**: one transaction holding the scoped queries + constraint checks + audit row +
-   outbox rows.
+6. **Service**: one transaction (`withTenant`) that first sets `app.org_id` for RLS, then holds
+   the scoped queries + constraint checks + audit row + outbox rows.
 7. **Result**: a typed `Result` for server actions, or the `{error}` envelope for routes (doc 03
    §3.4); one structured log line with a reason code on rejection.
 
@@ -329,7 +329,7 @@ See doc 09 §9.3 for the folder tree. Ownership:
 |---|---|
 | `src/app/**` | Routes, layouts, server actions, route handlers: parse → call one service → shape the result |
 | `src/server/db/schema/*` | Drizzle tables, enums, relations (one file per module) |
-| `src/server/db/scoped.ts` | Scoped query helpers that require a `Ctx` |
+| `src/server/db/scoped.ts` | Scoped query helpers that require a `Ctx`; `withTenant()` (transaction + RLS `set_config`) |
 | `src/server/auth/*` | Better Auth config; `getCtx()` |
 | `src/server/authz/*` | Role → permission matrix; `authorize()` |
 | `src/server/<module>/service.ts` | Business rules, transactions, audit, outbox |
