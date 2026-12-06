@@ -288,8 +288,11 @@ describe("resolveCtx (AC8)", () => {
 });
 
 describe("loadCtx with a Better Auth session (AC8, ≤ 2 indexed queries)", () => {
-  // Ticket note: session ⋈ user, then organisation ⋈ membership ⋈ scope; nothing else.
-  it("reads the session and the membership in two queries", async () => {
+  // Ticket note: session ⋈ user, then organisation ⋈ membership ⋈ scope; nothing else. The
+  // count is of data statements: transaction control (begin/commit) and the set_config that
+  // withUser() opens with are excluded, so the full path is 5 round trips (2 queries + begin,
+  // set_config, commit).
+  it("reads the session and the membership in two data statements (excluding begin/commit and set_config)", async () => {
     const asha = await signedIn(`asha-${run}@ctx.example`);
     statements.length = 0;
     const result = await loadCtx({ auth, database, headers: asha.headers }, sunrise.slug);
@@ -301,6 +304,8 @@ describe("loadCtx with a Better Auth session (AC8, ≤ 2 indexed queries)", () =
       (text) => !/^\s*(begin|commit|rollback)\b/i.test(text) && !/set_config/.test(text),
     );
     expect(queries, queries.join("\n---\n")).toHaveLength(2);
+    // …and, all told, 5 round trips: begin, set_config, the two queries, commit.
+    expect(statements, statements.join("\n---\n")).toHaveLength(5);
   });
 
   it("without a cookie, or with a deleted session, is unauthenticated", async () => {

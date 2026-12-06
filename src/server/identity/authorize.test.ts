@@ -23,22 +23,37 @@ type DocCell = { permission: string; role: OrgRole; grant: Grant };
 function matrixFromDoc(): DocCell[] {
   const doc = readFileSync("docs/design/03-api-contract.md", "utf8");
   const section = doc.slice(doc.indexOf("## 3.5"), doc.indexOf("## 3.6"));
-  const lines = section.split("\n").filter((line) => line.startsWith("| `"));
-  const header = section.split("\n").find((line) => line.startsWith("| Permission |"));
-  if (!header) throw new Error("doc 03 §3.5: matrix header not found");
+  // Every table row in the section, so a row the parser can't read fails loudly instead of
+  // silently dropping its permissions from the comparison.
+  const [header, separator, ...lines] = section
+    .split("\n")
+    .filter((line) => line.trimStart().startsWith("|"));
+  if (!header?.startsWith("| Permission |"))
+    throw new Error("doc 03 §3.5: matrix header not found");
+  if (!/^\|(\s*:?-+:?\s*\|)+\s*$/.test(separator ?? ""))
+    throw new Error(`doc 03 §3.5: expected the separator row, got "${separator}"`);
   const roles = header
     .split("|")
     .slice(2, -1)
     .map((cell) => cell.trim());
   expect(roles).toEqual([...ORG_ROLES]);
+  if (lines.length === 0) throw new Error("doc 03 §3.5: the matrix has no rows");
   const cells: DocCell[] = [];
   for (const line of lines) {
-    const [first, ...rest] = line.split("|").slice(1, -1);
-    const permissions = [...(first ?? "").matchAll(/`([a-z.]+)`/g)].map((match) => match[1]!);
+    if (!line.startsWith("| `") || !line.trimEnd().endsWith("|"))
+      throw new Error(`doc 03 §3.5: unparseable row "${line}"`);
+    const [first, ...rest] = line.trimEnd().split("|").slice(1, -1);
+    if (rest.length !== roles.length)
+      throw new Error(
+        `doc 03 §3.5: expected ${roles.length} role cells, got ${rest.length} in "${line}"`,
+      );
+    const permissions = [...(first ?? "").matchAll(/`([^`]*)`/g)].map((match) => match[1]!);
+    if (permissions.length === 0 || permissions.some((name) => !/^[a-z]+(\.[a-z]+)+$/.test(name)))
+      throw new Error(`doc 03 §3.5: unparseable permission cell "${first}"`);
     rest.forEach((cell, index) => {
       const symbol = cell.trim().charAt(0);
+      if (!["●", "◐", "—"].includes(symbol)) throw new Error(`unknown cell "${cell}" in "${line}"`);
       const grant: Grant = symbol === "●" ? "all" : symbol === "◐" ? "own" : "none";
-      if (!["●", "◐", "—"].includes(symbol)) throw new Error(`unknown cell "${cell}"`);
       for (const permission of permissions)
         cells.push({ permission, role: roles[index] as OrgRole, grant });
     });

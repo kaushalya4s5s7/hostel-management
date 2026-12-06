@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
-import { tablesMissingRls } from "../support/rls-catalogue";
+import { rlsHelpersNotPinned, tablesMissingRls } from "../support/rls-catalogue";
 
 describe("database roles (ADR-005)", () => {
   const app = new Client({ connectionString: appDatabaseUrl() });
@@ -83,6 +83,12 @@ describe("database roles (ADR-005)", () => {
         where table_schema = 'public' and column_name = 'org_id'`,
     );
     expect(Number(rows[0]?.n)).toBeGreaterThan(0);
+  });
+
+  // AC9 + ADR-005 amendment (review of identity-and-access-04): every policy calls these, so a
+  // widened body would open every tenant table without changing a policy.
+  it("app_current_org() and app_current_user() are exactly as pinned", async () => {
+    expect(await rlsHelpersNotPinned(app)).toEqual([]);
   });
 
   // AC15 (identity-and-access): the access tables are tenant tables, so the catalogue check
@@ -202,5 +208,34 @@ describe("the RLS catalogue check itself", () => {
     } finally {
       await admin.query("drop schema rls_probe cascade");
     }
+  });
+
+  // Review of identity-and-access-04: a CREATE OR REPLACE that widens a helper fails the check.
+  // Each variant runs in a transaction that is rolled back, so the real functions never change.
+  it("reports an RLS helper replaced with a widened body or attributes", async () => {
+    const userBody = "NULLIF(pg_catalog.current_setting('app.user_id', true), '')";
+    const replaceUser = (body: string, attributes = "STABLE PARALLEL SAFE") =>
+      `create or replace function public.app_current_user() returns pg_catalog.text
+         language sql ${attributes} as $$ ${body} $$`;
+    const variants = [
+      replaceUser("SELECT pg_catalog.current_setting('app.user_id', true)"),
+      replaceUser(`SELECT COALESCE(${userBody}, 'anyone')`),
+      replaceUser(`SELECT ${userBody}`, "STABLE PARALLEL SAFE SECURITY DEFINER"),
+      replaceUser(`SELECT ${userBody}`, "VOLATILE"),
+      `create or replace function public.app_current_org() returns pg_catalog.uuid
+         language sql stable parallel safe as $$ SELECT NULL::pg_catalog.uuid $$`,
+    ];
+    for (const variant of variants) {
+      await admin.query("begin");
+      try {
+        expect(await rlsHelpersNotPinned(admin)).toEqual([]);
+        await admin.query(variant);
+        const name = /public\.(app_current_\w+)/.exec(variant)?.[1];
+        expect(await rlsHelpersNotPinned(admin), variant).toEqual([`public.${name}`]);
+      } finally {
+        await admin.query("rollback");
+      }
+    }
+    expect(await rlsHelpersNotPinned(admin)).toEqual([]);
   });
 });

@@ -7,18 +7,23 @@ import { clientContext, signUpVerifiedOwner } from "./support/accounts";
  * Each signed-in client gets its own context (and rate-limit bucket, see clientContext).
  */
 
-/** A 404 body with what legitimately differs per request (nonce, ids, the slug) masked. */
+/**
+ * A 404 body with only what legitimately differs per request masked: the CSP nonce, the request
+ * id and the slug itself. Nothing else is masked, so an organisation id (or any other value of
+ * the organisation) leaking into the non-member 404 makes the two bodies differ.
+ */
 async function notFoundBody(request: APIRequestContext, slug: string): Promise<string> {
   const response = await request.get(`/o/${slug}`, { maxRedirects: 0 });
   expect(response.status()).toBe(404);
   // The per-request CSP nonce, wherever it appears (attributes and the RSC payload).
   const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"] ?? "")?.[1];
   expect(nonce).toBeTruthy();
+  const requestId = response.headers()["x-request-id"];
+  expect(requestId).toBeTruthy();
   return (await response.text())
     .replaceAll(nonce ?? "", "NONCE")
-    .replaceAll(slug, "SLUG")
-    .replace(/nonce="[^"]*"/g, 'nonce=""')
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "UUID");
+    .replaceAll(requestId ?? "", "REQUEST_ID")
+    .replaceAll(slug, "SLUG");
 }
 
 function expectSignInRedirect(status: number, location: string | undefined, next: string) {

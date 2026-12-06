@@ -74,3 +74,65 @@ export async function tablesMissingRls(
   );
   return rows.map((row) => row.name);
 }
+
+/**
+ * The helper functions every tenant and own-row predicate calls, pinned exactly (ADR-005,
+ * `drizzle/0004`, `drizzle/0010`): a `CREATE OR REPLACE` that widens one (say, `SELECT
+ * NULL::uuid`, or `SECURITY DEFINER`) would open every table without touching a policy, so the
+ * policy check alone can't see it. Bodies are compared with whitespace collapsed.
+ */
+export const RLS_HELPERS: Record<string, { body: string; returns: string }> = {
+  app_current_org: {
+    body: "SELECT NULLIF(pg_catalog.current_setting('app.org_id', true), '')::pg_catalog.uuid",
+    returns: "uuid",
+  },
+  app_current_user: {
+    body: "SELECT NULLIF(pg_catalog.current_setting('app.user_id', true), '')",
+    returns: "text",
+  },
+};
+
+/**
+ * RLS helper functions in `schema` that are missing, overloaded, or not exactly as pinned:
+ * language SQL, no arguments, the pinned return type and body, STABLE, PARALLEL SAFE, SECURITY
+ * INVOKER, no SET clause, not STRICT. Returns `schema.function` names, sorted; empty means all
+ * are as pinned.
+ */
+export async function rlsHelpersNotPinned(
+  client: Client,
+  schema = "public",
+  helpers: Record<string, { body: string; returns: string }> = RLS_HELPERS,
+): Promise<string[]> {
+  const { rows } = await client.query<{ name: string }>(
+    `with expected as (
+       select key as proname, value ->> 'body' as body, value ->> 'returns' as returns
+         from jsonb_each($2::jsonb)
+     )
+     select $1 || '.' || e.proname as name
+       from expected e
+      where (
+              select count(*) from pg_proc p
+                join pg_namespace n on n.oid = p.pronamespace
+               where n.nspname = $1 and p.proname = e.proname
+            ) <> 1
+         or not exists (
+              select 1 from pg_proc p
+                join pg_namespace n on n.oid = p.pronamespace
+                join pg_language l on l.oid = p.prolang
+               where n.nspname = $1
+                 and p.proname = e.proname
+                 and l.lanname = 'sql'
+                 and p.pronargs = 0
+                 and pg_get_function_result(p.oid) = e.returns
+                 and btrim(regexp_replace(p.prosrc, '\\s+', ' ', 'g')) = e.body
+                 and p.provolatile = 's'
+                 and p.proparallel = 's'
+                 and not p.prosecdef
+                 and not p.proisstrict
+                 and p.proconfig is null
+                 and p.prokind = 'f')
+      order by 1`,
+    [schema, JSON.stringify(helpers)],
+  );
+  return rows.map((row) => row.name);
+}

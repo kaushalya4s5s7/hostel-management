@@ -159,9 +159,13 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   ONLY** transaction, transaction-local like `app.org_id`, never nested with `withTenant` in
   either order (in-process and in the setting statement). Inside a tenant transaction the
   policy is inert, so the organisation boundary is unchanged; outside any transaction neither
-  setting exists and both tables return nothing. The user id comes from the verified session,
-  never from input. The RLS catalogue test admits exactly this policy (name, command, roles,
-  predicate pinned) and still fails on any other extra policy (`drizzle/0010`).
+  setting exists and both tables return nothing. The user id never comes from request input:
+  it is the verified session's user, except in password reset, where it is the account behind
+  an email address the caller has proven with a valid reset code. The RLS catalogue test
+  admits exactly this policy (name, command, roles, predicate pinned) and still fails on any
+  other extra policy (`drizzle/0010`); it also pins the bodies and attributes of
+  `app_current_org()` and `app_current_user()`, so a `CREATE OR REPLACE` that widens either
+  fails it.
 
 ## ADR-006: Money in integer paise; append-only ledger; maker-checker
 - **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
