@@ -102,3 +102,18 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   same statement that sets it), with tests. Lesson for the harness: the spec-reviewer is told
   to be adversarial on tenant isolation, and that paid off; keep it mandatory for every money,
   auth and isolation ticket (CLAUDE.md autonomy rule).
+
+### R13: files written from the shell skip the lint hook
+- **Problem:** twice, a test or source file written with a Bash heredoc reached the gate
+  unformatted (the PostToolUse hook only sees Write/Edit). The gate and the pre-commit hook
+  caught both; no bad commit.
+- **Permanent fix:** write source with the Write tool; when a script generates files, run
+  `pnpm prettier --write` on them before verify. The gate stays the backstop.
+
+### R14: a "fix" that only looked like one
+- **Problem:** revoking `SELECT` on sequences was meant to hide row counts; the second review
+  showed `pg_sequence_last_value`, `pg_sequences` and `RETURNING id` still expose them, and that
+  `app_rw` could insert explicit ids (backdating, a cross-tenant oracle, collision DoS).
+- **Permanent fix:** column-level INSERT on append-only tables (`drizzle/0005`), tests for
+  each attack, and ADR-005 states the residual (aggregate counter) honestly. Lesson: a
+  security claim in a doc needs a test that attacks it, not one that checks the setting.

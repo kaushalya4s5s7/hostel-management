@@ -170,4 +170,12 @@ describe("withTenant + RLS", () => {
     );
     expect(new Set(rows.map((row) => row.org_id))).toEqual(new Set([orgA]));
   });
+
+  // AC10 (review of foundation-07): a nested call on the pool (not the transaction) would run
+  // on a second connection: not atomic with the outer work, and a pool-exhaustion risk.
+  it("refuses a nested call that would open a second connection", async () => {
+    await expect(
+      withTenant({ orgId: orgA }, () => withTenant({ orgId: orgA }, auditRows, database), database),
+    ).rejects.toThrow(/cannot be nested/);
+  });
 });

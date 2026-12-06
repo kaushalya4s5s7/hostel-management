@@ -110,9 +110,14 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
       true)`. The `true` makes it **transaction-local**, so a pooled connection can never carry
       one tenant's setting into another request. Nesting is refused (a savepoint's setting
       would outlive it), and only `src/server/db/tenant.ts` may mention `set_config`.
-    - `app_rw` gets `USAGE` on sequences, not `SELECT` (a shared sequence's value would reveal
-      row counts across organisations). Bootstrap verifies both roles: no superuser, BYPASSRLS,
-      replication or role membership.
+    - `app_rw` gets `USAGE` on sequences (draw ids), not `SELECT`/`UPDATE` (no reading or
+      resetting). A shared sequence's counter stays observable (`pg_sequence_last_value`,
+      `RETURNING id`); it reveals total platform volume, never another tenant's rows:
+      accepted. Where ids must not be chosen by the app (append-only tables), `app_rw` gets
+      column-level `INSERT` without `id`/`created_at` (`drizzle/0005`), which also closes the
+      unique-key oracle on other tenants' ids. Nesting `withTenant` is refused in-process
+      (AsyncLocalStorage) as well as in the database. Bootstrap verifies both roles: no
+      superuser, BYPASSRLS, replication or role membership.
     - RLS enforces the **organisation** boundary only; property scope and ownership stay in
       layer 1 (they vary by role and would make policies complex and slow).
     - Global tables have no tenant policy: Better Auth tables (users can belong to several

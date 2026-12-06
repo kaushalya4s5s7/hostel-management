@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { sql } from "drizzle-orm";
 import { db, type Database } from "./client";
 
@@ -9,6 +10,9 @@ export interface TenantScope {
   orgId: string;
 }
 
+/** Marks the async call tree inside a withTenant callback, to refuse nesting in any form. */
+const activeTenant = new AsyncLocalStorage<string>();
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -18,6 +22,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *
  * Nesting is refused: an inner call would run in a savepoint whose transaction-local setting
  * outlives it, silently switching the rest of the outer transaction to another organisation.
+ * A nested call on the pool would instead open a second connection: not atomic with the outer
+ * work, and a pool-exhaustion deadlock under load. Both are refused: in-process by an
+ * AsyncLocalStorage marker, and in the database by the statement that sets the organisation.
  * One request, one organisation. `database` is for tests; pass a pool, never a transaction.
  */
 export async function withTenant<T>(
@@ -26,6 +33,9 @@ export async function withTenant<T>(
   database: Database = db(),
 ): Promise<T> {
   if (!UUID.test(scope.orgId)) throw new Error("withTenant: invalid organisation id");
+  if (activeTenant.getStore() !== undefined) {
+    throw new Error("withTenant cannot be nested: one transaction serves one organisation");
+  }
   return database.transaction(async (tx) => {
     // Sets the organisation only if none is set yet; returns null when nested.
     const { rows } = await tx.execute<{ org: string | null }>(
@@ -35,6 +45,6 @@ export async function withTenant<T>(
     if (rows[0]?.org !== scope.orgId) {
       throw new Error("withTenant cannot be nested: one transaction serves one organisation");
     }
-    return fn(tx);
+    return activeTenant.run(scope.orgId, () => fn(tx));
   });
 }

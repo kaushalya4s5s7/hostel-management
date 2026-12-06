@@ -1,6 +1,6 @@
 import "server-only";
 import { redact } from "@/lib/redact";
-import { auditLog } from "../db/schema";
+import { sql } from "drizzle-orm";
 import type { Transaction } from "../db/tenant";
 import { currentRequestId } from "../request-context";
 
@@ -34,17 +34,15 @@ export async function recordAudit(tx: Transaction, entry: AuditEntry): Promise<v
   if (!entry.entity.type || !entry.entity.id) {
     throw new Error("audit entry: entity type and id are required");
   }
-  await tx.insert(auditLog).values({
-    orgId: entry.orgId,
-    actorUserId: entry.actor?.userId ?? null,
-    actorRole: entry.actor?.role ?? null,
-    action: entry.action,
-    entityType: entry.entity.type,
-    entityId: entry.entity.id,
-    propertyId: entry.propertyId ?? null,
-    reason: entry.reason ?? null,
-    before: entry.before === undefined ? null : redact(entry.before),
-    after: entry.after === undefined ? null : redact(entry.after),
-    requestId: entry.requestId ?? (await currentRequestId()),
-  });
+  const before = entry.before === undefined ? null : JSON.stringify(redact(entry.before));
+  const after = entry.after === undefined ? null : JSON.stringify(redact(entry.after));
+  const requestId = entry.requestId ?? (await currentRequestId());
+  // Only the columns app_rw may insert (migration 0005): the database assigns id, created_at.
+  await tx.execute(sql`
+    insert into audit_log (org_id, actor_user_id, actor_role, action, entity_type, entity_id,
+                           property_id, reason, before, after, request_id)
+    values (${entry.orgId}, ${entry.actor?.userId ?? null}, ${entry.actor?.role ?? null},
+            ${entry.action}, ${entry.entity.type}, ${entry.entity.id},
+            ${entry.propertyId ?? null}, ${entry.reason ?? null},
+            ${before}::jsonb, ${after}::jsonb, ${requestId})`);
 }

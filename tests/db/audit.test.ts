@@ -193,9 +193,43 @@ describe("audit_log is append-only", () => {
       await owner.query("select set_config('app.org_id', $1, true)", [org]);
       await expect(owner.query("update audit_log set reason = 'x'")).rejects.toThrow(/append-only/);
       await owner.query("rollback");
+      await owner.query("begin");
+      await owner.query("select set_config('app.org_id', $1, true)", [org]);
+      await expect(owner.query("delete from audit_log")).rejects.toThrow(/append-only/);
+      await owner.query("rollback");
       await expect(owner.query("truncate audit_log")).rejects.toThrow(/append-only/);
     } finally {
       await owner.end();
     }
+  });
+
+  // AC11: the privileges themselves, independent of the trigger.
+  it("app_rw holds no UPDATE, DELETE or TRUNCATE privilege on audit_log", async () => {
+    const result = await database.execute<{ u: boolean; d: boolean; t: boolean }>(
+      sql`select has_table_privilege('app_rw', 'audit_log', 'UPDATE') as u,
+                 has_table_privilege('app_rw', 'audit_log', 'DELETE') as d,
+                 has_table_privilege('app_rw', 'audit_log', 'TRUNCATE') as t`,
+    );
+    expect(result.rows[0]).toEqual({ u: false, d: false, t: false });
+  });
+
+  // AC11 (review of foundation-07): the database assigns id and created_at. An explicit id
+  // would allow backdating, probing other tenants' ids through unique-key errors, and making
+  // another organisation's next insert collide.
+  it.each([
+    [
+      "id",
+      sql`insert into audit_log (id, org_id, action, entity_type, entity_id)
+               values (999999999, ${org}, 'x.forged', 'x', '1')`,
+    ],
+    [
+      "created_at",
+      sql`insert into audit_log (created_at, org_id, action, entity_type, entity_id)
+               values ('2001-01-01', ${org}, 'x.forged', 'x', '1')`,
+    ],
+  ])("app_rw cannot choose %s", async (_column, statement) => {
+    await expect(
+      withTenant({ orgId: org }, (tx) => tx.execute(statement), database),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });

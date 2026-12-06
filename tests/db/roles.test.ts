@@ -39,10 +39,14 @@ describe("database roles (ADR-005)", () => {
     await expect(app.query("set role migrator")).rejects.toThrow(/permission denied/);
   });
 
-  // AC9 (review of foundation-06): a sequence's last value would reveal row counts across
-  // organisations; app_rw may use sequences (nextval) but not read them.
-  it("app_rw cannot read sequence values", async () => {
+  // AC9: app_rw draws ids (USAGE) but has no SELECT/UPDATE on sequences (no setval). The
+  // global counter itself stays observable (pg_sequence_last_value, RETURNING id): it reveals
+  // total platform volume, never another tenant's rows (ADR-005, accepted).
+  it("app_rw cannot select from or reset sequences", async () => {
     await expect(app.query("select last_value from audit_log_id_seq")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(app.query("select setval('audit_log_id_seq', 1)")).rejects.toThrow(
       /permission denied/,
     );
   });
