@@ -143,8 +143,9 @@ primary channel; email is best effort with delivery status (F13.2).
   which a one-owner PG can't satisfy.
 
 **Decision:** settlements and adjustments always pass through an approval step (F10.2). A
-**different** approver is required only above **`APPROVAL_THRESHOLD_PAISE` = ₹25,000**
-(configurable per organisation). An organisation with a single privileged user can still
+**different** approver is required only **at or above `APPROVAL_THRESHOLD_PAISE` = ₹25,000**
+(the env value is the default; each organisation can change it in settings). Confirmed in
+grilling Q5, together with the 48 h hold (§2.9) and the −3d / due / +3d reminder schedule. An organisation with a single privileged user can still
 operate below the threshold.
 
 ## 2.11 Summary

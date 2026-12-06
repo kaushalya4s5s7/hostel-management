@@ -194,6 +194,11 @@ permission and retry tests pass; important changes are auditable** (→ N5, N7, 
 | Platform subscriptions (FR-17) | Plans and entitlements enforced; plan changes made by the platform admin; trials and grace periods computed from dates; **no SaaS card billing** | Holding customer funds is out of scope (PRD §12) |
 | "Sample data clearly marked" (FR-16) | Demo organisation flagged `is_demo`, with a visible banner | Evaluators need a working demo (brief) |
 
+The interpretations above (semester, late fee, proration, rounding) and the doc 02 thresholds
+(₹25,000 second approver at or above, per-org; 48 h bed hold, per property; reminders 3 days
+before, on the due day and 3 days after, each sent once and stopped on payment) were
+**confirmed by the human in grilling Q5 (2026-12-06)**.
+
 ## 1.5 Out of scope (documented, not built)
 - PRD Phase 2+ (FR-18…FR-41): attendance, leave/gate passes, visitors, safeguarding, guardians,
   mess, utilities, assets, housekeeping, inspections module, staff rosters, health, admissions,

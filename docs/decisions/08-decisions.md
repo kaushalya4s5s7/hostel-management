@@ -1,7 +1,7 @@
 # 8. Architecture Decision Records
 
 Format: Context → Decision → Alternatives (why rejected) → Consequences.
-**Status:** all ADRs are **Proposed** (2026-12-06) until the human approves them in Phase 1.
+**Status:** ADR-002, -004, -005, -009, -015 Accepted after grilling (2026-12-06); the rest are **Proposed** until the human approves the Phase 1 design.
 Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR names the requirement, estimate or deep dive that drove it (**Derived from**). Patterns (P#) refer to
 `docs/harness/SYSTEM-DESIGN.md`.
 

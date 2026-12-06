@@ -89,7 +89,7 @@ routes under `/api/auth/*`, with rate limits from doc 02 §2.8.
 | `upsertChargeTemplate`, `setStayCharges` | `billing.configure` | … | — |
 | `startCycleRun` | `billing.run` | propertyId, periodStart | `RUN_EXISTS` (returns the existing run: idempotent) |
 | `issueAdhocInvoice` ✱ | `billing.invoice` | residentId, lines[] | — |
-| `createAdjustment` ✱ | `billing.adjust` | invoiceId, amountPaise (±), reason | `NEEDS_APPROVAL` above the threshold (A6) |
+| `createAdjustment` ✱ | `billing.adjust` | invoiceId, amountPaise (±), reason | `NEEDS_APPROVAL` at or above the threshold (A6) |
 | `voidInvoice` | `billing.adjust` | invoiceId, reason | `HAS_PAYMENTS` |
 
 ### Payments and ledger (F8, F9)
