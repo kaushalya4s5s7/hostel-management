@@ -62,7 +62,8 @@ test("an owner signs up, verifies the email with the mailed code and gets a sess
   await page.goto("/verify-email");
   await page.getByLabel("Verification code").fill(code);
   await page.getByRole("button", { name: "Verify email" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // Landing (identity-and-access-04): an owner of one organisation lands in it.
+  await expect(page).toHaveURL(new RegExp(`/o/sunrise-pg-${run}$`));
 
   const session = (await context.cookies()).find((c) => c.name.endsWith("session_token"));
   expect(session).toMatchObject({ httpOnly: true, sameSite: "Lax" });

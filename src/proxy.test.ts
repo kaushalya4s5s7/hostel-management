@@ -52,6 +52,18 @@ describe("proxy: request id", () => {
   });
 });
 
+describe("proxy: requested path for getCtx's sign-in redirect (identity-and-access AC8)", () => {
+  // AC8: getCtx() builds /sign-in?next=<path> from it.
+  it("forwards the requested path and query, overwriting any client-sent value", () => {
+    const response = proxy(
+      new NextRequest("https://hostel.test/o/sunrise-pg/staff?page=2", {
+        headers: { "x-request-path": "//evil.example" },
+      }),
+    );
+    expect(forwardedHeader(response, "x-request-path")).toBe("/o/sunrise-pg/staff?page=2");
+  });
+});
+
 describe("proxy: security headers", () => {
   afterEach(() => {
     appEnv.value = "development";

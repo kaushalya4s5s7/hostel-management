@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { relations, sql, type SQL } from "drizzle-orm";
 import {
   bigint,
   bigserial,
@@ -150,6 +150,10 @@ export const session = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // The role this session acts in when the user holds several (identity-and-access-04).
+    // No foreign key: memberships sit behind RLS and are never deleted; getCtx() honours it
+    // only if it names one of the user's active memberships in the organisation of the URL.
+    activeMembershipId: uuid("active_membership_id"),
   },
   (table) => [index("session_user_id_idx").on(table.userId)],
 );
@@ -178,6 +182,23 @@ export const account = pgTable(
     unique("account_provider_account_key").on(table.providerId, table.accountId),
   ],
 );
+
+/*
+ * Relations for Better Auth's native joins (`advanced.database.joins`): the session lookup on
+ * every request is one query (session ⋈ user) instead of two (identity-and-access-04).
+ */
+export const userRelations = relations(user, ({ many }) => ({
+  sessions: many(session),
+  accounts: many(account),
+}));
+
+export const sessionRelations = relations(session, ({ one }) => ({
+  user: one(user, { fields: [session.userId], references: [user.id] }),
+}));
+
+export const accountRelations = relations(account, ({ one }) => ({
+  user: one(user, { fields: [account.userId], references: [user.id] }),
+}));
 
 /** Codes and tokens in flight (email OTPs are stored hashed, with their attempt count). */
 export const verification = pgTable(

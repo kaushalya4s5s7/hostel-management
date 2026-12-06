@@ -1,0 +1,1 @@
+ALTER TABLE "session" ADD COLUMN "active_membership_id" uuid;

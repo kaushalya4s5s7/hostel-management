@@ -53,11 +53,13 @@ describe("database roles (ADR-005)", () => {
 
   // AC10 (review): only withTenant sets the tenant; app code that called set_config itself
   // could pin an organisation on a pooled connection.
-  it("only src/server/db/tenant.ts mentions app.org_id or set_config", async () => {
+  it("only src/server/db/tenant.ts mentions app.org_id, app.user_id or set_config", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const offenders = readdirSync("src", { recursive: true, encoding: "utf8" })
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-      .filter((file) => /app\.org_id|set_config/.test(readFileSync(`src/${file}`, "utf8")))
+      .filter((file) =>
+        /app\.org_id|app\.user_id|set_config/.test(readFileSync(`src/${file}`, "utf8")),
+      )
       .filter((file) => file !== "server/db/tenant.ts");
     expect(offenders).toEqual([]);
   });
@@ -150,6 +152,52 @@ describe("the RLS catalogue check itself", () => {
         "rls_probe.no_rls",
         "rls_probe.not_forced",
         "rls_probe.open_policy",
+      ]);
+    } finally {
+      await admin.query("drop schema rls_probe cascade");
+    }
+  });
+
+  // AC8 (identity-and-access-04): the own-row read policy is admitted only exactly as pinned:
+  // read-only, on a table that has one, with the pinned predicate.
+  it("admits an own_memberships policy only exactly as pinned", async () => {
+    const own = "app_current_org() IS NULL AND org_id IS NULL";
+    const printed = "((app_current_org() IS NULL) AND (org_id IS NULL))";
+    const tenant = (table: string) => [
+      `create table rls_probe.${table} (org_id uuid)`,
+      `alter table rls_probe.${table} enable row level security`,
+      `alter table rls_probe.${table} force row level security`,
+      `create policy tenant_isolation on rls_probe.${table}
+         using (org_id = app_current_org()) with check (org_id = app_current_org())`,
+    ];
+    await admin.query("drop schema if exists rls_probe cascade");
+    await admin.query("create schema rls_probe");
+    for (const statement of [
+      ...tenant("own_ok"),
+      `create policy own_memberships on rls_probe.own_ok for select using (${own})`,
+      ...tenant("own_wider"),
+      `create policy own_memberships on rls_probe.own_wider for select using (true)`,
+      ...tenant("own_for_all"),
+      `create policy own_memberships on rls_probe.own_for_all using (${own}) with check (${own})`,
+      ...tenant("own_not_listed"),
+      `create policy own_memberships on rls_probe.own_not_listed for select using (${own})`,
+      ...tenant("own_to_role"),
+      `create policy own_memberships on rls_probe.own_to_role for select to app_rw using (${own})`,
+    ]) {
+      await admin.query(statement);
+    }
+    const allowed = {
+      own_ok: printed,
+      own_wider: printed,
+      own_for_all: printed,
+      own_to_role: printed,
+    };
+    try {
+      expect(await tablesMissingRls(admin, "rls_probe", allowed)).toEqual([
+        "rls_probe.own_for_all",
+        "rls_probe.own_not_listed",
+        "rls_probe.own_to_role",
+        "rls_probe.own_wider",
       ]);
     } finally {
       await admin.query("drop schema rls_probe cascade");

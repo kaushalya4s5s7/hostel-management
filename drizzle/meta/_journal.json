@@ -64,6 +64,20 @@
       "when": 1796582706576,
       "tag": "0008_access_tenant_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796583709427,
+      "tag": "0009_session_active_membership",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796583709853,
+      "tag": "0010_own_memberships_read",
+      "breakpoints": true
     }
   ]
 }

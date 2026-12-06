@@ -160,3 +160,25 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** `amplify.yml` installs with `--config.node-linker=hoisted`;
   `tests/harness/amplify-build.test.ts` pins it. `scripts/smoke.sh` against the live URL is
   what caught it: a deploy counts as done only after smoke is GREEN.
+
+### R19: one rate-limit bucket for the whole e2e suite
+- **Problem (identity-and-access-04):** the new e2e spec verified two more emails; every run
+  then failed at random with "Too many tries". Better Auth limits `/email-otp/verify-email` to
+  3 a minute per client IP, and every Playwright request came from 127.0.0.1, so all parallel
+  tests shared one bucket.
+- **Permanent fix:** `e2e/support/accounts.ts` `clientContext()` gives each browser context its
+  own `X-Forwarded-For` address (198.18.0.0/15; Next.js keeps a client-sent value), so a test
+  that signs people in gets its own bucket. Note for ticket 03: the same header is what makes
+  the production limit spoofable until the client-IP header is pinned (`trustedProxies` /
+  CloudFront's viewer address); when it is, keep a test-only path for e2e buckets.
+
+### R20: a SQL `NOT (... = NULL)` let the catalogue check pass a policy it should reject
+- **Problem (identity-and-access-04):** allowing the new `own_memberships` policy in the RLS
+  catalogue check, the allow-list comparison was `NOT (… AND qual = (allowed predicate))`; for a
+  table with no allowed predicate that is `NOT NULL` = NULL, so an `own_memberships` policy on an
+  unlisted table was silently accepted. The new probe case (an unlisted table) caught it before
+  commit.
+- **Permanent fix:** `(…) IS NOT TRUE`, and the probe test keeps one case per way the exception
+  could be abused (wider predicate, FOR ALL, a role-specific policy, an unlisted table).
+  Lesson (R14 again): an allow-list in a security check needs an attacking test per hole.
+
