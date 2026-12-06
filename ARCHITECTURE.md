@@ -20,7 +20,9 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | Path | Owns |
 |---|---|
 | `src/app/` | Next.js App Router entry (`layout.tsx`, `page.tsx`, `globals.css`): still the starter page; replaced by feature 0 `foundation` |
-| `src/proxy.ts` | Runs before every page, route and 404: stamps `X-Request-ID` (no I/O) |
+| `src/proxy.ts` | Runs before every page, route and 404: `X-Request-ID`, per-request CSP nonce, security headers (no I/O) |
+| `src/lib/security-headers.ts` | CSP and the other security headers; HSTS only when `APP_ENV=production` |
+| `next.config.ts` | Cache Components and partial prefetching off (ADR-019); no `X-Powered-By` |
 | `src/instrumentation.ts` | Server start-up hook; on Node.js calls `src/server/startup.ts` (env check, exit on failure) |
 | `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
 | `src/app/api/ready/` | `GET /api/ready`: 200/503 from `src/server/health/readiness.ts` |
@@ -74,6 +76,7 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 
 | To change | Edit |
 |---|---|
+| A security header or CSP source | `src/lib/security-headers.ts` (and its test) |
 | A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
 | A layer rule | `.dependency-cruiser.cjs` and the table above |
 | Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |

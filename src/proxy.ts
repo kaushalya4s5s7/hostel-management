@@ -1,18 +1,40 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/request-id";
+import { securityHeaders, type SecurityMode } from "@/lib/security-headers";
+import { env } from "@/server/env";
+
+/** Read by the root layout (theme script); Next.js reads the nonce from the CSP itself. */
+export const NONCE_HEADER = "x-nonce";
+
+function newNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function securityMode(): SecurityMode {
+  if (process.env.NODE_ENV === "development") return "development";
+  return env().APP_ENV === "production" ? "production" : "local";
+}
 
 /**
- * Runs before every page, route handler and 404 (doc 04 §4.4). No I/O here: it only stamps the
- * request id, forwarded to the app (for logs) and returned to the client (A3).
+ * Runs before every page, route handler and 404 (doc 04 §4.4). No I/O: it stamps the request
+ * id (A3) and the security headers with a fresh CSP nonce (AC15). The CSP also goes on the
+ * forwarded request, which is where Next.js finds the nonce to put on its scripts.
  */
 export function proxy(request: NextRequest): NextResponse {
   const requestId = resolveRequestId(request.headers.get(REQUEST_ID_HEADER));
+  const nonce = newNonce();
+  const headers = securityHeaders({ nonce, mode: securityMode() });
+  const csp = headers["Content-Security-Policy"] ?? "";
 
   const forwarded = new Headers(request.headers);
   forwarded.set(REQUEST_ID_HEADER, requestId);
+  forwarded.set(NONCE_HEADER, nonce);
+  forwarded.set("content-security-policy", csp);
 
   const response = NextResponse.next({ request: { headers: forwarded } });
   response.headers.set(REQUEST_ID_HEADER, requestId);
+  for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
   return response;
 }
 

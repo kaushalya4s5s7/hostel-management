@@ -1,0 +1,52 @@
+/**
+ * Response security headers (doc 06 §6.6, spec foundation AC15). Pure: the proxy supplies the
+ * per-request nonce and the mode.
+ *
+ * - `production`: deployed over HTTPS (APP_ENV=production): HSTS and upgrade-insecure-requests.
+ * - `local`: a production build on http://localhost (tests, `pnpm start`): no upgrades.
+ * - `development`: `next dev`, which needs `eval` for React's debugging aids.
+ */
+export type SecurityMode = "production" | "local" | "development";
+
+const NONCE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function contentSecurityPolicy(options: { nonce: string; mode: SecurityMode }): string {
+  const { nonce, mode } = options;
+  if (!NONCE.test(nonce)) throw new Error("CSP nonce must be base64");
+  const directives = [
+    "default-src 'self'",
+    // Next.js applies the nonce to its own scripts; strict-dynamic lets them load chunks.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${mode === "development" ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    // style="" attributes can't carry a nonce (Next's error pages use them); no script risk.
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(mode === "production" ? ["upgrade-insecure-requests"] : []),
+  ];
+  return directives.join("; ");
+}
+
+export function securityHeaders(options: {
+  nonce: string;
+  mode: SecurityMode;
+}): Record<string, string> {
+  return {
+    "Content-Security-Policy": contentSecurityPolicy(options),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    // Legacy twin of frame-ancestors for older browsers.
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy":
+      "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    ...(options.mode === "production"
+      ? { "Strict-Transport-Security": "max-age=63072000; includeSubDomains" }
+      : {}),
+  };
+}

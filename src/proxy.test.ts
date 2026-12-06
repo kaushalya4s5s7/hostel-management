@@ -1,7 +1,11 @@
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
-import { config, proxy } from "./proxy";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const appEnv = vi.hoisted(() => ({ value: "development" as string }));
+vi.mock("@/server/env", () => ({ env: () => ({ APP_ENV: appEnv.value }) }));
+
+const { config, proxy } = await import("./proxy");
 
 /** The request headers `NextResponse.next({ request: { headers } })` forwards to the app. */
 function forwardedHeader(response: Response, name: string): string | null {
@@ -45,5 +49,44 @@ describe("proxy: request id", () => {
     ["/favicon.ico", false],
   ])("matcher on %s → %s", (url, expected) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(expected);
+  });
+});
+
+describe("proxy: security headers", () => {
+  afterEach(() => {
+    appEnv.value = "development";
+  });
+
+  // AC15
+  it("sets the security headers on the response", () => {
+    const response = run();
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(response.headers.get("permissions-policy")).toContain("camera=()");
+    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+
+  // AC15: the nonce is fresh per request and reaches Next.js through the request's CSP header.
+  it("uses a different nonce for each request and forwards the CSP to the app", () => {
+    const nonceOf = (response: Response) =>
+      /'nonce-([A-Za-z0-9+/=]+)'/.exec(response.headers.get("content-security-policy") ?? "")?.[1];
+    const first = run();
+    const second = run();
+    expect(nonceOf(first)).toBeTruthy();
+    expect(nonceOf(first)).not.toBe(nonceOf(second));
+    expect(forwardedHeader(first, "content-security-policy")).toBe(
+      first.headers.get("content-security-policy"),
+    );
+    expect(forwardedHeader(first, "x-nonce")).toBe(nonceOf(first));
+  });
+
+  // AC15
+  it("sends HSTS only when APP_ENV=production", () => {
+    appEnv.value = "production";
+    expect(run().headers.get("strict-transport-security")).toBe(
+      "max-age=63072000; includeSubDomains",
+    );
+    appEnv.value = "test";
+    expect(run().headers.get("strict-transport-security")).toBeNull();
   });
 });
