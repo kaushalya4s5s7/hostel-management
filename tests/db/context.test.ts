@@ -45,6 +45,8 @@ const config = {
   SIGN_IN_MAX_FAILURES: 5,
   SIGN_IN_WINDOW_MINUTES: 15,
   SIGN_IN_MAX_PER_IP: 30,
+  MFA_MAX_FAILURES: 10,
+  MFA_LOCKOUT_MINUTES: 15,
 };
 const auth = createAuth({
   database,
@@ -148,13 +150,23 @@ function session(userId: string, overrides: Partial<SessionUser> = {}): SessionU
     sessionId: `s-${userId}`,
     userId,
     emailVerified: true,
+    // Enrolled: getCtx requires TOTP of owners and admins (AC6, tested in tests/db/mfa.test.ts).
+    twoFactorEnabled: true,
     activeMembershipId: null,
     ...overrides,
   };
 }
 
-/** Signs in through Better Auth and returns request headers carrying the session cookie. */
+/**
+ * Signs in through Better Auth and returns request headers carrying the session cookie. The
+ * user then counts as enrolled in TOTP, which getCtx requires of owners and admins (AC6); the
+ * password-only sign-in keeps this file about context resolution (the TOTP challenge itself is
+ * tested in tests/db/mfa.test.ts).
+ */
 async function signedIn(email: string): Promise<{ headers: Headers; sessionId: string }> {
+  const enrolled = (on: boolean) =>
+    database.update(schema.user).set({ twoFactorEnabled: on }).where(eq(schema.user.email, email));
+  await enrolled(false);
   const response = await auth.api.signInEmail({
     body: { email, password: PASSWORD },
     asResponse: true,
@@ -164,6 +176,7 @@ async function signedIn(email: string): Promise<{ headers: Headers; sessionId: s
     .map((value) => value.split(";")[0])
     .join("; ");
   const headers = new Headers({ cookie });
+  await enrolled(true);
   const current = await auth.api.getSession({ headers });
   return { headers, sessionId: current!.session.id };
 }

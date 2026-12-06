@@ -10,7 +10,7 @@ import {
 } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
-import { emailOTP } from "better-auth/plugins";
+import { emailOTP, twoFactor } from "better-auth/plugins";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
@@ -20,7 +20,8 @@ import { logger, requestLogger, type Logger } from "../logger";
 import { resetCodeMail, sendMail, verificationCodeMail, type MailMessage } from "../mail";
 import { normalizeEmail } from "./email";
 import { checkPassword } from "./password";
-import { userHasMfa } from "./mfa";
+import { mfaStatus, recordMfaChange, userHasMfa } from "./mfa";
+import { TOTP_ISSUER } from "./totp-setup";
 import { isPrivilegedUser } from "./privileged";
 import { clearThrottle, hitThrottle, pruneThrottles, throttleKey } from "./throttle";
 
@@ -53,6 +54,8 @@ export type AuthConfig = Pick<
   | "SIGN_IN_MAX_FAILURES"
   | "SIGN_IN_WINDOW_MINUTES"
   | "SIGN_IN_MAX_PER_IP"
+  | "MFA_MAX_FAILURES"
+  | "MFA_LOCKOUT_MINUTES"
 >;
 
 export interface AuthDependencies {
@@ -91,6 +94,14 @@ export const DISABLED_PATHS: readonly string[] = [
   // Its raw OTP_EXPIRED / TOO_MANY_ATTEMPTS exist only for real accounts (an account oracle).
   // The reset policy still calls it server-side (`checkResetPassword`); see the hook.
   "/email-otp/check-verification-otp",
+  // Two-step sign-in is TOTP or a backup code only: an emailed code is never a second factor
+  // (ADR-004, NIST SP 800-63B-4).
+  "/two-factor/send-otp",
+  "/two-factor/verify-otp",
+  // The key is shown once, at enrolment; it can't be fetched again later.
+  "/two-factor/get-totp-uri",
+  // Backup codes are issued once with the enrolment (spec AC6); no regeneration in Phase 1.
+  "/two-factor/generate-backup-codes",
 ];
 
 const CHECK_CODE_PATH = "/email-otp/check-verification-otp";
@@ -119,6 +130,30 @@ const RESET_PATH = "/email-otp/reset-password";
 const CODE_FAILURES: readonly string[] = ["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS"];
 
 const ALLOWED_CODE_TYPES: readonly string[] = ["email-verification", "forget-password"];
+
+const VERIFY_TOTP_PATH = "/two-factor/verify-totp";
+const VERIFY_BACKUP_CODE_PATH = "/two-factor/verify-backup-code";
+const DISABLE_MFA_PATH = "/two-factor/disable";
+/** The plugin's cookie naming the pending sign-in challenge (signed; value = challenge id). */
+const TWO_FACTOR_COOKIE = "two_factor";
+/** TOTP time step; the library also accepts the step before and after (window 1). */
+const TOTP_PERIOD_SECONDS = 30;
+/** How long a used TOTP stays refused: the whole time the library would still accept it. */
+const TOTP_REPLAY_SECONDS = 3 * TOTP_PERIOD_SECONDS;
+
+/**
+ * What the `before` hook learnt about a second-factor request, for the `after` hook: whose
+ * code it is, whether it is a sign-in (challenge cookie) or a signed-in user's check, whether
+ * it confirms an enrolment, and the replay claim to give back if the code turns out wrong.
+ * Keyed by the request's auth context object, which both hooks share.
+ */
+interface SecondFactorRequest {
+  userId: string;
+  signIn: boolean;
+  enrolling: boolean;
+  claim?: string;
+}
+const secondFactorRequests = new WeakMap<object, SecondFactorRequest>();
 
 function weakPassword(message: string): APIError {
   return new APIError("BAD_REQUEST", { code: "WEAK_PASSWORD", message });
@@ -217,6 +252,89 @@ export function createAuth({
     if (!own.ok) throw weakPassword(own.message);
   }
 
+  /**
+   * Whose second factor a verify request checks: the signed-in user's (enrolment confirmation,
+   * or a check by a user who already has a session), or, during sign-in, the user named by the
+   * signed challenge cookie the password step set. Null when neither: the endpoint refuses it.
+   */
+  async function secondFactorRequest(
+    ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ): Promise<SecondFactorRequest | null> {
+    const current = ctx.headers?.get("cookie")?.includes("session_token")
+      ? await getSessionFromCtx(ctx)
+      : null;
+    if (current) {
+      const enabled = (current.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled;
+      return {
+        userId: current.user.id,
+        signIn: false,
+        enrolling: ctx.path === VERIFY_TOTP_PATH && enabled !== true,
+      };
+    }
+    const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
+    const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+    if (!challenge) return null;
+    const record = await ctx.context.internalAdapter.findVerificationValue(challenge);
+    if (!record || !(new Date(record.expiresAt).getTime() > Date.now())) return null;
+    return { userId: record.value, signIn: true, enrolling: false };
+  }
+
+  /**
+   * A TOTP is accepted once (NIST SP 800-63B §5.1.4.2): the code is claimed for its user in
+   * `auth_throttles` before the library checks it, atomically, so a code already used (or in
+   * use by a concurrent request) is refused like a wrong one. The `after` hook gives the claim
+   * back when the code was wrong, so a typo never blocks the right code.
+   */
+  async function claimTotp(request: SecondFactorRequest, code: string): Promise<void> {
+    const key = throttleKey("totp-used", request.userId, code);
+    const claimed = await hitThrottle(
+      database,
+      key,
+      { max: 1, windowSeconds: TOTP_REPLAY_SECONDS },
+      clock.now(),
+    );
+    if (!claimed.allowed) {
+      (await log()).warn({ reason: "auth.mfa_failed", code: "TOTP_REUSED" }, "TOTP reused");
+      throw new APIError("UNAUTHORIZED", { code: "INVALID_CODE", message: "Invalid code" });
+    }
+    request.claim = key;
+  }
+
+  /**
+   * Turning TOTP off (AC6): refused with MFA_REQUIRED while the user's roles require it (owner
+   * or admin outside the demo, platform role), whichever organisation they came from; and
+   * refused when it isn't on, so `mfa.disabled` is only ever audited for a real change. The
+   * library then checks the password (re-authentication).
+   */
+  async function checkDisableMfa(
+    ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ): Promise<void> {
+    const current = await getSessionFromCtx(ctx);
+    if (!current) return; // the endpoint answers 401
+    const status = await mfaStatus(database, current.user.id);
+    if (status.required) {
+      (await log()).info(
+        { reason: "auth.mfa_required", userId: current.user.id, scope: "disable" },
+        "two-step sign-in can't be turned off",
+      );
+      throw new APIError("FORBIDDEN", {
+        code: "MFA_REQUIRED",
+        message: "Your role requires two-step sign-in, so it can't be turned off.",
+      });
+    }
+    if (!status.enabled) {
+      throw new APIError("BAD_REQUEST", {
+        code: "TWO_FACTOR_NOT_ENABLED",
+        message: "Two-step sign-in isn't on.",
+      });
+    }
+    secondFactorRequests.set(ctx.context, {
+      userId: current.user.id,
+      signIn: false,
+      enrolling: false,
+    });
+  }
+
   /** Whether a session is past its privileged cap (Clock), in which case it is deleted. */
   const pastCap = (session: { absoluteExpiresAt?: unknown } | undefined) => {
     const cap = session?.absoluteExpiresAt;
@@ -288,6 +406,29 @@ export function createAuth({
       });
     }
 
+    if (ctx.path === DISABLE_MFA_PATH) await checkDisableMfa(ctx);
+
+    if (ctx.path === VERIFY_TOTP_PATH || ctx.path === VERIFY_BACKUP_CODE_PATH) {
+      const request = await secondFactorRequest(ctx);
+      if (request) {
+        secondFactorRequests.set(ctx.context, request);
+        if (ctx.path === VERIFY_TOTP_PATH && typeof body.code === "string") {
+          await claimTotp(request, body.code);
+        }
+      }
+      // Every sign-in asks for the second factor (AC6): a device is never trusted, and a
+      // backup code always yields the session it was entered for.
+      return {
+        context: {
+          body: {
+            ...body,
+            trustDevice: false,
+            ...(ctx.path === VERIFY_BACKUP_CODE_PATH ? { disableSession: false } : {}),
+          },
+        },
+      };
+    }
+
     if (ctx.path === RESET_PATH) await checkResetPassword(body);
     if (ctx.path === VERIFY_EMAIL_PATH) await checkVerificationCode(body);
 
@@ -318,6 +459,26 @@ export function createAuth({
       const current = returned as { session: { token: string; absoluteExpiresAt?: unknown } };
       if (await endIfPastCap(ctx, current.session ? current : null)) return null;
     }
+    const secondFactor = secondFactorRequests.get(ctx.context);
+    if (ctx.path === VERIFY_TOTP_PATH || ctx.path === VERIFY_BACKUP_CODE_PATH) {
+      const method = ctx.path === VERIFY_TOTP_PATH ? "totp" : "backup_code";
+      if (failed) {
+        if (secondFactor?.claim) await clearThrottle(database, secondFactor.claim);
+        (await log()).warn(
+          { reason: "auth.mfa_failed", method, code: code ?? returned.status },
+          "second factor refused",
+        );
+      } else if (secondFactor?.enrolling) {
+        await recordMfaChange(database, secondFactor.userId, "mfa.enabled", parentLogger);
+      } else if (secondFactor?.signIn) {
+        (await log()).info(
+          { reason: "auth.signed_in", method, userId: secondFactor.userId },
+          "signed in",
+        );
+      }
+    } else if (ctx.path === DISABLE_MFA_PATH && !failed && secondFactor) {
+      await recordMfaChange(database, secondFactor.userId, "mfa.disabled", parentLogger);
+    }
     if (ctx.path === SIGN_IN_PATH) {
       const body = ctx.body as { email?: unknown } | undefined;
       if (failed) {
@@ -330,7 +491,16 @@ export function createAuth({
       } else if (typeof body?.email === "string") {
         await clearThrottle(database, signInKey(ctx, body.email));
         await pruneThrottles(database, new Date(clock.now().getTime() - THROTTLE_RETENTION_MS));
-        (await log()).info({ reason: "auth.signed_in" }, "signed in");
+        // The two-factor plugin's own after hook (it runs after this one) swaps the session
+        // for a challenge when the user has TOTP on; the sign-in completes at verify.
+        const challenged =
+          (ctx.context.newSession?.user as { twoFactorEnabled?: boolean | null } | undefined)
+            ?.twoFactorEnabled === true;
+        if (challenged) {
+          (await log()).info({ reason: "auth.mfa_challenged" }, "second factor asked");
+        } else {
+          (await log()).info({ reason: "auth.signed_in" }, "signed in");
+        }
       }
     } else if (ctx.path === "/sign-out" && !failed) {
       (await log()).info({ reason: "auth.signed_out" }, "signed out");
@@ -357,6 +527,7 @@ export function createAuth({
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
+        twoFactor: schema.twoFactor,
         rateLimit: schema.rateLimit,
       },
     }),
@@ -448,6 +619,23 @@ export function createAuth({
           if (type === "email-verification" || type === "forget-password") {
             await sendCode({ email, code: otp, purpose: type });
           }
+        },
+      }),
+      // TOTP two-step sign-in (ADR-004, AC6): mandatory for owner/admin outside the demo and
+      // platform roles (enforced by getCtx and the hooks above), optional for everyone else.
+      // The secret and the 10 backup codes are stored encrypted with BETTER_AUTH_SECRET; a
+      // backup code is removed when used. Enrolment only takes effect once a code from the
+      // authenticator is confirmed. Limits: 3 code attempts per address per 10 s (the plugin's
+      // HTTP limiter), 5 per sign-in challenge, and MFA_MAX_FAILURES wrong codes in a row lock
+      // the account's second step for MFA_LOCKOUT_MINUTES.
+      twoFactor({
+        issuer: TOTP_ISSUER,
+        totpOptions: { digits: 6, period: TOTP_PERIOD_SECONDS },
+        backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: "encrypted" },
+        accountLockout: {
+          enabled: true,
+          maxFailedAttempts: config.MFA_MAX_FAILURES,
+          durationSeconds: config.MFA_LOCKOUT_MINUTES * 60,
         },
       }),
       // Must stay last: it copies Set-Cookie from auth calls made in server actions.

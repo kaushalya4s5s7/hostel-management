@@ -50,6 +50,9 @@ const schema = z
     SIGN_IN_MAX_PER_IP: positiveInt.default(30),
     // [added] Owner sign-ups per client IP per hour (`signUpOwner` → RATE_LIMITED).
     SIGN_UP_MAX_PER_HOUR: positiveInt.default(20),
+    // AC6 (NIST SP 800-63B): wrong TOTP/backup codes in a row before the second step locks, and for how long.
+    MFA_MAX_FAILURES: positiveInt.default(10),
+    MFA_LOCKOUT_MINUTES: positiveInt.default(15),
     // Proxies after the edge that append to x-forwarded-for; 0 = the last address is the client.
     TRUSTED_PROXY_HOPS: z
       .string()

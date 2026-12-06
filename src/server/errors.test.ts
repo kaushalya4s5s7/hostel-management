@@ -166,6 +166,8 @@ describe("statusOf", () => {
     // identity-and-access (doc 03 §3.3): AC1, AC2
     ["EMAIL_TAKEN", 409],
     ["WEAK_PASSWORD", 400],
+    // AC6: TOTP set-up required first (owner/admin), or turning it off refused
+    ["MFA_REQUIRED", 403],
   ] as const)("%s → %i", (code, status) => {
     expect(statusOf(code)).toBe(status);
   });

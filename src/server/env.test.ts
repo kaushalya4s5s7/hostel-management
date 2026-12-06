@@ -76,6 +76,8 @@ describe("parseEnv", () => {
       SIGN_IN_WINDOW_MINUTES: 15,
       SIGN_IN_MAX_PER_IP: 30,
       SIGN_UP_MAX_PER_HOUR: 20,
+      MFA_MAX_FAILURES: 10,
+      MFA_LOCKOUT_MINUTES: 15,
       TRUSTED_PROXY_HOPS: 0,
     });
   });
@@ -266,6 +268,8 @@ describe("Better Auth configuration (ADR-004)", () => {
       SIGN_IN_WINDOW_MINUTES: "30",
       SIGN_IN_MAX_PER_IP: "50",
       SIGN_UP_MAX_PER_HOUR: "2",
+      MFA_MAX_FAILURES: "6",
+      MFA_LOCKOUT_MINUTES: "30",
     });
     expect(env).toMatchObject({
       SESSION_DAYS: 3,
@@ -274,6 +278,8 @@ describe("Better Auth configuration (ADR-004)", () => {
       SIGN_IN_WINDOW_MINUTES: 30,
       SIGN_IN_MAX_PER_IP: 50,
       SIGN_UP_MAX_PER_HOUR: 2,
+      MFA_MAX_FAILURES: 6,
+      MFA_LOCKOUT_MINUTES: 30,
     });
     for (const key of [
       "SESSION_DAYS",
@@ -282,6 +288,8 @@ describe("Better Auth configuration (ADR-004)", () => {
       "SIGN_IN_WINDOW_MINUTES",
       "SIGN_IN_MAX_PER_IP",
       "SIGN_UP_MAX_PER_HOUR",
+      "MFA_MAX_FAILURES",
+      "MFA_LOCKOUT_MINUTES",
     ]) {
       expect(() => parseEnv({ ...valid, [key]: "0" })).toThrow(new RegExp(key));
     }

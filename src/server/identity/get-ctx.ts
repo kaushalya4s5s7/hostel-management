@@ -2,9 +2,10 @@ import "server-only";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { REQUEST_PATH_HEADER, signInPath } from "@/lib/next-path";
+import { mfaSetupPath, REQUEST_PATH_HEADER, signInPath } from "@/lib/next-path";
 import { db } from "../db/client";
 import { AppError } from "../errors";
+import { requestLogger } from "../logger";
 import { auth } from "./auth";
 import { resolveCtx, sessionUser, type Ctx, type CtxResult, type SessionUser } from "./ctx";
 import { userMemberships, type UserMembership } from "./memberships";
@@ -27,6 +28,7 @@ const ctxFor = cache(async (orgSlug: string): Promise<CtxResult> =>
 const UNAUTHENTICATED_MESSAGE = "Please sign in to continue.";
 const UNVERIFIED_MESSAGE = "Please verify your email to continue.";
 const NOT_FOUND_MESSAGE = "We couldn't find that.";
+const MFA_REQUIRED_MESSAGE = "Set up two-step sign-in to continue.";
 
 /** For server actions and route handlers: failures become AppErrors (`action()`/`route()`). */
 export function ctxOrThrow(result: CtxResult): Ctx {
@@ -39,12 +41,15 @@ export function ctxOrThrow(result: CtxResult): Ctx {
       throw new AppError("UNAUTHENTICATED", UNVERIFIED_MESSAGE);
     case "not-found":
       throw new AppError("NOT_FOUND", NOT_FOUND_MESSAGE);
+    case "mfa-required":
+      throw new AppError("MFA_REQUIRED", MFA_REQUIRED_MESSAGE);
   }
 }
 
 /**
  * For pages: signed out → `/sign-in?next=<path>` (same-site paths only); unverified →
- * `/verify-email`; not a member → the not-found page, identical to an unknown slug.
+ * `/verify-email`; not a member → the not-found page, identical to an unknown slug; an owner or
+ * admin without TOTP → `/account/security/setup?next=<path>` (AC6).
  */
 export function ctxOrNavigate(result: CtxResult, path: string | null): Ctx {
   switch (result.status) {
@@ -56,18 +61,32 @@ export function ctxOrNavigate(result: CtxResult, path: string | null): Ctx {
       redirect("/verify-email");
     case "not-found":
       notFound();
+    case "mfa-required":
+      redirect(mfaSetupPath(path));
   }
 }
 
 /** The context of a server action or route handler under `/o/[orgSlug]`. */
 export async function getCtx(orgSlug: string): Promise<Ctx> {
-  return ctxOrThrow(await ctxFor(orgSlug));
+  const result = await ctxFor(orgSlug);
+  if (result.status === "mfa-required") await logMfaRequired();
+  return ctxOrThrow(result);
+}
+
+/** `auth.mfa_required` (spec Observability): who was stopped, never more. */
+async function logMfaRequired(): Promise<void> {
+  const session = await currentSession();
+  (await requestLogger()).info(
+    { reason: "auth.mfa_required", userId: session?.userId },
+    "two-step sign-in set-up required",
+  );
 }
 
 /** The context of a page or layout under `/o/[orgSlug]`. */
 export async function getPageCtx(orgSlug: string): Promise<Ctx> {
   const result = await ctxFor(orgSlug);
   if (result.status === "ok") return result.ctx;
+  if (result.status === "mfa-required") await logMfaRequired();
   return ctxOrNavigate(result, (await headers()).get(REQUEST_PATH_HEADER));
 }
 

@@ -328,3 +328,50 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** refusals that must look identical are decided in a `before` hook
   (`checkVerificationCode` checks the code first, then the endpoint runs); an equal-response
   test over HTTP covers every failure kind.
+
+### R37: (reserved for a parallel ticket of wave 3, filled or renumbered on merge)
+
+### R38: (reserved for a parallel ticket of wave 3, filled or renumbered on merge)
+
+### R39: (reserved for a parallel ticket of wave 3, filled or renumbered on merge)
+
+### R40: a security library lacked properties the spec took for granted
+- **Problem (identity-and-access-06, caught in design by reading the plugin source):** Better
+  Auth 1.7.29's two-factor plugin accepts the same TOTP any number of times within its 90 s
+  window (NIST SP 800-63B §5.1.4.2 says once), honours `trustDevice: true` from the client's
+  request body (so one sign-in could skip the second factor for 30 days, against AC6 "every
+  sign-in asks"), and serves endpoints this product must not offer (`/two-factor/send-otp` and
+  `/verify-otp`: an emailed code as second factor, ADR-004; `/get-totp-uri`: the secret again).
+- **Permanent fix:** the `before` hook claims each TOTP for its user in `auth_throttles`
+  (atomic, given back by the `after` hook when the code was wrong), forces `trustDevice: false`,
+  and the endpoints joined `DISABLED_PATHS` (R21's table-driven test). Each property has an HTTP
+  test in `tests/db/mfa.test.ts` that fails without the fix. Rule: for every security property
+  a spec expects from a library, read the library's source for it and write the test that
+  would fail if the library didn't provide it.
+
+### R41: a Better Auth `after` hook can't see what a plugin's `after` hook will return
+- **Problem (identity-and-access-06):** the app's own `after` hook runs before the plugins'
+  `after` hooks; on `/sign-in/email` it saw the normal session response, while the two-factor
+  plugin replaces it afterwards with a challenge, so the hook logged `auth.signed_in` for a
+  sign-in that had only passed the password.
+- **Permanent fix:** the hook decides from `ctx.context.newSession.user.twoFactorEnabled`
+  (`auth.mfa_challenged`), and logs `auth.signed_in` on the verify endpoints instead; state a
+  `before` hook learns for the `after` hook is kept in a `WeakMap` keyed by `ctx.context`
+  (the one object both hooks share). Rule: in a hook, never infer the final response of an
+  endpoint that a plugin also hooks.
+
+### R42: axe judged a button in the middle of its CSS transition
+- **Problem (identity-and-access-06):** right after a client-side step change (password →
+  QR code, password → code), axe reported `color-contrast` 4.39:1 on the primary button: its
+  colour was a frame of the `transition-colors` from the pending state. Settled, it passes.
+- **Permanent fix:** `e2e/mfa.spec.ts` waits for `document.getAnimations()` to finish before
+  running axe. Rule: an axe check after an in-page step change (not a page load) waits for
+  animations first; move the helper to `e2e/support` when a second spec needs it.
+
+### R43: the e2e web server timed out while other agents ran their suites
+- **Problem:** with three worktrees building and running Playwright at once (load average ~19),
+  `next start` reported "Ready in 2.6min" and the first `pnpm test:e2e` hit the 240 s
+  `webServer` timeout before any test ran. The re-run, minutes later, passed.
+- **Permanent fix:** guide only: parallel agents stagger their e2e runs (or the coordinator
+  runs e2e on each merge, R32); a timeout at `webServer` is load, not a test failure, and is
+  re-run, never "fixed" by raising timeouts in the branch.

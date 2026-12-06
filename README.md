@@ -89,6 +89,7 @@ never in the repository.
 | `SIGN_IN_MAX_FAILURES` / `SIGN_IN_WINDOW_MINUTES` | `5` / `15` | Failed sign-ins per account + IP in the window, then 429 with `Retry-After` |
 | `SIGN_IN_MAX_PER_IP` | `30` | Sign-in requests per client address in the same window, any account |
 | `SIGN_UP_MAX_PER_HOUR` | `20` | Owner sign-ups per client address per hour (`RATE_LIMITED`) |
+| `MFA_MAX_FAILURES` / `MFA_LOCKOUT_MINUTES` | `10` / `15` | Wrong TOTP or backup codes in a row (any challenge, any address) before the account's second step locks, and for how long |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies after CloudFront that append to `x-forwarded-for`; the client address is that many entries from the right (KD4) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the

@@ -8,13 +8,18 @@ import { Button } from "@/components/ui/button";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
 import { TextField } from "./text-field";
 
+type SecondFactor = "totp" | "backup";
+
 /** One message for an unknown email and a wrong password (AC4): no account enumeration. */
 const WRONG_CREDENTIALS =
   "That email and password don't match an account. Check both and try again.";
 
 /**
  * Sign-in by email and password (AC4). Posts to Better Auth's route so its limits apply; a
- * failed attempt keeps the email, clears the password and moves focus to the message.
+ * failed attempt keeps the email, clears the password and moves focus to the message. When
+ * the account has two-step sign-in on, the password step returns a challenge instead of a
+ * session, and the form asks for a code from the authenticator app or an unused backup code
+ * (AC6).
  */
 export function SignInForm({
   next,
@@ -31,6 +36,61 @@ export function SignInForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [secondFactor, setSecondFactor] = useState<SecondFactor | null>(null);
+  const [code, setCode] = useState("");
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  function fail(message: string) {
+    setError(message);
+    requestAnimationFrame(() => alertRef.current?.focus());
+  }
+
+  function signedIn() {
+    // The page asked for, or the landing: /orgs forwards to the organisation, the
+    // picker or the resident portal (ticket 04).
+    router.push(next ?? "/orgs");
+    router.refresh();
+  }
+
+  function onCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !secondFactor) return;
+    const value = code.trim();
+    if (!value) return fail("Enter the code.");
+    startTransition(async () => {
+      const result =
+        secondFactor === "totp"
+          ? await postAuth("/two-factor/verify-totp", { code: value.replace(/\s/g, "") })
+          : await postAuth("/two-factor/verify-backup-code", { code: value });
+      if (result.ok) return signedIn();
+      setCode("");
+      if (
+        result.code === "INVALID_TWO_FACTOR_COOKIE" ||
+        result.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
+      ) {
+        // The challenge expired or used up its tries: start again from the password.
+        setSecondFactor(null);
+        setPassword("");
+        return fail("Please enter your password again to sign in.");
+      }
+      fail(
+        result.status === 429
+          ? tooManyTries(result.retryAfterSeconds)
+          : result.status === 401
+            ? secondFactor === "totp"
+              ? "That code didn't work. Enter the newest code from your app."
+              : "That backup code isn't valid or has already been used."
+            : GENERIC_FAILURE,
+      );
+    });
+  }
+
+  function switchFactor() {
+    setSecondFactor(secondFactor === "totp" ? "backup" : "totp");
+    setCode("");
+    setError(null);
+    requestAnimationFrame(() => codeRef.current?.focus());
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,11 +103,16 @@ export function SignInForm({
     startTransition(async () => {
       const result = await postAuth("/sign-in/email", { email, password });
       if (result.ok) {
-        // The page asked for, or the landing: /orgs forwards to the organisation, the
-        // picker or the resident portal (ticket 04).
-        router.push(next ?? "/orgs");
-        router.refresh();
-        return;
+        const data = result.data as { twoFactorRedirect?: unknown } | null;
+        if (data?.twoFactorRedirect === true) {
+          // AC6: the password was right; now the second factor.
+          setPassword("");
+          setError(null);
+          setSecondFactor("totp");
+          requestAnimationFrame(() => codeRef.current?.focus());
+          return;
+        }
+        return signedIn();
       }
       if (result.code === "EMAIL_NOT_VERIFIED") {
         // A new code was sent; finish verification first (AC3).
@@ -65,6 +130,41 @@ export function SignInForm({
       );
       requestAnimationFrame(() => alertRef.current?.focus());
     });
+  }
+
+  if (secondFactor) {
+    return (
+      <form onSubmit={onCode} noValidate className="flex flex-col gap-5">
+        <p role="status" className="text-sm text-muted-foreground">
+          {secondFactor === "totp"
+            ? "Enter the 6-digit code from your authenticator app."
+            : "Enter one of your backup codes. Each code works once."}
+        </p>
+        {error ? (
+          <p ref={alertRef} role="alert" tabIndex={-1} className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <TextField
+          ref={codeRef}
+          label={secondFactor === "totp" ? "Authentication code" : "Backup code"}
+          name="code"
+          inputMode={secondFactor === "totp" ? "numeric" : "text"}
+          autoComplete="one-time-code"
+          autoCapitalize="off"
+          spellCheck={false}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          required
+        />
+        <Button type="submit" disabled={pending} aria-disabled={pending}>
+          {pending ? "Checking…" : "Verify and sign in"}
+        </Button>
+        <Button type="button" variant="link" className="self-start px-0" onClick={switchFactor}>
+          {secondFactor === "totp" ? "Use a backup code instead" : "Use the authenticator app"}
+        </Button>
+      </form>
+    );
   }
 
   return (

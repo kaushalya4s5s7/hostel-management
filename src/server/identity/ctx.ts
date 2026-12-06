@@ -6,12 +6,15 @@ import { memberships, organizations } from "../db/schema";
 import { withUser } from "../db/tenant";
 import type { Auth } from "./auth";
 import type { AuthzCtx } from "./authorize";
+import { mfaRequiredCondition } from "./mfa";
 
 /** What getCtx needs from the Better Auth session. */
 export interface SessionUser {
   sessionId: string;
   userId: string;
   emailVerified: boolean;
+  /** Enrolled in TOTP (AC6); read with the session's user row, so it costs no query. */
+  twoFactorEnabled: boolean;
   /** The role this session acts in when the user holds several (see setActiveMembership). */
   activeMembershipId: string | null;
 }
@@ -34,7 +37,9 @@ export type CtxResult =
   | { status: "ok"; ctx: Ctx }
   | { status: "unauthenticated" }
   | { status: "unverified" }
-  | { status: "not-found" };
+  | { status: "not-found" }
+  /** A member who must enrol TOTP before anything else (AC6): owner/admin, platform role. */
+  | { status: "mfa-required" };
 
 const NOT_FOUND = { status: "not-found" } as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -47,9 +52,10 @@ function rank(role: OrgRole): number {
 /**
  * Session → user → organisation from the slug → active membership and role → property scope
  * (doc 04 §4.4 step 2, AC8). One indexed query (organisation by slug ⋈ the user's active
- * memberships ⋈ their property scope), read through withUser() so RLS admits only the user's
- * own membership rows (ADR-005 amendment). An organisation the user isn't an active member of
- * gives exactly the same answer as one that doesn't exist.
+ * memberships ⋈ their property scope, plus whether their roles anywhere make TOTP mandatory),
+ * read through withUser() so RLS admits only the user's own membership rows (ADR-005
+ * amendment). An organisation the user isn't an active member of gives exactly the same answer
+ * as one that doesn't exist; a member who must enrol TOTP and hasn't gets `mfa-required` (AC6).
  */
 export async function resolveCtx(
   database: Database,
@@ -71,6 +77,7 @@ export async function resolveCtx(
           membershipId: memberships.id,
           role: memberships.role,
           allProperties: memberships.allProperties,
+          mfaRequired: mfaRequiredCondition(tx, session.userId),
           propertyIds: sql<string[]>`coalesce((
             select array_agg(mp.property_id::text order by mp.property_id)
               from membership_properties mp
@@ -90,6 +97,8 @@ export async function resolveCtx(
     database,
   );
   if (rows.length === 0) return NOT_FOUND;
+  // Membership first, so a non-member's answer stays the 404 of an unknown slug (AC8).
+  if (!session.twoFactorEnabled && rows[0]!.mfaRequired) return { status: "mfa-required" };
 
   rows.sort((a, b) => rank(a.role) - rank(b.role));
   const active = rows.find((row) => row.membershipId === session.activeMembershipId) ?? rows[0]!;
@@ -118,6 +127,7 @@ export async function sessionUser(auth: Auth, headers: Headers): Promise<Session
     sessionId: current.session.id,
     userId: current.user.id,
     emailVerified: current.user.emailVerified,
+    twoFactorEnabled: current.user.twoFactorEnabled === true,
     activeMembershipId: current.session.activeMembershipId ?? null,
   };
 }

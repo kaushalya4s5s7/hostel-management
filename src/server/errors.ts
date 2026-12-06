@@ -18,6 +18,8 @@ const ERROR_STATUS = {
   EMAIL_TAKEN: 409,
   WEAK_PASSWORD: 400,
   RATE_LIMITED: 429,
+  // Owner/admin without TOTP (set it up first), or turning TOTP off while the role requires it.
+  MFA_REQUIRED: 403,
   INTERNAL: 500,
 } as const;
 
