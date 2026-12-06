@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { requiresVerifiedTls } from "./db/tls";
 
 /**
  * The one validated configuration module (doc 09 §9.5). Every limit and toggle the code reads
@@ -29,6 +30,11 @@ const schema = z
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
     error: "must not exceed MAX_PAGE_SIZE",
+  })
+  // AC18: production reaches RDS over the internet (TD1), so the server must be verified.
+  .refine((env) => env.APP_ENV !== "production" || requiresVerifiedTls(env.DATABASE_URL), {
+    path: ["DATABASE_URL"],
+    error: "must use sslmode=verify-full when APP_ENV=production",
   });
 
 export type Env = z.infer<typeof schema>;

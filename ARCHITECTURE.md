@@ -30,6 +30,8 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
 | `src/app/api/ready/` | `GET /api/ready`: 200/503 from `src/server/health/readiness.ts` |
 | `src/server/db/` | Drizzle schema (`schema.ts`), pooled client (`client.ts`), `withTenant()` (`tenant.ts`), `checkDatabase()` (`health.ts`) |
+| `src/server/db/tls.ts`, `rds-ca.ts` | `sslmode=verify-full` → TLS verified against the pinned Amazon RDS roots (app, migrations, bootstrap); production refuses anything weaker (env schema) |
+| `amplify.yml`, `scripts/smoke.sh` | Amplify build (secrets from Secrets Manager, migrate, build) and the deployed-environment smoke test (AC18) |
 | `src/server/audit/record.ts` | `recordAudit(tx, entry)`: one redacted audit row in the caller's tenant transaction |
 | `src/server/request-context.ts` | `currentRequestId()` for logs and audit (null outside a request) |
 | `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |

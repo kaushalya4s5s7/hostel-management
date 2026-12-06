@@ -19,6 +19,7 @@
  * `log_statement = ddl` would log. RDS logs are private to the account (doc 10 §10.8.1).
  */
 import pg from "pg";
+import { connectionOptions } from "../../src/server/db/tls.ts";
 
 export const MIGRATOR = "migrator";
 export const APP_RW = "app_rw";
@@ -112,7 +113,8 @@ async function main(): Promise<void> {
     MIGRATOR_PASSWORD: process.env.MIGRATOR_PASSWORD,
     APP_RW_PASSWORD: process.env.APP_RW_PASSWORD,
   });
-  const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5000 });
+  // sslmode=verify-full (RDS) → verified TLS with the pinned CAs, as in the app.
+  const client = new pg.Client({ ...connectionOptions(url), connectionTimeoutMillis: 5000 });
   await client.connect();
   try {
     await bootstrapRoles(client, options);

@@ -120,6 +120,23 @@ describe("parseEnv", () => {
     const url = "postgresql://u:p@h:5432/d?sslmode=verify-full";
     expect(parseEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
   });
+
+  // AC18: production must verify the database server it talks to over the internet.
+  it("requires sslmode=verify-full in production, and only there", () => {
+    const local = "postgres://app_rw:LEAK@db.example:5432/hostel";
+    const call = () => parseEnv({ DATABASE_URL: local, APP_ENV: "production" });
+    expect(call).toThrow(/DATABASE_URL: must use sslmode=verify-full when APP_ENV=production/);
+    expect(errorOf(call).message).not.toContain("LEAK");
+    for (const mode of ["require", "verify-ca"]) {
+      expect(() =>
+        parseEnv({ DATABASE_URL: `${local}?sslmode=${mode}`, APP_ENV: "production" }),
+      ).toThrow(/sslmode=verify-full/);
+    }
+    expect(
+      parseEnv({ DATABASE_URL: `${local}?sslmode=verify-full`, APP_ENV: "production" }).APP_ENV,
+    ).toBe("production");
+    expect(parseEnv({ DATABASE_URL: local, APP_ENV: "test" }).APP_ENV).toBe("test");
+  });
 });
 
 /**

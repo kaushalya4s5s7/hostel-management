@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { env } from "../env";
 import { READY_TIMEOUT_MS } from "./health";
 import * as schema from "./schema";
+import { connectionOptions } from "./tls";
 
 export type Database = NodePgDatabase<typeof schema>;
 
@@ -20,7 +21,8 @@ export function pool(): Pool {
   // A statement that runs too long is cancelled by the server; a database that stops answering
   // is abandoned by the client, so a hung connection can't hold a pool slot forever.
   globalForDb.hostelPool ??= new Pool({
-    connectionString: config.DATABASE_URL,
+    // sslmode=verify-full → TLS verified against the pinned RDS CAs (AC18).
+    ...connectionOptions(config.DATABASE_URL),
     max: config.DB_POOL_MAX,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,

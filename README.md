@@ -39,6 +39,25 @@ agents. The process is [`docs/harness/METHODOLOGY.md`](docs/harness/METHODOLOGY.
 current status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
 [`docs/README.md`](docs/README.md).
 
+## Deploy (Stage 0, `ap-south-1`)
+
+Amplify Hosting builds `main` with [`amplify.yml`](amplify.yml): install, migrate as `migrator`,
+build. Resources (created with the AWS CLI for the walking skeleton; CDK in feature `release`, TD13):
+
+| Resource | Name | Notes |
+|---|---|---|
+| RDS PostgreSQL 16.16 | `hostel-db` (`db.t4g.micro`, 20 GB gp3, encrypted, deletion protection) | Public endpoint, TLS only (TD1); parameter group `hostel-pg16`: `rds.force_ssl=1`, TLS ≥ 1.2, connection logging |
+| Security group | `hostel-rds` | 5432 from anywhere (Amplify egress IPs aren't fixed, doc 10 §10.8.1) |
+| Secrets Manager | RDS-managed master secret; `hostel/prod/migration-url`, `hostel/prod/database-url` | URLs end in `sslmode=verify-full`; random 64-hex passwords; never in the repo or the Amplify console |
+| IAM role | `hostel-amplify-service` | Amplify build/SSR: read those two secrets, write `/aws/amplify/*` logs |
+
+Roles were bootstrapped once with `scripts/db/bootstrap.ts` over verified TLS using the master
+secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file: the deployed
+bundle may not contain one). Check a deployment with `scripts/smoke.sh <url>` (AC18).
+
+To rotate an app password: `ALTER ROLE app_rw PASSWORD …` as the master user, update
+`hostel/prod/database-url`, redeploy.
+
 ## Configuration
 
 Every environment variable is listed in doc 09 §9.5 and, once used, in `.env.example`

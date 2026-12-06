@@ -9,8 +9,8 @@ item by removing it here and noting the commit in the feature's progress.md.
 1. **Feature 0 `foundation`, Phase 4:** build the next ticket (`python3 scripts/plan.py next
    docs/plans/foundation`), one per context with `/slice`.
 2. After the last ticket: `spec-reviewer` and `evaluator`, then the retro.
-3. The walking-skeleton deploy in `foundation` needs from the human: an AWS account with
-   `ap-south-1` enabled (`aws sts get-caller-identity` works) and a GitHub repository (private for now, public before submission).
+3. Ticket `foundation-11`: RDS, secrets and the Amplify service role exist (README "Deploy");
+   the Amplify app needs the GitHub connection (console), then `scripts/smoke.sh <url>`.
 
 ## Deferred by design (each has a trigger)
 
@@ -27,6 +27,9 @@ item by removing it here and noting the commit in the feature's progress.md.
 | TD9 | Live payments | Simulated + Razorpay test mode only; live keys refused at boot | Merchant KYC done | ADR-009 (per-org credentials or Razorpay Route) |
 | TD10 | WhatsApp/SMS channels | In-app + email only | Business account and template approval | doc 01 §1.4 (channel interface) |
 | TD11 | No distributed tracing | Logs carry the request id; no X-Ray | Stage 1 | doc 10 §10.8.2 |
+| TD13 | Stage 0 AWS resources created with the AWS CLI (README "Deploy"), not CDK | Not reproducible from code; drift possible | Feature `release` (CDK stack per doc 10 §10.8.2), or a second environment | README "Deploy", doc 10 §10.8.2 |
+| TD14 | RDS backup retention 1 day, not 7 (ADR-002): the account is on the AWS free plan, which refuses more | Point-in-time recovery covers only the last day | Account plan upgraded; before real tenant data | `aws rds modify-db-instance --db-instance-identifier hostel-db --backup-retention-period 7` |
+| TD15 | Failed-auth alarm and Performance Insights not yet set up (doc 10 §10.8.1 controls) | Connection logs reach CloudWatch, but nothing alerts | Feature `release` (alarms), before public launch | doc 10 §10.8.1 |
 | TD12 | Read replica, audit/ledger partitioning, summary tables | Live aggregates on the primary | Report load affects interactive p95; `audit_log` > 50 M rows | doc 10 §10.5 |
 | TD13 | Field-level encryption for sensitive data | No health/safeguarding data in Phase 1 | Phase 2 safeguarding features | doc 06 §6.6 |
 | TD14 | Formal DPDP review | No compliance claim is made | Before onboarding real tenants (PRD §13: counsel required) | doc 06 §6.6 |

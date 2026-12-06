@@ -1,0 +1,31 @@
+# AWS Amplify Hosting build (ADR-015, ticket foundation-11). Deploys `main`.
+#
+# Secrets never live in the Amplify console: the build's service role reads the two database
+# URLs from Secrets Manager (hostel/prod/*). Runtime variables reach the SSR compute through
+# .env.production, which exists only inside the build (Amplify does not pass build env to the
+# runtime). Migrations run as `migrator` before the build; a failure stops the deploy and the
+# previous build keeps serving (doc 10 §10.8.2; migrations are additive).
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm install 24 >/dev/null && nvm use 24
+        - corepack enable && pnpm --version
+        - pnpm install --frozen-lockfile
+    build:
+      commands:
+        - export MIGRATION_DATABASE_URL="$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/migration-url --query SecretString --output text)"
+        - node node_modules/drizzle-kit/bin.cjs migrate
+        - unset MIGRATION_DATABASE_URL
+        - printf 'DATABASE_URL=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/database-url --query SecretString --output text)" > .env.production
+        - printf 'APP_ENV=production\nLOG_LEVEL=info\n' >> .env.production
+        - pnpm build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - "**/*"
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*

@@ -29,6 +29,8 @@ describe("database pool", () => {
       statement_timeout: 12_000,
       query_timeout: 13_000,
     });
+    // AC18: a local URL (no sslmode) connects without TLS; tls.test.ts covers verify-full.
+    expect(Pool.mock.calls[0]?.[0]).not.toHaveProperty("ssl");
   });
 
   // One pool per server instance.
