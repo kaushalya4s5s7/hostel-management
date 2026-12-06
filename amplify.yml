@@ -12,7 +12,9 @@ frontend:
       commands:
         - nvm install 24 >/dev/null && nvm use 24
         - corepack enable && pnpm --version
-        - pnpm install --frozen-lockfile
+        # Hoisted (flat) node_modules: Amplify's SSR packaging does not follow pnpm's symlinks,
+        # so a server-only dependency (pg) went missing at runtime (retro R18).
+        - pnpm install --frozen-lockfile --config.node-linker=hoisted
     build:
       commands:
         - export MIGRATION_DATABASE_URL="$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/migration-url --query SecretString --output text)"

@@ -150,3 +150,13 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   that must be rate limited (verify, resend) go through `/api/auth/*` from the browser. Rule for
   later tickets: never wrap a rate-limited Better Auth endpoint in a server action.
 
+
+### R18: the deploy was green but `/api/ready` crashed
+- **Problem:** the first Amplify deploy built and passed Amplify's checks, yet `/api/ready`
+  answered an empty 500 in 0.2 s while `/api/health` was fine. The same build ran correctly on
+  a laptop against RDS. Amplify's SSR packaging does not follow pnpm's symlinked
+  `node_modules`, so `pg` (loaded only by the readiness route) was missing at runtime, and no
+  SSR logs reached CloudWatch to say so.
+- **Permanent fix:** `amplify.yml` installs with `--config.node-linker=hoisted`;
+  `tests/harness/amplify-build.test.ts` pins it. `scripts/smoke.sh` against the live URL is
+  what caught it: a deploy counts as done only after smoke is GREEN.
