@@ -48,7 +48,7 @@ never in the repository.
 |---|---|---|
 | `DATABASE_URL` | required | Postgres connection as `app_rw`; `sslmode=verify-full` in production |
 | `MIGRATION_DATABASE_URL` | tooling | Postgres as `migrator` (owns the schema); used by `pnpm db:migrate` |
-| `DATABASE_ADMIN_URL`, `MIGRATOR_PASSWORD`, `APP_RW_PASSWORD` | tooling | `pnpm db:bootstrap` creates the two roles; passwords default to the role names on localhost only |
+| `DATABASE_ADMIN_URL`, `MIGRATOR_PASSWORD`, `APP_RW_PASSWORD` | tooling | `pnpm db:bootstrap` creates and verifies the two roles; all three required |
 | `APP_ENV` | `development` | `development` / `test` / `production` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace` |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
@@ -60,5 +60,6 @@ bad variable, never its value.
 
 Local values for the compose database: `DATABASE_URL=postgres://app_rw:app_rw@127.0.0.1:5433/hostel`,
 `MIGRATION_DATABASE_URL=postgres://migrator:migrator@127.0.0.1:5433/hostel`,
-`DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel` (local-only credentials).
+`DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel`,
+`MIGRATOR_PASSWORD=migrator`, `APP_RW_PASSWORD=app_rw` (local-only credentials).
 Tests use `hostel_test` and reset it on every run (`TEST_DATABASE_ADMIN_URL` overrides it in CI).

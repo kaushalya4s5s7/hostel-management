@@ -17,13 +17,45 @@ describe("database roles (ADR-005)", () => {
   });
 
   // AC9
-  it("app_rw owns no table, view, sequence or schema", async () => {
+  it("app_rw owns no table, view, sequence, schema, function or type", async () => {
     const { rows } = await app.query<{ owned: string }>(
       `select (select count(*) from pg_class where relowner = r.oid)
-            + (select count(*) from pg_namespace where nspowner = r.oid) as owned
+            + (select count(*) from pg_namespace where nspowner = r.oid)
+            + (select count(*) from pg_proc where proowner = r.oid)
+            + (select count(*) from pg_type where typowner = r.oid)
+            + (select count(*) from pg_database where datdba = r.oid) as owned
          from pg_roles r where r.rolname = 'app_rw'`,
     );
     expect(Number(rows[0]?.owned)).toBe(0);
+  });
+
+  // AC9: no inherited privileges and no way to become the owner.
+  it("app_rw belongs to no role and cannot SET ROLE migrator", async () => {
+    const { rows } = await app.query<{ n: string }>(
+      `select count(*) as n from pg_auth_members m join pg_roles r on r.oid = m.member
+        where r.rolname = 'app_rw'`,
+    );
+    expect(Number(rows[0]?.n)).toBe(0);
+    await expect(app.query("set role migrator")).rejects.toThrow(/permission denied/);
+  });
+
+  // AC9 (review of foundation-06): a sequence's last value would reveal row counts across
+  // organisations; app_rw may use sequences (nextval) but not read them.
+  it("app_rw cannot read sequence values", async () => {
+    await expect(app.query("select last_value from audit_log_id_seq")).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
+  // AC10 (review): only withTenant sets the tenant; app code that called set_config itself
+  // could pin an organisation on a pooled connection.
+  it("only src/server/db/tenant.ts mentions app.org_id or set_config", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const offenders = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .filter((file) => /app\.org_id|set_config/.test(readFileSync(`src/${file}`, "utf8")))
+      .filter((file) => file !== "server/db/tenant.ts");
+    expect(offenders).toEqual([]);
   });
 
   // AC9: so it can't create an unprotected table of its own either.
@@ -53,26 +85,43 @@ describe("the RLS catalogue check itself", () => {
   beforeAll(() => admin.connect());
   afterAll(() => admin.end());
 
-  // AC9: the check must fail when RLS is missing, not enabled-only, or not forced.
-  it("reports a table that lacks RLS, lacks FORCE, or lacks a policy", async () => {
-    await admin.query("create schema if not exists rls_probe");
-    await admin.query(
-      "drop table if exists rls_probe.no_rls, rls_probe.not_forced, rls_probe.no_policy",
-    );
-    await admin.query("create table rls_probe.no_rls (org_id uuid)");
-    await admin.query("create table rls_probe.not_forced (org_id uuid)");
-    await admin.query("alter table rls_probe.not_forced enable row level security");
-    await admin.query(
-      "create policy p on rls_probe.not_forced using (org_id is not null) with check (true)",
-    );
-    await admin.query("create table rls_probe.no_policy (org_id uuid)");
-    await admin.query("alter table rls_probe.no_policy enable row level security");
-    await admin.query("alter table rls_probe.no_policy force row level security");
+  // AC9: the check must fail for every way a tenant table can be left open.
+  it("reports missing RLS, missing FORCE, no policy, a wrong policy, or an extra policy", async () => {
+    const policy = (
+      table: string,
+      name = "tenant_isolation",
+      expr = "org_id = app_current_org()",
+    ) => `create policy ${name} on rls_probe.${table} using (${expr}) with check (${expr})`;
+    const protect = (table: string) => [
+      `create table rls_probe.${table} (org_id uuid)`,
+      `alter table rls_probe.${table} enable row level security`,
+      `alter table rls_probe.${table} force row level security`,
+    ];
+    await admin.query("drop schema if exists rls_probe cascade");
+    await admin.query("create schema rls_probe");
+    for (const statement of [
+      "create table rls_probe.no_rls (org_id uuid)",
+      "create table rls_probe.not_forced (org_id uuid)",
+      "alter table rls_probe.not_forced enable row level security",
+      policy("not_forced"),
+      ...protect("no_policy"),
+      ...protect("open_policy"),
+      policy("open_policy", "tenant_isolation", "true"),
+      ...protect("extra_policy"),
+      policy("extra_policy"),
+      policy("extra_policy", "everyone", "true"),
+      ...protect("ok"),
+      policy("ok"),
+    ]) {
+      await admin.query(statement);
+    }
     try {
       expect(await tablesMissingRls(admin, "rls_probe")).toEqual([
+        "rls_probe.extra_policy",
         "rls_probe.no_policy",
         "rls_probe.no_rls",
         "rls_probe.not_forced",
+        "rls_probe.open_policy",
       ]);
     } finally {
       await admin.query("drop schema rls_probe cascade");

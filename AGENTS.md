@@ -68,7 +68,8 @@ its folder.
 - Never read or print `.env*` contents; never commit secrets (only `.env.example`, without values).
 - Never add infrastructure or a dependency that changes the architecture without an ADR.
 - Never use the Edge runtime (Amplify doesn't support it); never bypass RLS at runtime.
-- Never edit `docs/product/PRD.md` or an applied migration.
+- Never edit `docs/product/PRD.md` or an applied migration; never run `drizzle-kit push` (its
+  snapshot doesn't know the RLS policies, which live in custom migrations).
 
 <!-- BEGIN:nextjs-agent-rules -->
 

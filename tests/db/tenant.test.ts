@@ -139,4 +139,35 @@ describe("withTenant + RLS", () => {
       withTenant({ orgId: "' or 1=1 --" }, (tx) => auditRows(tx), database),
     ).rejects.toThrow(/invalid organisation id/);
   });
+
+  // AC10 (review of foundation-06): a nested withTenant would run in a savepoint whose
+  // transaction-local setting outlives it, switching the rest of the outer transaction to
+  // another organisation. Nesting is refused, for any organisation.
+  it.each([
+    ["another organisation", () => orgB],
+    ["the same organisation", () => orgA],
+  ])("refuses to nest inside a tenant transaction (%s)", async (_label, inner) => {
+    await expect(
+      withTenant(
+        { orgId: orgA },
+        (tx) => withTenant({ orgId: inner() }, (inner) => auditRows(inner), tx as never),
+        database,
+      ),
+    ).rejects.toThrow(/cannot be nested/);
+  });
+
+  // AC10: and after the refusal the outer transaction is still org A only.
+  it("keeps the outer organisation after a refused nested call", async () => {
+    const rows = await withTenant(
+      { orgId: orgA },
+      async (tx) => {
+        await withTenant({ orgId: orgB }, (inner) => auditRows(inner), tx as never).catch(
+          () => undefined,
+        );
+        return auditRows(tx);
+      },
+      database,
+    );
+    expect(new Set(rows.map((row) => row.org_id))).toEqual(new Set([orgA]));
+  });
 });

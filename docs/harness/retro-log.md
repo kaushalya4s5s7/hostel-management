@@ -92,3 +92,13 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   changes" message; `tests/harness/drift-check.test.ts` covers added, renamed and broken
   schemas. General rule for wrapped tools: assert the success signal, not the absence of a
   failure signal.
+
+### R12: an injectable dependency became a tenant-isolation hole
+- **Problem:** `withTenant(scope, fn, database?)` took a database for tests; passing a `tx`
+  type-checked loosely enough (structurally) to nest, and a nested call's transaction-local
+  setting outlived its savepoint, switching the outer transaction to another organisation.
+  The reviewer proved it; my tests only covered sequential use.
+- **Permanent fix:** `withTenant` refuses to run when a tenant is already set (checked in the
+  same statement that sets it), with tests. Lesson for the harness: the spec-reviewer is told
+  to be adversarial on tenant isolation, and that paid off; keep it mandatory for every money,
+  auth and isolation ticket (CLAUDE.md autonomy rule).

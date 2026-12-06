@@ -135,7 +135,9 @@ function variablesReadByCode(): Set<string> {
   ].filter((f) => /\.(ts|tsx|mjs|js)$/.test(f) && !/\.test\.tsx?$/.test(f));
   const found = new Set<string>(envKeys);
   for (const file of files) {
-    for (const match of readFileSync(file, "utf8").matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)) {
+    for (const match of readFileSync(file, "utf8").matchAll(
+      /process\.env(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g,
+    )) {
       const name = match[1] ?? "";
       if (!NOT_CONFIGURATION.has(name) && !name.startsWith("TEST_")) found.add(name);
     }

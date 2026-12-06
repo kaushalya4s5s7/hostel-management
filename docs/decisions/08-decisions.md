@@ -100,12 +100,19 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   - **Layer 2 (database): Postgres row-level security on from Phase 1** (doc 05 §5.5):
     - Roles: migrations run as the owner role `migrator`; the app connects as `app_rw`, which
       does **not** own the tables and has `NOBYPASSRLS`. **No runtime role bypasses RLS.**
-    - Every table with `org_id` has `ENABLE` + `FORCE ROW LEVEL SECURITY` and one policy:
-      `USING (org_id = current_setting('app.org_id', true)::uuid) WITH CHECK (same)`.
-      If the setting is missing, the expression is NULL → **no rows (fails closed)**.
-    - `withTenant(ctx, fn)` opens a transaction and first runs
-      `SELECT set_config('app.org_id', $1, true)`. The `true` makes it **transaction-local**, so
-      a pooled connection can never carry one tenant's setting into another request.
+    - Every table with `org_id` has `ENABLE` + `FORCE ROW LEVEL SECURITY` and exactly one
+      policy, `tenant_isolation`: `USING (org_id = app_current_org()) WITH CHECK (same)`, where
+      `app_current_org()` is `NULLIF(current_setting('app.org_id', true), '')::uuid` with
+      schema-qualified names (`drizzle/0002`, `0004`). The `NULLIF` matters: after a
+      transaction-local setting ends, the connection reads `''`, not NULL. Missing setting →
+      NULL → **no rows (fails closed)**.
+    - `withTenant(ctx, fn)` opens a transaction and first runs `set_config('app.org_id', $1,
+      true)`. The `true` makes it **transaction-local**, so a pooled connection can never carry
+      one tenant's setting into another request. Nesting is refused (a savepoint's setting
+      would outlive it), and only `src/server/db/tenant.ts` may mention `set_config`.
+    - `app_rw` gets `USAGE` on sequences, not `SELECT` (a shared sequence's value would reveal
+      row counts across organisations). Bootstrap verifies both roles: no superuser, BYPASSRLS,
+      replication or role membership.
     - RLS enforces the **organisation** boundary only; property scope and ownership stay in
       layer 1 (they vary by role and would make policies complex and slow).
     - Global tables have no tenant policy: Better Auth tables (users can belong to several

@@ -30,7 +30,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |
 | `drizzle/` | Committed migrations, generated from `src/server/db/schema.ts`; never edited once applied |
 | `compose.yaml`, `scripts/db/` | Local Postgres 16 (port 5433, databases `hostel` and `hostel_test`), role bootstrap (`bootstrap.ts`), drift check, DB ping |
-| `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` mirrors its keys |
+| `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` lists its keys plus the tooling variables (a test scans the code) |
 | `src/server/errors.ts` | `Result<T>`, error codes → HTTP status, `AppError`, `action()` and `route()` wrappers |
 | `src/server/logger.ts` | pino JSON lines through `redact()` (objects and child bindings), `requestLogger()` bound to the request id |
 | `src/server/adapters/clock.ts` | `Clock` (`systemClock`, `fakeClock`): the only source of "now" for business code |
