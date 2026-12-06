@@ -8,7 +8,7 @@ this file → `PIPELINE.md` → the doc you need.
 | [`product/PRD.md`](product/PRD.md) | The PRD as given by the company | Never |
 | [`design/`](design/) | 01 requirements · 02 estimation · 03 API contract · 04 high-level design · 05 deep dives · 06 failure modes and scaling | A spec changes the design |
 | [`research/07-research-landscape.md`](research/07-research-landscape.md) | Verified references behind the decisions | New research |
-| [`decisions/08-decisions.md`](decisions/08-decisions.md) | All ADRs (ADR-001…020), each traced to its requirement or estimate | A decision is added or superseded |
+| [`decisions/08-decisions.md`](decisions/08-decisions.md) | All ADRs (ADR-001…021), each traced to its requirement or estimate | A decision is added or superseded |
 | [`roadmap/09-implementation-plan.md`](roadmap/09-implementation-plan.md) | Feature order, source layout, test matrix, configuration | Scope or order changes |
 | [`architecture/10-production-architecture.md`](architecture/10-production-architecture.md) | Latency budgets, scale stages, **deployment & DevOps decisions** (§10.8) | Infrastructure changes |
 | [`specs/`](specs/) | One spec per feature, numbered ACs, frozen once approved | Phase 2 |

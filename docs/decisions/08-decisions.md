@@ -372,3 +372,31 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   module that fails at boot.
 - **Alternatives:** Moment/Luxon (heavier); `console.log` (unstructured).
 - **Consequences:** Deterministic tests at day and month boundaries; logs searchable in CloudWatch.
+
+## ADR-021: Identity details settled for feature 1
+- **Status:** Accepted (2026-12-06, grilling for `identity-and-access`, human answered "yes to all")
+- **Derived from:** ADR-004, ADR-017, doc 03 §3.3; spec `identity-and-access`
+- **Context:** ADR-004 and ADR-017 left gaps: how mail reaches people before SES leaves its
+  sandbox, whether unverified users get in, how one-click demo sign-in coexists with mandatory
+  MFA, what revoking a member ends (sessions belong to users, not organisations), and how the
+  first platform admin exists.
+- **Decision:**
+  - **Mail:** one `Mailer` interface. `capture` (default; development/test) stores messages,
+    readable at `/dev/mailbox` (404 in production); `ses` in production from `MAIL_FROM`.
+    SES production access is requested; until it is granted, evaluators use the demo accounts.
+  - **Verification first:** an unverified account reaches only `/verify-email`. Accepting an
+    invitation verifies the email (the link proved inbox control).
+  - **Demo exemption:** accounts whose only memberships are in an `is_demo` organisation are
+    exempt from mandatory MFA, cannot change email or password, and demo invitations are
+    captured, never sent. Real owners and admins still must enrol TOTP.
+  - **Revocation:** `revokeMember` deletes all of the user's sessions (every organisation); the
+    user signs in again and keeps their other memberships.
+  - **Sign-up** is open (rate limited); organisations start `active` until plans arrive (feature 13).
+  - **Slugs** are generated from the organisation name with a numeric suffix on collision; not
+    editable in Phase 1.
+  - **Platform roles** are granted by `pnpm platform:grant`; the console comes in feature 13.
+- **Alternatives:** Per-organisation session tracking (more state for little gain); letting
+  unverified users in (account squatting on others' emails); a demo-only MFA secret shown on
+  the sign-in page (friction for evaluators, no security gain on demo data).
+- **Consequences:** Revocation logs the user out of every organisation once. The demo org is a
+  deliberate MFA hole, bounded by having no path to real tenants.
