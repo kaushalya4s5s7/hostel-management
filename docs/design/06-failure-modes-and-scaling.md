@@ -29,7 +29,7 @@
 | Payment provider down | Residents can't pay online | `startOnlinePayment` returns `PROVIDER_UNAVAILABLE`; offline recording continues (P19); pending orders reconciled by polling later |
 | Cycle run interrupted (timeout/crash) | Partial invoices | Chunked transactions + unique per period; the next runner call resumes |
 | Cycle run started twice | Duplicate invoices | Unique `cycle_runs(property, period)` + unique invoice per resident per period |
-| Scheduler misses runs | Reminders late | Correctness doesn't depend on it (lazy expiry, P39); the next run catches up; actions also kick the runner |
+| Scheduler misses runs, or two runner calls overlap | Reminders late / double processing | Correctness doesn't depend on the scheduler (lazy expiry, P39); jobs are leased (`SKIP LOCKED` + `locked_until`), so overlapping calls never process one job twice; the next run catches up |
 | Job handler keeps failing | Work silently stuck | 5 retries with backoff → `dead`, visible in the admin view + an error log alarm |
 | SES rejects or bounces | Resident never gets the email | Delivery row `failed`/`bounced` visible to staff (F13 AC); the in-app notification still exists |
 | SES sandbox still active in production | Emails to unverified addresses fail | Release checklist: production access requested before go-live; failures visible |
@@ -44,7 +44,7 @@
 | Leaked secret | Account takeover / forged webhooks | Secrets only in Amplify env / Secrets Manager; rotation procedure in the README; no secrets in logs |
 | Cross-tenant access attempt (IDOR) | Data leak | Scoped queries + `authorize()`; 404; generated matrix tests (doc 05 §5.5) |
 | Revoked staff still has a session | Unauthorised access | Revocation deletes session rows; the next request is unauthenticated (F14.2) |
-| Credential stuffing / OTP brute force | Account takeover | Rate limits (doc 02 §2.8), MFA for privileged roles, WAF rate rules |
+| Credential stuffing / OTP brute force | Account takeover | Rate limits stored in the DB so they hold across instances (doc 02 §2.8, doc 07 §7.10), MFA for privileged roles, WAF rate rules |
 | Clock or timezone edge (month end, DST-free IST, leap year) | Wrong proration/due dates | `Clock` injection, `date` columns in the property timezone, boundary tests (Feb 28/29, 30/31-day months) |
 | Migration fails during deploy | Broken release | Migrations are additive and run before traffic switches; the failed deploy keeps the old version live; restore from snapshot as last resort |
 | Data loss / corruption | Lost records | RDS automated backups + PITR (RPO ≤ 5 min in practice, N10 target 1 h); restore drill documented |

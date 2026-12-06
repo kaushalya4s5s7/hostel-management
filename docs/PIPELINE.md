@@ -16,7 +16,7 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 | Phase | Status |
 |---|---|
 | 0 Baseline | 🟡 PRD committed (`0323fa7`); untouched Next.js 16.5 scaffold committed (`3952d67`). Next: TypeScript harness, `verify.sh` GREEN, lint hook proven |
-| 1 Refine design | 🟡 Docs 01–06, 08, 09, 10 + GLOSSARY drafted; doc 07 research in progress; all ADRs **Proposed** except ADR-015 (Accepted). Next: grilling → ADRs Accepted, human approval |
+| 1 Refine design | 🟡 Docs 01–10 + GLOSSARY drafted; doc 07 research (67 refs) folded into ADR-004, -005, -006, -007, -010, -011, -020; all ADRs **Proposed** except ADR-015 (Accepted). Next: grilling → ADRs Accepted, human approval |
 | 2–7 | not started |
 
 ## Phase 1 open items to grill

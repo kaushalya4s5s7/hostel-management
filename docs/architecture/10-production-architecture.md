@@ -43,7 +43,7 @@ Browser ─► Amplify (CloudFront + WAF) ─► Next.js SSR compute (Node 24, a
                                             ├─► S3 (private documents, exports)
                                             ├─► SES (email)
                                             └─► Payment provider (simulated | Razorpay test)
-EventBridge Scheduler ─► /api/jobs/run      CloudWatch logs + alarms (errors, 5xx, job backlog, DB connections)
+EventBridge Scheduler ─► Lambda ─► /api/jobs/run      CloudWatch logs + alarms (errors, 5xx, job backlog, DB connections)
 ```
 Cost (order of magnitude): Amplify build/compute usage + RDS `db.t4g.micro` + S3/SES pennies
 → tens of US$/month at pilot scale.

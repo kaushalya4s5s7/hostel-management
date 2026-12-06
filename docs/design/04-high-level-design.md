@@ -19,7 +19,7 @@ Amplify Hosting edge (CloudFront, ACM TLS, AWS WAF rate rules)        ← ADR-01
      PostgreSQL 16     Amazon S3        Amazon SES    Payment provider
      (RDS, TLS)        (private docs)   (email)       (simulated | Razorpay test)
             ▲
-EventBridge Scheduler ── every 5 min ─► POST /api/jobs/run (shared secret)   ← ADR-010
+EventBridge Scheduler ─ every 5 min ─► Lambda (55 s) ─► POST /api/jobs/run (shared secret)  ← ADR-010
 ```
 
 - All state lives in Postgres or S3; compute instances are stateless (SYSTEM-DESIGN A5).
@@ -96,13 +96,25 @@ stay ends at physical exit (F10.3). A transfer ends one stay and starts another 
 | `payment_allocations` | payment_id, invoice_id, amount_paise | `CHECK(amount_paise > 0)`; Σ per payment ≤ payment amount, Σ per invoice ≤ invoice total (checked in the transaction under row locks + invariant test) |
 | `payment_events` | provider, `event_id`, org_id?, payload, signature_valid, processed_at, error | **`UNIQUE(provider, event_id)`** (duplicate callbacks, F8 AC) |
 | `provider_settlements` | org_id, provider, settlement_ref, provider_payment_id, gross_paise, fee_paise, net_paise, settled_on, matched_payment_id? | `UNIQUE(provider, settlement_ref, provider_payment_id)` |
-| `ledger_entries` | org_id, resident_id, `account` (receivable/deposit_liability/revenue/refund_payable/write_off), `amount_paise` (signed), `entry_type`, `source_type`, source_id, `reverses_entry_id`, memo, created_by, created_at | **Append-only: trigger rejects UPDATE/DELETE** (F9.3, ADR-006); `UNIQUE(reverses_entry_id)` (reverse once) |
+| `ledger_transactions` | org_id, resident_id?, `type` (charge/payment/allocation_credit/adjustment/deposit/settlement/refund/opening_balance/reversal), source_type, source_id, `reverses_transaction_id`, memo, created_by, created_at | **Append-only** (trigger); `UNIQUE(reverses_transaction_id)` (reverse once) |
+| `ledger_entries` | transaction_id, org_id, resident_id?, `account`, `amount_paise` (signed: debit +, credit −) | **Append-only** (trigger); **Σ amount per transaction = 0** (deferred constraint trigger) (ADR-006) |
 
-Ledger sign convention (resident view): on `receivable`, **+ means the resident owes**
-(charge) and **− means paid or credited**. On `deposit_liability`, + means a deposit was
-collected and − means it was applied or refunded. The resident's dues = Σ receivable; the
-deposit held = Σ deposit_liability. Revenue reports read invoice lines by kind, so deposits
-never count as revenue (F11.3).
+Double-entry postings (debit +, credit −):
+
+| Event | Entries |
+|---|---|
+| Rent/fee charge (invoice issued) | receivable +X; revenue_rent/revenue_fees −X |
+| Deposit charge | receivable +D; deposit_liability −D |
+| Payment received | cash_clearing +P; receivable −P |
+| Provider fee (on settlement) | provider_fees +F; cash_clearing −F |
+| Deduction at checkout | deposit_liability +Q; revenue_deductions −Q |
+| Dues offset from deposit | deposit_liability +O; receivable −O |
+| Refund paid | deposit_liability +R; cash_clearing −R |
+| Opening balance (import) | receivable +B; revenue_rent −B (memo = provenance) |
+
+Derived: dues = Σ receivable; deposit held = −Σ deposit_liability. **Invariant:** a
+resident's deposit_liability balance is never > 0 (so refund ≤ refundable). Revenue reports
+read revenue accounts only, so deposits never count as revenue (F11.3).
 
 ### 4.2.7 Notice, checkout, settlement (F10)
 | Table | Key columns | Constraints |
@@ -142,8 +154,9 @@ never count as revenue (F11.3).
 3. At most one non-void cycle invoice per resident per period; issued invoices never change.
 4. Σ allocations of a payment ≤ its amount; Σ allocations of an invoice ≤ its total; invoice
    `status` matches its allocations.
-5. Ledger entries are never updated or deleted; resident dues = Σ receivable entries
-   = Σ issued invoice totals − Σ allocated payments ± adjustments.
+5. Ledger rows are never updated or deleted; every ledger transaction sums to zero; resident
+   dues = Σ receivable = Σ issued invoice totals − Σ payments ± adjustments; deposit_liability
+   balance ≤ 0.
 6. Refund ≤ refundable balance, at most one per settlement; refundable = deposit held −
    deductions − dues offset ≥ 0.
 7. Every row read or written belongs to the caller's organisation and permitted properties.
@@ -165,7 +178,7 @@ never count as revenue (F11.3).
 | `invoices(org_id, property_id, due_date) WHERE status IN ('issued','partially_paid')` | Overdue dues, reminders (doc 02 §2.3) |
 | `payments(org_id, resident_id, received_at DESC, id)` | Receipts, ledger |
 | `payments(org_id, status, received_at) WHERE method = 'online'` | Reconciliation (unmatched) |
-| `ledger_entries(org_id, resident_id, created_at, id)` | Ledger view, balance |
+| `ledger_entries(org_id, resident_id, account, transaction_id)` | Ledger view, balances per account |
 | `tickets(org_id, property_id, status, priority, created_at DESC)` | Ticket queue |
 | `tickets(org_id, assignee_membership_id, status)` | Maintenance staff work list (F14 AC) |
 | `notifications(org_id, user_id, read_at, created_at DESC)` | Inbox |
@@ -256,7 +269,8 @@ BEGIN
   INSERT payments(status='succeeded', idempotency_key)  ── unique violation → return the existing payment (retry-safe)
   allocate oldest-due first: SELECT open invoices … FOR UPDATE; INSERT allocations; UPDATE invoice status
   remainder → advance credit (ledger −receivable without an allocation)
-  ledger −receivable (amount); receipt_number from the sequence; audit; outbox (receipt email)
+  ledger transaction: cash_clearing +amount / receivable −amount; receipt_number from the sequence;
+  audit; outbox (receipt email)
 COMMIT
 ```
 
@@ -281,7 +295,9 @@ submit → pending_approval; approve: approver ≠ preparer when refundable ≥ 
 BEGIN (refund)
   SELECT settlement … FOR UPDATE (must be approved)
   INSERT refunds(settlement_id UNIQUE, amount ≤ refundable)  ── duplicate → 409 ALREADY_REFUNDED
-  ledger: −deposit_liability (deductions + dues offset + refund), −receivable (dues offset)
+  ledger transactions: deductions (deposit_liability + / revenue_deductions −), dues offset
+  (deposit_liability + / receivable −), refund (deposit_liability + / cash_clearing −);
+  deposit_liability balance ≤ 0 checked before commit
 COMMIT
 exit: confirm physical exit → stay.status='ended', period end = exit date → bed.condition='cleaning'
 ```
@@ -289,9 +305,10 @@ exit: confirm physical exit → stay.status='ended', period end = exit date → 
 ### File upload (F4.2, F11.1, F12.1)
 ```
 request upload: validate type/size → authorize → INSERT documents(status='pending_upload', key=org/<org>/<uuid>)
-               → presigned PUT (5 min, content-type + content-length bound)
-browser PUTs to S3 → confirm: HEAD object (size/type match) → status='uploaded' → audit
-download: authorize(document) → presigned GET (60 s, attachment, nosniff)
+               → presigned POST (5 min; policy: content-length-range ≤ 5 MB, content-type, exact key)
+browser POSTs to S3 → confirm: HEAD (size) + ranged GET of the first bytes (magic number in allow-list)
+               → status='uploaded' → audit       (mismatch → status='rejected', object deleted)
+download: authorize(document) → presigned GET (60 s; response overrides: attachment, nosniff)
 ```
 An S3 object without a confirmed row is an orphan that the sweep job removes. A row is never
 `uploaded` without its object (durability rule, doc 06 §6.1).

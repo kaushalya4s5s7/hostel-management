@@ -72,6 +72,11 @@ cycles, `rate = monthly_rate × months` and days are counted over the whole peri
 snapshot rate, so the two lines sum exactly. A test pins *"₹9,000 bed for 10 days + ₹12,000
 bed for 20 days in a 30-day period = 3,000 + 8,000 = 11,000"*.
 
+**Changes after the period was already invoiced** (rent is billed in advance). A transfer,
+rate change or early exit after the cycle invoice was issued produces an **adjustment**: a
+credit line for the remaining days at the **last billed** rate and a debit line at the new
+rate (doc 07 §7.8). The issued invoice is never edited.
+
 ### 5.2.3 Discounts, concessions, late fees
 - Discounts/concessions are negative lines from `stay_charges`, computed on the prorated rent,
   and capped so an invoice total is never < 0.
@@ -96,8 +101,8 @@ sources in Phase 2. Tax (GST) lines are added as a line kind when an operator ne
 | Option | Gains | Cost | Verdict |
 |---|---|---|---|
 | Mutable `balance` column on the resident | Fast read | Drifts, no history, disputes unanswerable | ✗ |
-| **Append-only entries per resident with typed accounts** (receivable, deposit_liability, revenue, refund_payable, write_off) | Balance = Σ entries; every change explainable; corrections are reversals; deposits separated | Reports aggregate entries (fast, doc 02 §2.3) | ✅ |
-| Full double-entry general ledger (every entry balanced across two accounts) | Accounting-grade; exports to accounting software | More tables and concepts than Phase 1 needs | ✗ now; **upgrade path** (FR-32/35 accounting export) |
+| Single-entry append-only entries per resident with typed accounts | Balance = Σ entries; corrections are reversals | "Deposit ≠ revenue" and "refund ≤ refundable" stay conventions, unchecked | ✗ (changed after doc 07 §7.2) |
+| **Double-entry: transactions whose entries sum to zero across accounts** | Every money event balanced and checkable by the DB; deposit liability and revenue can't mix; refund cap is a balance invariant; ready for accounting export (FR-32/35) | One extra table (`ledger_transactions`) and a posting table per event (doc 04 §4.2.6) | ✅ |
 
 **Allocation of payments to invoices.**
 | Option | Verdict |
@@ -109,9 +114,10 @@ sources in Phase 2. Tax (GST) lines are added as a line kind when an operator ne
 Excess money becomes an **advance credit** (a negative receivable not allocated to an invoice)
 and is auto-applied to the next invoice when it's issued.
 
-**Deposits.** The deposit invoice line posts to `deposit_liability`, never `revenue`
-(F11.3). Settlement moves money out of `deposit_liability` (deductions → revenue/charges,
-dues offset → receivable, refund → refund_payable → paid). The PRD example is a literal test:
+**Deposits.** The deposit charge credits `deposit_liability`, never a revenue account
+(F11.3). Settlement debits `deposit_liability` (deductions → `revenue_deductions`, dues
+offset → `receivable`, refund → `cash_clearing`), and the deposit-liability balance may never
+go positive, so over-refunding is impossible. The PRD example is a literal test:
 deposit 10000 − 2000 deductions → refundable 8000 (F10 AC).
 
 **Immutability enforcement.** A `BEFORE UPDATE OR DELETE` trigger on `ledger_entries` (and on
@@ -194,8 +200,8 @@ a transaction that rolled back.
 | **Postgres job table + `FOR UPDATE SKIP LOCKED` + scheduler-triggered runner** | Transactional enqueue (the outbox comes free), no new infrastructure, retries/backoff in SQL | Throughput bounded by DB (thousands of jobs/min, far above need) | ✅ |
 
 **Outbox rule.** Business transactions insert `jobs`/`notifications` rows; nothing external is
-called inside a transaction. The runner (EventBridge every 5 min + a kick after enqueueing
-actions) claims jobs, runs each handler idempotently (dedup keys, unique constraints) for ≤ 40 s
+called inside a transaction. The runner (EventBridge Scheduler every 5 min → a small Lambda that POSTs to `/api/jobs/run`,
+plus a kick after enqueueing actions) claims jobs under a lease, so overlapping calls are safe, runs each handler idempotently (dedup keys, unique constraints) for ≤ 40 s
 total, then backs off and retries failures up to 5 times, after which the job is `dead` and
 visible in the admin view.
 
@@ -211,7 +217,8 @@ interface; handlers are unchanged.
 |---|---|
 | Upload through a server action | ✗ 6 MB limit, wastes compute, doubles transfer |
 | Public bucket with unguessable keys | ✗ an unguessable URL is not access control |
-| **Presigned PUT (content-type + length signed, 5 min) → confirm with HEAD → metadata row; downloads via `authorize()` → 60 s presigned GET with `attachment`** | ✅ |
+| Presigned PUT | ✗ can't enforce a size range |
+| **Presigned POST (policy: `content-length-range` ≤ 5 MB, content type, exact key; 5 min) → confirm (HEAD + magic bytes) → row `uploaded`; downloads via `authorize()` → 60 s presigned GET with `attachment` + `nosniff`** | ✅ |
 
 - Allowed types: PDF, JPEG, PNG, WebP; ≤ 5 MB (doc 02 §2.6). The confirm step re-checks the
   object's size and type and reads the first bytes to verify the magic number.
@@ -234,7 +241,10 @@ interface; handlers are unchanged.
 | Hand-rolled | Full control | Security risk | ✗ |
 
 Privileged roles (owner, admin, platform) must enrol TOTP before reaching the app; residents
-and other staff can opt in. Sessions are 7 days sliding, 12 h for privileged roles.
+and other staff can opt in. Sessions are 7 days sliding, 12 h for privileged roles. Rate-limit
+counters are stored in the **database** (the in-memory default is per instance on serverless
+compute, doc 07 §7.10); the cookie cache is off so revocation is immediate. Email OTP serves
+verification and reset only, never as a second factor.
 
 ---
 

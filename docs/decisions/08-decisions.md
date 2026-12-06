@@ -52,14 +52,23 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 
 ## ADR-004: Authentication with Better Auth; database sessions; MFA for privileged roles
 - **Status:** Proposed
-- **Derived from:** doc 01 N3, F14.2, F4.3, A7; doc 02 §2.8 (session, OTP and login limits); doc 05 §5.8
+- **Derived from:** doc 01 N3, F14.2, F4.3, A7; doc 02 §2.8 (session, OTP and login limits); doc 05 §5.8; doc 07 §7.10
 - **Context:** N3: secure login, OTP rate limits, MFA for privileged roles, session revocation
   (F14.2), resumable invitations (F4.3).
 - **Decision:** Better Auth (email + password, email verification, email OTP for reset,
   TOTP two-factor plugin, built-in rate limiting), sessions stored in Postgres (revocable),
   httpOnly + Secure + SameSite=Lax cookies. Passwords hashed by the library (scrypt). MFA
-  required for owner, admin and platform roles. Our own tables hold memberships, roles and
-  scopes (ADR-005). Invitations are single-use, expiring, hashed tokens.
+  (TOTP) required for owner, admin and platform roles. Our own tables hold memberships, roles
+  and scopes (ADR-005). Invitations are single-use, expiring, hashed tokens.
+  - **Rate-limit storage = database**, enabled in every deployed environment. The library's
+    in-memory default counts per instance, so on serverless compute it is effectively absent
+    (doc 07 §7.10).
+  - Session cookie cache off (or ≤ 60 s) so revocation takes effect immediately (F14.2).
+  - Email OTP is used **only** for verification and password reset, never as a second factor
+    (NIST SP 800-63B-4).
+  - Password policy (NIST): minimum 8 characters for MFA-protected accounts; for single-factor
+    accounts (residents, non-privileged staff) either **15 characters**, or 8 + a
+    breached-password check as a documented deviation. **Open question for grilling.**
 - **Alternatives:** Auth.js (JWT-first, weaker revocation, 2FA not built in); Clerk/Cognito
   (outsourced identity, harder seeded demo logins, vendor lock-in for a take-home); hand-rolled
   (security risk).
@@ -72,6 +81,9 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   role + property + record scope; users may hold several roles.
 - **Decision:**
   - Every tenant table has `org_id`; property-scoped tables also have `property_id`.
+  - **RLS-ready from day one** (doc 07 §7.4): migrations run as an owner role; the app connects
+    as a separate `app_rw` role that does **not** own the tables, so enabling `FORCE ROW LEVEL
+    SECURITY` with a per-transaction tenant setting later needs no migration of ownership.
   - All reads/writes go through scoped data-access functions that take a `Ctx` (user, org,
     active role, permitted property ids) and add the scope to the `WHERE` clause.
   - One policy: `authorize(ctx, permission, resource?)` over a static role → permission matrix +
@@ -87,20 +99,27 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 
 ## ADR-006: Money in integer paise; append-only ledger; maker-checker
 - **Status:** Proposed
-- **Derived from:** doc 01 N8, F7.4, F9.3, F10.3, F11.3, A6; doc 02 §2.10 (threshold ₹25,000); doc 05 §5.2, §5.3
+- **Derived from:** doc 01 N8, F7.4, F9.3, F10.3, F11.3, A6; doc 02 §2.10 (threshold ₹25,000); doc 05 §5.2, §5.3; doc 07 §7.2
 - **Context:** N8, F7–F11; deposit ≠ revenue (F11.3); refund ≤ refundable (F10.3);
   corrections appended (F9.3).
 - **Decision:**
-  - Amounts are `bigint` paise; one rounding rule (half up at line level).
-  - `ledger_entries` is append-only (no UPDATE/DELETE, enforced by a trigger and tests). Each
-    entry has `account` (`receivable`, `deposit_liability`, `revenue`, `refund_payable`),
-    signed amount, source (invoice, payment, adjustment, settlement) and reversal link.
-  - Resident balance = Σ entries; nothing editable is stored as truth.
+  - Amounts are `bigint` paise; one rounding rule (half up at line level); splits (e.g. a
+    discount across lines) use deterministic remainder allocation so the parts sum exactly.
+  - **Double-entry ledger** (doc 07 §7.2): every money event is one `ledger_transactions` row
+    with ≥ 2 `ledger_entries` whose signed amounts **sum to zero** (debit +, credit −),
+    checked by a deferred constraint trigger. Accounts: `receivable` (per resident),
+    `deposit_liability` (per resident), `revenue_rent`, `revenue_fees`, `revenue_deductions`,
+    `cash_clearing` (money received, by method/provider), `provider_fees`.
+  - Append-only: no UPDATE/DELETE on transactions or entries (trigger + tests); a correction is
+    a reversing transaction (`reverses_transaction_id`, unique).
+  - Derived truths: resident dues = Σ receivable; deposit held = −Σ deposit_liability; the
+    deposit-liability balance may **never become positive**, so refund ≤ refundable is a
+    checked invariant. Deposits never touch revenue accounts (F11.3).
   - Issued invoices and receipts are snapshots (P34).
   - Refunds and adjustments always pass an approval step; at or above `APPROVAL_THRESHOLD_PAISE` (default ₹25,000, doc 02 §2.10) the approver must differ from the preparer (A6).
 - **Alternatives:** Floats/decimals in JS (rounding bugs); a mutable balance column (drift,
-  no history); full double-entry accounting (more than Phase 1 needs, but the account model can
-  grow into it).
+  no history); single-entry signed entries (simpler, but "deposit ≠ revenue" and "refund ≤
+  refundable" stay conventions instead of checked invariants; rejected after doc 07 §7.2).
 - **Consequences:** Disputes are answerable from history; reports derive from entries.
 
 ## ADR-007: Bed allocation concurrency via a Postgres exclusion constraint
@@ -108,8 +127,10 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Derived from:** doc 01 F3 AC (one winner), F2.3; doc 04 §4.5 (allocation flow); doc 05 §5.1
 - **Context:** F3: concurrent assignment must have exactly one winner; transfer closes the old
   stay only when the new one succeeds; holds expire.
-- **Decision:** `bed_occupancies(bed_id, period daterange, kind hold|stay, status, expires_at)`
-  with `EXCLUDE USING gist (bed_id WITH =, period WITH &&) WHERE (status = 'active')`. Holds
+- **Decision:** `stays(bed_id, resident_id, period daterange, kind hold|stay, status, hold_expires_at)`
+  with `EXCLUDE USING gist (bed_id WITH =, period WITH &&) WHERE (status = 'active')`, and a
+  second constraint `EXCLUDE USING gist (resident_id WITH =, period WITH &&) WHERE (status =
+  'active' AND kind = 'stay')` so one resident never holds two beds at once. Holds
   count only while `expires_at > now()` (lazy expiry, P39); allocation first expires stale holds
   for that bed in the same transaction. Transfer = end old stay + insert new stay in one
   transaction. The loser of a race gets a clear "bed just taken" error.
@@ -143,14 +164,18 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 
 ## ADR-010: Background jobs = DB outbox + scheduled runner
 - **Status:** Proposed
-- **Derived from:** doc 02 §2.4 (cycle run ~51 s vs 60 s limit → 500-resident chunks, 40 s budget), §2.7 (email rate); doc 05 §5.6
+- **Derived from:** doc 02 §2.4 (cycle run ~51 s vs 60 s limit → 500-resident chunks, 40 s budget), §2.7 (email rate); doc 05 §5.6; doc 07 §7.6
 - **Context:** Amplify SSR requests time out at 60 s. Invoice cycles, reminders, emails and imports
   must be chunked, resumable and idempotent (P31, P36).
 - **Decision:** A `jobs` table (type, payload, status, attempts, run_after, locked_until) claimed
   with `FOR UPDATE SKIP LOCKED`. The runner route `/api/jobs/run` (shared-secret authenticated)
-  processes jobs for ≤ `JOB_BATCH_SECONDS` = 40 s per call, billing in 500-resident chunks (doc 02 §2.4). Production trigger: **EventBridge Scheduler** every 5
-  minutes; user actions also enqueue and kick a run. Emails go through an outbox row written in
-  the business transaction.
+  processes jobs for ≤ `JOB_BATCH_SECONDS` = 40 s per call, billing in 500-resident chunks
+  (doc 02 §2.4). Jobs are claimed with a lease (`locked_until`), so overlapping runner calls
+  are safe. Production trigger: **EventBridge Scheduler (every 5 min) → a tiny Lambda
+  (timeout 55 s) that POSTs to the runner** with the shared secret. Scheduler can't call an
+  HTTPS URL directly, and EventBridge API destinations time out after 5 s and retry, which
+  would cut off and stack 40 s runs (doc 07 §7.6). User actions also enqueue and kick a run.
+  Emails go through an outbox row written in the business transaction.
 - **Alternatives:** SQS + Lambda now (more infrastructure; it's the Stage 1 step behind the same
   `JobRunner` seam); in-request work (timeouts); Vercel-style cron (not our platform).
 - **Consequences:** No extra infrastructure at Stage 0; correctness never depends on the
@@ -158,13 +183,17 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 
 ## ADR-011: Files in private S3 with presigned URLs
 - **Status:** Proposed
-- **Derived from:** doc 02 §2.6 (≈5 MB per resident, 5 MB cap, 6 MB platform limit); doc 05 §5.7; doc 06 §6.1 (durability rule for documents)
+- **Derived from:** doc 02 §2.6 (≈5 MB per resident, 5 MB cap, 6 MB platform limit); doc 05 §5.7; doc 06 §6.1 (durability rule for documents); doc 07 §7.7
 - **Context:** Identity documents, agreements, photos, receipts (F4, F11, F12, F15); 6 MB
   request limit on Amplify.
 - **Decision:** `FileStorage` interface; `s3` backend (private bucket, block public access,
   SSE, keys `org/<orgId>/<uuid>`), `local` backend for dev/tests. Browser uploads with a
-  presigned PUT (type and size allow-listed, max 5 MB); the app saves metadata after upload.
-  Downloads: `authorize()` → 60 s presigned GET, `Content-Disposition: attachment`.
+  **presigned POST** whose policy enforces `content-length-range` (≤ 5 MB) and the declared
+  content type (a presigned PUT can't enforce a size range, doc 07 §7.7). Files start
+  `pending_upload`; a confirm step reads the object's first bytes and checks the magic
+  number against the allow-list (PDF, JPEG, PNG, WebP) before marking it `uploaded`.
+  Downloads: `authorize()` → 60 s presigned GET with response overrides
+  `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
 - **Alternatives:** Uploading through server actions (6 MB limit, wastes compute); a public
   bucket (leaks documents).
 - **Consequences:** Bytes never pass through the app; access is always permission-checked.
@@ -261,7 +290,8 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Status:** Proposed
 - **Derived from:** P20, P25, P27; doc 05 §5.2 (date-heavy billing); doc 06 §6.2 (clock/timezone edges)
 - **Context:** P20, P25, P27; billing is date-heavy.
-- **Decision:** `Clock` interface (system/fake); `date-fns` + `@date-fns/tz`; timestamps stored
+- **Decision:** Next.js pinned to **≥ 16.2** (we use 16.5; Amplify needs 16.2+ for `proxy.ts`,
+  doc 07 §7.12). `Clock` interface (system/fake); `date-fns` + `@date-fns/tz`; timestamps stored
   UTC (`timestamptz`), billing and stay dates as `date` in the property timezone. `pino` JSON
   logs with request id (set in `proxy.ts`) and reason codes, no PII. One Zod-validated `env`
   module that fails at boot.
