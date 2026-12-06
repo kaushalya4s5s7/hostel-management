@@ -70,6 +70,13 @@ describe("parseEnv", () => {
       OTP_VALID_MINUTES: 10,
       INVITATION_VALID_DAYS: 7,
       OTP_MAX_ATTEMPTS: 3,
+      SESSION_DAYS: 7,
+      PRIVILEGED_SESSION_HOURS: 12,
+      SIGN_IN_MAX_FAILURES: 5,
+      SIGN_IN_WINDOW_MINUTES: 15,
+      SIGN_IN_MAX_PER_IP: 30,
+      SIGN_UP_MAX_PER_HOUR: 20,
+      TRUSTED_PROXY_HOPS: 0,
     });
   });
 
@@ -247,6 +254,46 @@ describe("Better Auth configuration (ADR-004)", () => {
   it("reads OTP_MAX_ATTEMPTS as a positive integer", () => {
     expect(parseEnv({ ...valid, OTP_MAX_ATTEMPTS: "5" }).OTP_MAX_ATTEMPTS).toBe(5);
     expect(() => parseEnv({ ...valid, OTP_MAX_ATTEMPTS: "0" })).toThrow(/OTP_MAX_ATTEMPTS/);
+  });
+
+  // AC4 + AC7: session lifetimes and sign-in limits are limits, so they come from env.
+  it("reads the session and sign-in limits as positive integers", () => {
+    const env = parseEnv({
+      ...valid,
+      SESSION_DAYS: "3",
+      PRIVILEGED_SESSION_HOURS: "8",
+      SIGN_IN_MAX_FAILURES: "4",
+      SIGN_IN_WINDOW_MINUTES: "30",
+      SIGN_IN_MAX_PER_IP: "50",
+      SIGN_UP_MAX_PER_HOUR: "2",
+    });
+    expect(env).toMatchObject({
+      SESSION_DAYS: 3,
+      PRIVILEGED_SESSION_HOURS: 8,
+      SIGN_IN_MAX_FAILURES: 4,
+      SIGN_IN_WINDOW_MINUTES: 30,
+      SIGN_IN_MAX_PER_IP: 50,
+      SIGN_UP_MAX_PER_HOUR: 2,
+    });
+    for (const key of [
+      "SESSION_DAYS",
+      "PRIVILEGED_SESSION_HOURS",
+      "SIGN_IN_MAX_FAILURES",
+      "SIGN_IN_WINDOW_MINUTES",
+      "SIGN_IN_MAX_PER_IP",
+      "SIGN_UP_MAX_PER_HOUR",
+    ]) {
+      expect(() => parseEnv({ ...valid, [key]: "0" })).toThrow(new RegExp(key));
+    }
+  });
+
+  // AC4: the client address behind proxies; 0 is allowed (no proxy after the edge).
+  it("reads TRUSTED_PROXY_HOPS as a single digit, 0 allowed", () => {
+    expect(parseEnv({ ...valid, TRUSTED_PROXY_HOPS: "0" }).TRUSTED_PROXY_HOPS).toBe(0);
+    expect(parseEnv({ ...valid, TRUSTED_PROXY_HOPS: "2" }).TRUSTED_PROXY_HOPS).toBe(2);
+    for (const bad of ["-1", "10", "1.5", "x"]) {
+      expect(() => parseEnv({ ...valid, TRUSTED_PROXY_HOPS: bad })).toThrow(/TRUSTED_PROXY_HOPS/);
+    }
   });
 });
 

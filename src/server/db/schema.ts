@@ -147,6 +147,12 @@ export const session = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    /**
+     * Hard end of a privileged session (sign-in + 12 h); null for others. Set when the session
+     * is created; the auth hooks delete the session on its first use after this instant, far the
+     * sliding `expires_at` has moved (src/server/identity/auth.ts).
+     */
+    absoluteExpiresAt: timestamp("absolute_expires_at", { withTimezone: true }),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -240,6 +246,21 @@ export const rateLimit = pgTable("rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+/**
+ * Account-level throttles (doc 02 §2.8): failed sign-ins per account + IP, sign-ups per IP.
+ * Better Auth's `rate_limit` keys only on IP + path and prunes by its own windows, so these
+ * counters live apart. `key` holds a SHA-256, never an email or address. Global, no RLS.
+ */
+export const authThrottles = pgTable(
+  "auth_throttles",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("auth_throttles_window_start_idx").on(table.windowStart)],
+);
 
 /*
  * Access (doc 04 §4.2.1, ADR-005). `memberships`, `membership_properties` and `invitations`

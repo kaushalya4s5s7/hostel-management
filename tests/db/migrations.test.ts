@@ -42,6 +42,7 @@ describe("committed migrations on an empty database", () => {
     expect(rows.map((row) => row.table_name)).toEqual([
       "account",
       "audit_log",
+      "auth_throttles",
       "captured_mail",
       "invitations",
       "membership_properties",

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { AppError } from "@/server/errors";
+import { createLogger } from "@/server/logger";
 import { createAuth } from "@/server/identity/auth";
 import { loadCtx, resolveCtx, type SessionUser } from "@/server/identity/ctx";
 import { landingPath, setActiveMembership, userMemberships } from "@/server/identity/memberships";
@@ -39,8 +40,18 @@ const config = {
   APP_ENV: "test" as const,
   OTP_VALID_MINUTES: 10,
   OTP_MAX_ATTEMPTS: 3,
+  SESSION_DAYS: 7,
+  PRIVILEGED_SESSION_HOURS: 12,
+  SIGN_IN_MAX_FAILURES: 5,
+  SIGN_IN_WINDOW_MINUTES: 15,
+  SIGN_IN_MAX_PER_IP: 30,
 };
-const auth = createAuth({ database, config, sendCode: async () => {} });
+const auth = createAuth({
+  database,
+  config,
+  sendCode: async () => {},
+  logger: createLogger({ level: "silent" }),
+});
 
 const run = randomUUID().slice(0, 8);
 const PASSWORD = "blue mango rides daily";

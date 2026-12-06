@@ -3,15 +3,18 @@ import { randomUUID } from "node:crypto";
 import { eq, like, or } from "drizzle-orm";
 import { z } from "zod";
 import { recordAudit } from "../audit/record";
+import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
 import { account, memberships, organizations, user } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { AppError } from "../errors";
-import { requestLogger } from "../logger";
+import { env } from "../env";
+import { requestLogger, type Logger } from "../logger";
 import { auth as defaultAuth, type Auth } from "./auth";
 import { normalizeEmail } from "./email";
 import { checkPassword } from "./password";
 import { nextFreeSlug, slugFromName } from "./slug";
+import { hitThrottle, throttleKey } from "./throttle";
 
 const NAME_MAX = 100;
 
@@ -43,6 +46,48 @@ const SLUG_ATTEMPTS = 5;
 
 const EMAIL_TAKEN_MESSAGE = "An account with this email already exists. Sign in instead.";
 
+export interface SignUpOwnerDependencies {
+  auth?: Auth;
+  database?: Database;
+  clock?: Clock;
+  /**
+   * The client address of the HTTP request (the server action passes it; null when the proxy
+   * could not resolve one, and those requests share one counter). Leave it out only outside a
+   * request (scripts, tests): then no per-address limit applies.
+   */
+  clientIp?: string | null;
+  /** Defaults to `SIGN_UP_MAX_PER_HOUR`. */
+  maxSignUpsPerHour?: number;
+  /** Parent of the request logger; defaults to the process logger. */
+  logger?: Logger;
+}
+
+/** [added] Owner sign-ups per client address per hour (spec: `RATE_LIMITED`). */
+async function limitSignUps(
+  database: Database,
+  clientIp: string | null,
+  max: number,
+  now: Date,
+  parentLogger: Logger | undefined,
+): Promise<void> {
+  const result = await hitThrottle(
+    database,
+    throttleKey("sign-up", clientIp),
+    { max, windowSeconds: 3600 },
+    now,
+  );
+  if (result.allowed) return;
+  (await requestLogger(parentLogger)).warn(
+    { reason: "auth.rate_limited", scope: "sign-up" },
+    "sign-up rate limited",
+  );
+  const minutes = Math.ceil(result.retryAfterSeconds / 60);
+  throw new AppError(
+    "RATE_LIMITED",
+    `Too many new accounts from this network. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+  );
+}
+
 /**
  * Open sign-up (ADR-021): the user, their credential, a new organisation with a slug from its
  * name, an active owner membership with all properties and the `organization.created` audit
@@ -50,14 +95,24 @@ const EMAIL_TAKEN_MESSAGE = "An account with this email already exists. Sign in 
  * the sign-up (the user can ask for a new code).
  *
  * Owners must enrol TOTP, so the MFA-protected password rule (8+) applies (ADR-004).
+ * Errors: `EMAIL_TAKEN`, `WEAK_PASSWORD`, `VALIDATION_FAILED`, `RATE_LIMITED` (per address).
  */
 export async function signUpOwner(
   rawInput: SignUpOwnerInput,
-  deps: { auth?: Auth; database?: Database } = {},
+  deps: SignUpOwnerDependencies = {},
 ): Promise<SignUpOwnerResult> {
   const input = signUpOwnerSchema.parse(rawInput);
   const auth = deps.auth ?? defaultAuth();
   const database = deps.database ?? db();
+  if (deps.clientIp !== undefined) {
+    await limitSignUps(
+      database,
+      deps.clientIp,
+      deps.maxSignUpsPerHour ?? env().SIGN_UP_MAX_PER_HOUR,
+      (deps.clock ?? systemClock).now(),
+      deps.logger,
+    );
+  }
 
   const policy = checkPassword(input.password, true);
   if (!policy.ok) {

@@ -220,3 +220,4 @@ before, on the due day and 3 days after, each sent once and stopped on payment) 
 | A7 | [added] | Email verification + email OTP for password reset | Interpretation of "OTP" (N3) | ADR-004 |
 | A8 | [added] | Password policy per NIST SP 800-63B-4: 15+ characters without MFA, 8+ with MFA, no composition rules or expiry, blocklist screening | N3 asks for secure login; strict NIST chosen in grilling Q2 | ADR-004 |
 | A9 | [added] | Postgres row-level security as a second isolation layer | N4 + PRD §16 Critical risk; chosen in grilling Q3 | ADR-005 |
+| A10 | [added] | Owner sign-up limited per client address (`SIGN_UP_MAX_PER_HOUR`, default 20/h → `RATE_LIMITED`) and sign-in limited per client address across accounts (`SIGN_IN_MAX_PER_IP`, default 30 per 15 min), besides the 5 failures per account + IP of doc 02 §2.8 | Open sign-up and password spraying can be scripted (identity-and-access-03) | ADR-004 |

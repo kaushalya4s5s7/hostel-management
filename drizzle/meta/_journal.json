@@ -78,6 +78,13 @@
       "when": 1796583709853,
       "tag": "0010_own_memberships_read",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796584797111,
+      "tag": "0011_sessions_and_throttles",
+      "breakpoints": true
     }
   ]
 }

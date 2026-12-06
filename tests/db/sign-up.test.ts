@@ -8,6 +8,7 @@ import { withTenant } from "@/server/db/tenant";
 import { AppError } from "@/server/errors";
 import { createAuth, DISABLED_PATHS, type CodePurpose } from "@/server/identity/auth";
 import { signUpOwner } from "@/server/identity/sign-up";
+import { createLogger } from "@/server/logger";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 
 /**
@@ -28,6 +29,11 @@ const config = {
   APP_ENV: "test" as const,
   OTP_VALID_MINUTES,
   OTP_MAX_ATTEMPTS: 3,
+  SESSION_DAYS: 7,
+  PRIVILEGED_SESSION_HOURS: 12,
+  SIGN_IN_MAX_FAILURES: 5,
+  SIGN_IN_WINDOW_MINUTES: 15,
+  SIGN_IN_MAX_PER_IP: 30,
 };
 
 type SentCode = { email: string; code: string; purpose: CodePurpose };
@@ -35,8 +41,10 @@ const sent: SentCode[] = [];
 const sendCode = async (message: SentCode) => {
   sent.push(message);
 };
-const auth = createAuth({ database, config, sendCode });
-const raceAuth = createAuth({ database: raceDatabase, config, sendCode });
+// Auth log lines (reason codes) are checked in tests/db/sign-in.test.ts; silent here.
+const logger = createLogger({ level: "silent" });
+const auth = createAuth({ database, config, sendCode, logger });
+const raceAuth = createAuth({ database: raceDatabase, config, sendCode, logger });
 
 const run = randomUUID().slice(0, 8);
 let counter = 0;
@@ -75,9 +83,10 @@ async function http(
   path: string,
   options: { body?: Record<string, unknown>; cookie?: string } = {},
 ): Promise<Response> {
+  // The address the proxy resolves (src/proxy.ts); its own bucket per request here.
   const headers: Record<string, string> = {
     origin: config.BETTER_AUTH_URL,
-    "x-forwarded-for": clientIp(),
+    "x-hm-client-ip": clientIp(),
   };
   if (options.body) headers["content-type"] = "application/json";
   if (options.cookie) headers.cookie = options.cookie;
@@ -533,6 +542,16 @@ describe("endpoints this product does not offer (AC2)", () => {
       url: "/email-otp/change-email",
       routePath: "/email-otp/change-email",
     },
+    "/forget-password/email-otp": {
+      method: "POST",
+      url: "/forget-password/email-otp",
+      routePath: "/forget-password/email-otp",
+    },
+    "/email-otp/check-verification-otp": {
+      method: "POST",
+      url: "/email-otp/check-verification-otp",
+      routePath: "/email-otp/check-verification-otp",
+    },
   };
 
   // Every entry is tested, and every test is an entry: removing either one fails here.
@@ -648,9 +667,10 @@ describe("email verification (AC3)", () => {
         await failureCode(auth.api.verifyEmailOTP({ body: { email: input.email, otp: wrong } })),
       ).toBe("INVALID_OTP");
     }
+    // An exhausted code gets the one answer every bad code gets (no account oracle).
     expect(
       await failureCode(auth.api.verifyEmailOTP({ body: { email: input.email, otp: code } })),
-    ).toBe("TOO_MANY_ATTEMPTS");
+    ).toBe("INVALID_OTP");
     expect(await userByEmail(input.email)).toMatchObject({ emailVerified: false });
   });
 
@@ -672,8 +692,48 @@ describe("email verification (AC3)", () => {
       await failureCode(
         auth.api.verifyEmailOTP({ body: { email: stale.email, otp: lastCodeFor(stale.email) } }),
       ),
-    ).toBe("OTP_EXPIRED");
+    ).toBe("INVALID_OTP");
     expect(await userByEmail(stale.email)).toMatchObject({ emailVerified: false });
+  });
+
+  // AC3 + AC5 (ticket 02 review N1): an expired or used-up code exists only for a real
+  // account, so every refused code gets one answer, whoever the email belongs to.
+  it("answers every refused verification code identically over HTTP", async () => {
+    const verify = (email: string, otp: string) =>
+      http("POST", "/email-otp/verify-email", { body: { email, otp } });
+
+    const unknown = await verify(`nobody-verify-${run}@sunrise.example`, "123456");
+
+    const noCode = owner();
+    await signUpOwner(noCode, { auth, database });
+    await database.execute(
+      sql`delete from verification where identifier = ${`email-verification-otp-${noCode.email}`}`,
+    );
+    const withoutCode = await verify(noCode.email, "123456");
+
+    const exhaustedOwner = owner();
+    await signUpOwner(exhaustedOwner, { auth, database });
+    const code = lastCodeFor(exhaustedOwner.email);
+    const wrong = code === "000000" ? "111111" : "000000";
+    for (let attempt = 0; attempt < 3; attempt++) await verify(exhaustedOwner.email, wrong);
+    const exhausted = await verify(exhaustedOwner.email, code);
+
+    const staleOwner = owner();
+    const start = new Date();
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    await signUpOwner(staleOwner, { auth, database });
+    vi.setSystemTime(start.getTime() + OTP_VALID_MINUTES * 60_000 + 5_000);
+    const expired = await verify(staleOwner.email, lastCodeFor(staleOwner.email));
+    vi.useRealTimers();
+
+    const answers = await Promise.all(
+      [unknown, withoutCode, exhausted, expired].map(async (response) => ({
+        status: response.status,
+        body: await response.json(),
+      })),
+    );
+    expect(answers[0]).toMatchObject({ status: 400, body: { code: "INVALID_OTP" } });
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
   });
 
   // AC3: only verification and reset codes exist; a code for any other purpose is refused.

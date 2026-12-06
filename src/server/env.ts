@@ -40,6 +40,22 @@ const schema = z
     INVITATION_VALID_DAYS: positiveInt.default(7),
     // Doc 02 §2.8: a verification or reset code allows 3 attempts, then it is invalid.
     OTP_MAX_ATTEMPTS: positiveInt.default(3),
+    // Doc 02 §2.8: sessions slide to 7 days; owner/admin/platform sessions end 12 h after sign-in.
+    SESSION_DAYS: positiveInt.default(7),
+    PRIVILEGED_SESSION_HOURS: positiveInt.default(12),
+    // Doc 02 §2.8: 5 failed sign-ins per account + IP in 15 minutes, then 429.
+    SIGN_IN_MAX_FAILURES: positiveInt.default(5),
+    SIGN_IN_WINDOW_MINUTES: positiveInt.default(15),
+    // Sign-in requests per client IP in the same window, any account (spraying; WAF is the flood guard).
+    SIGN_IN_MAX_PER_IP: positiveInt.default(30),
+    // [added] Owner sign-ups per client IP per hour (`signUpOwner` → RATE_LIMITED).
+    SIGN_UP_MAX_PER_HOUR: positiveInt.default(20),
+    // Proxies after the edge that append to x-forwarded-for; 0 = the last address is the client.
+    TRUSTED_PROXY_HOPS: z
+      .string()
+      .regex(/^[0-9]$/, { error: "must be a digit 0-9" })
+      .transform(Number)
+      .default(0),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
