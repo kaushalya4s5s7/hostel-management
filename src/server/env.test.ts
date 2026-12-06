@@ -75,10 +75,41 @@ describe("parseEnv", () => {
     expect(error.message).toMatch(/PAGE_SIZE: must be a positive integer/);
   });
 
+  // AC1 (review of foundation-01): a URL with the right scheme but no host is malformed.
+  it.each(["postgres:SECRETX", "postgres:/SECRETX", "postgres://", "postgres:///db"])(
+    "rejects a postgres URL without a host (%s)",
+    (url) => {
+      const error = errorOf(() => parseEnv({ DATABASE_URL: url }));
+      expect(error.message).toMatch(/DATABASE_URL: must be a postgres:\/\/ URL with a host/);
+      expect(error.message).not.toContain("SECRETX");
+    },
+  );
+
+  // AC1: hex and exponent forms are not what an operator means by a count.
+  it.each(["0x10", "1e3", " 5", "Infinity"])("rejects the number %j", (value) => {
+    expect(() => parseEnv({ ...valid, DB_POOL_MAX: value })).toThrow(
+      /DB_POOL_MAX: must be a positive integer/,
+    );
+  });
+
+  // AC1: no input value, for any variable, reaches the message.
+  it("never echoes any variable's value", () => {
+    const bad = Object.fromEntries(envKeys.map((key) => [key, `LEAK-${key}-x y`]));
+    const message = errorOf(() => parseEnv(bad)).message;
+    for (const key of envKeys) {
+      expect(message).toContain(key);
+      expect(message).not.toContain(`LEAK-${key}`);
+    }
+  });
+
   // AC1
   it("rejects a default page size larger than the maximum", () => {
     expect(() => parseEnv({ ...valid, PAGE_SIZE: "200", MAX_PAGE_SIZE: "100" })).toThrow(
-      /PAGE_SIZE/,
+      /PAGE_SIZE: must not exceed MAX_PAGE_SIZE/,
+    );
+    // The default page size (20) against a smaller maximum: the rule, not "is required".
+    expect(() => parseEnv({ ...valid, MAX_PAGE_SIZE: "10" })).toThrow(
+      /PAGE_SIZE: must not exceed MAX_PAGE_SIZE/,
     );
   });
 

@@ -20,8 +20,12 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | Path | Owns |
 |---|---|
 | `src/app/` | Next.js App Router entry (`layout.tsx`, `page.tsx`, `globals.css`): still the starter page; replaced by feature 0 `foundation` |
+| `src/proxy.ts` | Runs before every page, route and 404: stamps `X-Request-ID` (no I/O) |
+| `src/instrumentation.ts` | Server start-up: validates env, exits on a bad configuration |
 | `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
 | `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` mirrors its keys |
+| `src/server/logger.ts` | pino JSON lines, redaction of sensitive fields, `requestLogger()` bound to the request id |
+| `src/lib/request-id.ts` | Request-id header name and validation (shared by proxy and logger) |
 | `tests/support/` | Test-only stand-ins (e.g. `server-only` for Vitest) |
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |
 | `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, Vitest |

@@ -2,7 +2,7 @@
 type: ticket
 id: foundation-02
 feature: foundation
-status: ready-for-agent
+status: resolved
 spec: docs/specs/foundation.md
 depends_on: [foundation-01]
 acs: [AC5, AC6]

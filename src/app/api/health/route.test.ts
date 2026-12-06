@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const connection = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("next/server", () => ({ connection }));
@@ -7,6 +7,7 @@ const { GET } = await import("./route");
 
 describe("GET /api/health", () => {
   beforeEach(() => connection.mockClear());
+  afterEach(() => vi.unstubAllEnvs());
 
   // AC3
   it("returns 200 {status: ok}", async () => {
@@ -21,7 +22,6 @@ describe("GET /api/health", () => {
     const response = await GET();
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    vi.unstubAllEnvs();
   });
 
   // AC3: a prerendered (static) health response would be served by the CDN even with the

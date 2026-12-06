@@ -52,3 +52,12 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   "ok" with the server down. `export const dynamic` is refused while Cache Components is on.
 - **Permanent fix:** handlers that must run per request call `await connection()`, and the
   test asserts it. The build's route table (`ƒ` vs `○`) is checked again in ticket 09's CI build.
+
+### R7: an error in `register()` does not stop Next.js
+- **Problem:** the reviewer found config was validated only on first use. Moving it into
+  `instrumentation.ts` was not enough: `next start` logged the `EnvError` and kept serving.
+- **Permanent fix:** `register()` prints the message (names only) and calls `process.exit(1)`;
+  `src/instrumentation.test.ts` pins it, and the start-up was checked by hand
+  (`env -u DATABASE_URL pnpm start` → exit 1).
+- **Also from that review:** `z.url` with only `protocol` accepts `postgres:SECRET` (no host);
+  `z.coerce.number` accepts `0x10` and `1e3`. Both are now tested.

@@ -5,11 +5,20 @@ import { z } from "zod";
  * The one validated configuration module (doc 09 §9.5). Every limit and toggle the code reads
  * comes from here. Each feature adds its variables to the schema and to `.env.example`.
  */
-const positiveInt = z.coerce.number().int().positive();
+const POSITIVE_INT = "must be a positive integer";
+/** Plain decimal digits only: `z.coerce.number` would also accept "0x10", "1e3" and " 5". */
+const positiveInt = z
+  .string()
+  .regex(/^[1-9][0-9]{0,8}$/, { error: POSITIVE_INT })
+  .transform(Number);
 
 const schema = z
   .object({
-    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: "must be a postgres:// URL" }),
+    DATABASE_URL: z.url({
+      protocol: /^postgres(ql)?$/,
+      hostname: /.+/,
+      error: "must be a postgres:// URL with a host",
+    }),
     APP_ENV: z.enum(["development", "test", "production"]).default("development"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
     DB_POOL_MAX: positiveInt.default(3),
@@ -47,23 +56,23 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
 
   const problems = result.error.issues.map((issue) => {
     const key = issue.path.join(".") || "(root)";
-    const rule = key in present ? ruleOf(issue) : "is required";
+    const missing = issue.code === "invalid_type" && !(key in present);
+    const rule = missing ? "is required" : ruleOf(issue);
     return `  ${key}: ${rule}`;
   });
   throw new EnvError(`Invalid environment configuration:\n${problems.join("\n")}`);
 }
 
 /**
- * The rule a present value broke. `invalid_type` only reaches here for the numeric variables
- * (a non-number or fractional value); Zod messages used verbatim never echo the input.
+ * The rule a present value broke. Every format and refine rule in the schema carries a fixed
+ * `error` string, so messages used verbatim never echo the input (a test loops every key).
  */
 function ruleOf(issue: z.core.$ZodIssue): string {
   switch (issue.code) {
     case "invalid_value":
       return `must be one of ${issue.values.map(String).join(", ")}`;
-    case "too_small":
     case "invalid_type":
-      return "must be a positive integer";
+      return POSITIVE_INT;
     case "invalid_format":
     case "custom":
       return issue.message;
