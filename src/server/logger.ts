@@ -1,9 +1,8 @@
 import "server-only";
-import { headers } from "next/headers";
 import pino, { type DestinationStream, type Logger } from "pino";
 import { redact } from "@/lib/redact";
-import { REQUEST_ID_HEADER } from "@/lib/request-id";
 import { env } from "./env";
+import { currentRequestId } from "./request-context";
 
 export type { Logger };
 
@@ -51,10 +50,6 @@ export function logger(): Logger {
  * request (jobs, scripts) `headers()` throws; then the parent logger is returned unchanged.
  */
 export async function requestLogger(parent: Logger = logger()): Promise<Logger> {
-  try {
-    const requestId = (await headers()).get(REQUEST_ID_HEADER);
-    return requestId ? parent.child({ requestId }) : parent;
-  } catch {
-    return parent;
-  }
+  const requestId = await currentRequestId();
+  return requestId ? parent.child({ requestId }) : parent;
 }

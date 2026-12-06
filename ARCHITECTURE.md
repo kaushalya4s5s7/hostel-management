@@ -25,6 +25,8 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
 | `src/app/api/ready/` | `GET /api/ready`: 200/503 from `src/server/health/readiness.ts` |
 | `src/server/db/` | Drizzle schema (`schema.ts`), pooled client (`client.ts`), `withTenant()` (`tenant.ts`), `checkDatabase()` (`health.ts`) |
+| `src/server/audit/record.ts` | `recordAudit(tx, entry)`: one redacted audit row in the caller's tenant transaction |
+| `src/server/request-context.ts` | `currentRequestId()` for logs and audit (null outside a request) |
 | `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |
 | `drizzle/` | Committed migrations, generated from `src/server/db/schema.ts`; never edited once applied |
 | `compose.yaml`, `scripts/db/` | Local Postgres 16 (port 5433, databases `hostel` and `hostel_test`), role bootstrap (`bootstrap.ts`), drift check, DB ping |
@@ -75,6 +77,7 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
 | A layer rule | `.dependency-cruiser.cjs` and the table above |
 | Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |
+| A mutation | Inside `withTenant`: the change, then `recordAudit(tx, …)`, both on `tx` (invariant 6) |
 | A new tenant table | Give it `org_id`; in the same migration enable + force RLS and add the `tenant_isolation` policy (copy `drizzle/0002_tenant_isolation.sql`); `tests/db/roles.test.ts` fails otherwise |
 | The database schema | `src/server/db/schema.ts`, then `pnpm db:generate --name <change>`; commit `drizzle/` (verify fails on drift) |
 | Add an environment variable | `src/server/env.ts` schema, `.env.example`, README table, doc 09 §9.5 |
