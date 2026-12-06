@@ -117,3 +117,12 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** column-level INSERT on append-only tables (`drizzle/0005`), tests for
   each attack, and ADR-005 states the residual (aggregate counter) honestly. Lesson: a
   security claim in a doc needs a test that attacks it, not one that checks the setting.
+
+### R15: a page's static metadata survives its own notFound()
+- **Problem:** `/dev/mailbox` returned 404 in production, but the 404 body still carried the
+  page's static `metadata.title` ("Dev mailbox"); an e2e assertion that the body did not
+  mention the page failed. R13 also recurred (two test files edited with `sed`/a script
+  reached the gate unformatted; the gate caught it).
+- **Permanent fix:** assert on the not-found UI and on page content, not on the title; a page
+  whose very existence is secret must use `generateMetadata` behind the same check. Edit
+  existing files with the Edit tool so the format hook runs.

@@ -22,7 +22,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/app/` | App Router entry: root `layout.tsx` (fonts, `lang="en-IN"`, skip link, theme provider with the CSP nonce, toaster), public landing `page.tsx`, CSP-clean `not-found.tsx`, `globals.css` (design tokens, light/dark, bed-state colours) |
 | `src/components/ui/` | shadcn/ui primitives (button, input, label, card, badge, skeleton) sized for 44 px touch targets; `toast.tsx` (Radix Toast, `toast()`) |
 | `src/components/` | Shared UI: `bed-state-badge.tsx` (label + colour + icon), `theme/` (provider, switch), `landing/` |
-| `e2e/`, `playwright.config.ts` | Playwright against a production build as `app_rw`: axe light/dark at 320/1280 px, keyboard, theme, CSP, HTTP headers |
+| `e2e/`, `playwright.config.ts` | Playwright against a production build as `app_rw`: axe light/dark at 320/1280 px, keyboard, theme, CSP, HTTP headers, `/dev/mailbox` (plus a second server started with `APP_ENV=production` for its 404) |
 | `src/proxy.ts` | Runs before every page, route and 404: `X-Request-ID`, per-request CSP nonce, security headers (no I/O) |
 | `src/lib/security-headers.ts` | CSP and the other security headers; HSTS only when `APP_ENV=production` |
 | `next.config.ts` | Cache Components and partial prefetching off (ADR-019); no `X-Powered-By` |
@@ -32,6 +32,8 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/server/db/` | Drizzle schema (`schema.ts`), pooled client (`client.ts`), `withTenant()` (`tenant.ts`), `checkDatabase()` (`health.ts`) |
 | `src/server/db/tls.ts`, `rds-ca.ts` | `sslmode=verify-full` → TLS verified against the pinned Amazon RDS roots (app, migrations, bootstrap); production refuses anything weaker (env schema) |
 | `amplify.yml`, `scripts/smoke.sh` | Amplify build (secrets from Secrets Manager, migrate, build) and the deployed-environment smoke test (AC18) |
+| `src/server/mail/` | `sendMail()` (never throws; logs `mail.send_failed` without address, code or token), `capture` backend (global `captured_mail` table) and `ses` backend (SESv2 `SendEmail` from `MAIL_FROM`), templates; demo-organisation mail is always captured |
+| `src/app/dev/mailbox/` | `/dev/mailbox`: captured mail, newest first; 404 when `APP_ENV=production` |
 | `src/server/audit/record.ts` | `recordAudit(tx, entry)`: one redacted audit row in the caller's tenant transaction |
 | `src/server/request-context.ts` | `currentRequestId()` for logs and audit (null outside a request) |
 | `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |
@@ -90,5 +92,6 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | A mutation | Inside `withTenant`: the change, then `recordAudit(tx, …)`, both on `tx` (invariant 6) |
 | A new tenant table | Give it `org_id`; in the same migration enable + force RLS and add the `tenant_isolation` policy (copy `drizzle/0002_tenant_isolation.sql`); `tests/db/roles.test.ts` fails otherwise |
 | The database schema | `src/server/db/schema.ts`, then `pnpm db:generate --name <change>`; commit `drizzle/` (verify fails on drift) |
+| Send an email | Add a template in `src/server/mail/templates.ts` (and its kind in `message.ts`), call `sendMail({...content, to, orgId, demo})` |
 | Add an environment variable | `src/server/env.ts` schema, `.env.example`, README table, doc 09 §9.5 |
 | Hook behaviour | `.claude/hooks/*.py` and `tests/harness/` |

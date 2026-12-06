@@ -63,3 +63,23 @@ export const auditLog = pgTable(
     index("audit_log_org_created_idx").on(table.orgId, table.createdAt),
   ],
 );
+
+/**
+ * Mail kept instead of sent when `MAIL_BACKEND=capture` (development and test), read at
+ * `/dev/mailbox` (ADR-021, AC17). Global table on purpose: no `org_id`, no RLS; the mailbox
+ * is a developer tool that returns 404 in production. Demo-organisation mail lands here in
+ * every environment, so it is never delivered.
+ */
+export const capturedMail = pgTable(
+  "captured_mail",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipient: text("recipient").notNull(),
+    subject: text("subject").notNull(),
+    kind: text("kind").notNull(),
+    textBody: text("text_body").notNull(),
+    htmlBody: text("html_body"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("captured_mail_created_idx").on(table.createdAt)],
+);

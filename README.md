@@ -74,6 +74,8 @@ never in the repository.
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
 | `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; a hung database frees its pool slot |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination |
+| `MAIL_BACKEND` | `capture` | `capture` (kept in the database, read at `/dev/mailbox`) / `ses`; must be `ses` in production |
+| `MAIL_FROM` | required when `ses` | Sender address for Amazon SES (a verified identity) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

@@ -26,6 +26,9 @@ const schema = z
     DB_STATEMENT_TIMEOUT_MS: positiveInt.default(10_000),
     PAGE_SIZE: positiveInt.default(20),
     MAX_PAGE_SIZE: positiveInt.default(100),
+    // ADR-021: `capture` keeps mail in the database for /dev/mailbox; `ses` sends it.
+    MAIL_BACKEND: z.enum(["capture", "ses"]).default("capture"),
+    MAIL_FROM: z.email({ error: "must be an email address" }).optional(),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
@@ -35,6 +38,15 @@ const schema = z
   .refine((env) => env.APP_ENV !== "production" || requiresVerifiedTls(env.DATABASE_URL), {
     path: ["DATABASE_URL"],
     error: "must use sslmode=verify-full when APP_ENV=production",
+  })
+  // AC17: production delivers real mail; captured mail is for development and test only.
+  .refine((env) => env.APP_ENV !== "production" || env.MAIL_BACKEND === "ses", {
+    path: ["MAIL_BACKEND"],
+    error: "must be ses when APP_ENV=production",
+  })
+  .refine((env) => env.MAIL_BACKEND !== "ses" || env.MAIL_FROM !== undefined, {
+    path: ["MAIL_FROM"],
+    error: "is required when MAIL_BACKEND=ses",
   });
 
 export type Env = z.infer<typeof schema>;

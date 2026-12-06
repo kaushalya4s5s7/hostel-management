@@ -20,6 +20,9 @@ frontend:
         - unset MIGRATION_DATABASE_URL
         - printf 'DATABASE_URL=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/database-url --query SecretString --output text)" > .env.production
         - printf 'APP_ENV=production\nLOG_LEVEL=info\n' >> .env.production
+        # Production requires SES mail (env.ts); MAIL_FROM is an Amplify environment variable
+        # (not a secret). If it is missing the server refuses to start, naming MAIL_FROM.
+        - printf 'MAIL_BACKEND=ses\nMAIL_FROM=%s\n' "$MAIL_FROM" >> .env.production
         - pnpm build
   artifacts:
     baseDirectory: .next

@@ -39,7 +39,11 @@ describe("committed migrations on an empty database", () => {
       `select table_name from information_schema.tables
         where table_schema = 'public' order by table_name`,
     );
-    expect(rows.map((row) => row.table_name)).toEqual(["audit_log", "organizations"]);
+    expect(rows.map((row) => row.table_name)).toEqual([
+      "audit_log",
+      "captured_mail",
+      "organizations",
+    ]);
   });
 
   // AC8

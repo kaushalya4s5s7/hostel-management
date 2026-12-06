@@ -1,0 +1,73 @@
+import "server-only";
+import { db } from "../db/client";
+import { env } from "../env";
+import { requestLogger, type Logger } from "../logger";
+import { createCaptureMailer, listCapturedMail, type CapturedMail } from "./capture";
+import type { MailMessage, Mailer } from "./message";
+import { createSesMailer } from "./ses";
+
+export type { MailContent, MailKind, MailMessage, Mailer } from "./message";
+export { resetCodeMail, staffInvitationMail, verificationCodeMail } from "./templates";
+export type { CapturedMail } from "./capture";
+
+export type MailDelivery = (message: MailMessage) => Promise<boolean>;
+
+/**
+ * Routes a message to a backend and never throws: a mail failure must not undo the work that
+ * triggered it (spec: "SES unavailable: sign-up still succeeds"). Demo-organisation mail always
+ * goes to `capture`. A failure logs `mail.send_failed` with the kind, organisation and error
+ * name only: no address, subject, body, code or token (AC17).
+ */
+export function createMailDelivery(options: {
+  backend: Mailer;
+  capture: Mailer;
+  log: () => Logger | Promise<Logger>;
+}): MailDelivery {
+  return async (message) => {
+    const mailer = message.demo ? options.capture : options.backend;
+    try {
+      await mailer.send(message);
+      return true;
+    } catch (error) {
+      const log = await options.log();
+      log.error(
+        {
+          reason: "mail.send_failed",
+          kind: message.kind,
+          orgId: message.orgId,
+          // The name only: provider messages can quote the recipient.
+          errorName: error instanceof Error ? error.name : typeof error,
+        },
+        "mail send failed",
+      );
+      return false;
+    }
+  };
+}
+
+let delivery: MailDelivery | undefined;
+
+/** Sends `message` with the configured backend (`MAIL_BACKEND`); `false` when it failed. */
+export function sendMail(message: MailMessage): Promise<boolean> {
+  if (!delivery) {
+    const config = env();
+    const capture = createCaptureMailer(db);
+    const backend =
+      config.MAIL_BACKEND === "ses" && config.MAIL_FROM
+        ? createSesMailer({ from: config.MAIL_FROM })
+        : capture;
+    delivery = createMailDelivery({ backend, capture, log: () => requestLogger() });
+  }
+  return delivery(message);
+}
+
+/** `/dev/mailbox` exists everywhere except production (AC17). */
+export function mailboxAvailable(): boolean {
+  return env().APP_ENV !== "production";
+}
+
+/** Captured mail for `/dev/mailbox`, newest first; `null` in production (the page 404s). */
+export async function capturedMailbox(): Promise<CapturedMail[] | null> {
+  if (!mailboxAvailable()) return null;
+  return listCapturedMail(db);
+}

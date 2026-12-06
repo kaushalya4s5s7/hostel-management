@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { envKeys, parseEnv } from "./env";
 
 const valid = { DATABASE_URL: "postgres://app_rw:s3cr3t-pw@localhost:5432/hostel" };
+const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
 function errorOf(fn: () => unknown): Error {
   try {
@@ -58,6 +59,7 @@ describe("parseEnv", () => {
       DB_STATEMENT_TIMEOUT_MS: 10000,
       PAGE_SIZE: 20,
       MAX_PAGE_SIZE: 100,
+      MAIL_BACKEND: "capture",
     });
   });
 
@@ -133,9 +135,43 @@ describe("parseEnv", () => {
       ).toThrow(/sslmode=verify-full/);
     }
     expect(
-      parseEnv({ DATABASE_URL: `${local}?sslmode=verify-full`, APP_ENV: "production" }).APP_ENV,
+      parseEnv({
+        DATABASE_URL: `${local}?sslmode=verify-full`,
+        APP_ENV: "production",
+        ...sesMail,
+      }).APP_ENV,
     ).toBe("production");
     expect(parseEnv({ DATABASE_URL: local, APP_ENV: "test" }).APP_ENV).toBe("test");
+  });
+
+  // AC17: production sends real mail through SES; capture is for development and test.
+  it("requires MAIL_BACKEND=ses in production, and only there", () => {
+    const production = {
+      DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`,
+      APP_ENV: "production",
+    };
+    expect(() => parseEnv(production)).toThrow(/MAIL_BACKEND: must be ses when APP_ENV=production/);
+    expect(() => parseEnv({ ...production, MAIL_BACKEND: "capture", MAIL_FROM: "a@b.in" })).toThrow(
+      /MAIL_BACKEND: must be ses when APP_ENV=production/,
+    );
+    expect(parseEnv({ ...production, ...sesMail }).MAIL_BACKEND).toBe("ses");
+    expect(parseEnv({ ...valid, APP_ENV: "test" }).MAIL_BACKEND).toBe("capture");
+  });
+
+  // AC17
+  it("requires MAIL_FROM when MAIL_BACKEND=ses, as an email address, without echoing it", () => {
+    expect(() => parseEnv({ ...valid, MAIL_BACKEND: "ses" })).toThrow(
+      /MAIL_FROM: is required when MAIL_BACKEND=ses/,
+    );
+    const error = errorOf(() =>
+      parseEnv({ ...valid, ...sesMail, MAIL_FROM: "LEAKY-not-an-address" }),
+    );
+    expect(error.message).toMatch(/MAIL_FROM: must be an email address/);
+    expect(error.message).not.toContain("LEAKY");
+    expect(parseEnv({ ...valid, ...sesMail }).MAIL_FROM).toBe(sesMail.MAIL_FROM);
+    expect(() => parseEnv({ ...valid, MAIL_BACKEND: "smtp" })).toThrow(
+      /MAIL_BACKEND: must be one of capture, ses/,
+    );
   });
 });
 

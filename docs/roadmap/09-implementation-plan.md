@@ -110,7 +110,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `LOG_LEVEL` | `info` | Log level | 0 |
 | `STORAGE_BACKEND` / `S3_BUCKET` / `AWS_REGION` | `local` / — / `ap-south-1` | File storage | 3 |
 | `MAX_UPLOAD_BYTES` | `5242880` | Upload cap (below the 6 MB platform limit) | 3 |
-| `MAIL_BACKEND` / `MAIL_FROM` | `console` / — | `ses` in production | 1, 11 |
+| `MAIL_BACKEND` / `MAIL_FROM` | `capture` / — | `capture` keeps mail for `/dev/mailbox`; `ses` required in production, and then `MAIL_FROM` too | 1, 11 |
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |
 | `PAYMENT_WEBHOOK_SECRET` | — (required) | HMAC secret for webhooks | 6 |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys; required when `PAYMENT_PROVIDER=razorpay`; `rzp_test_` prefix enforced | 6 |
