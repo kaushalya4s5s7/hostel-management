@@ -160,3 +160,10 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** `amplify.yml` installs with `--config.node-linker=hoisted`;
   `tests/harness/amplify-build.test.ts` pins it. `scripts/smoke.sh` against the live URL is
   what caught it: a deploy counts as done only after smoke is GREEN.
+
+### R19: local logs were committed with a deploy fix
+- **Problem:** reproducing the Amplify crash, a production build was run inside the main
+  worktree with output redirected to `build.log` / `start.log`; `git add -A` committed both.
+  They held no secret, but logs can carry environment details.
+- **Permanent fix:** `*.log` is ignored, and `tests/harness/repo-hygiene.test.ts` fails if any
+  `.log` file is tracked. Scratch output goes to the session scratchpad, never the worktree.
