@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: identity-and-access
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-06
 plan: docs/plans/identity-and-access/
 adrs: [ADR-004, ADR-005, ADR-017, ADR-018, ADR-021]
 requirements: [F1.4, F14.1, F14.2, N3, N4, N5, N7, N13, A1, A7, A8]
