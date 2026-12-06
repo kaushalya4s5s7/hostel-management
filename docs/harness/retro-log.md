@@ -328,3 +328,11 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** refusals that must look identical are decided in a `before` hook
   (`checkVerificationCode` checks the code first, then the endpoint runs); an equal-response
   test over HTTP covers every failure kind.
+
+### R37: an e2e SQL lookup missed the account because of e-mail case
+- **Problem (identity-and-access-05):** the shell e2e helper changed a signed-up user's role with
+  `where email = $1`, passing the address as typed (`Admin-…@…`); sign-up stores e-mails trimmed
+  and lower-cased, so the update matched nothing and six tests failed on `rowCount`.
+- **Permanent fix:** the helper compares with `lower($1)` and asserts exactly one row changed, so
+  a silent no-op can't pass. Rule: any test that finds a user by e-mail outside the app's own
+  API normalises the address the way `auth.ts` does (trim + lower-case).

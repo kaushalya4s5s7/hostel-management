@@ -1,0 +1,28 @@
+import { ManagementFrame } from "@/components/shell/management-frame";
+import { managementNav } from "@/components/shell/nav-items";
+import { ORG_ROLE_LABELS } from "@/lib/roles";
+import { getPageCtx, getPageUser, roleAllows } from "@/server/identity";
+
+/**
+ * The management shell of an organisation (spec "Shells", AC16). getPageCtx is cached per
+ * render, so this layout and its page share one lookup; a non-member (or a resident: they work
+ * under /portal) gets the not-found page, identical to an unknown slug. Layouts don't re-render
+ * on client navigation, so every page under here calls getPageCtx itself as well.
+ */
+export default async function OrganizationLayout({
+  children,
+  params,
+}: LayoutProps<"/o/[orgSlug]">) {
+  const ctx = await getPageCtx((await params).orgSlug);
+  const user = await getPageUser();
+  return (
+    <ManagementFrame
+      orgName={ctx.orgName}
+      roleLabel={ORG_ROLE_LABELS[ctx.role]}
+      items={managementNav(ctx.orgSlug, (permission) => roleAllows(ctx.role, permission))}
+      user={user}
+    >
+      {children}
+    </ManagementFrame>
+  );
+}

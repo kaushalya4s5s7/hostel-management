@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { ORG_ROLES, type OrgRole } from "@/lib/roles";
 import type { Database } from "../db/client";
 import { memberships, organizations } from "../db/schema";
@@ -11,6 +11,9 @@ import type { AuthzCtx } from "./authorize";
 export interface SessionUser {
   sessionId: string;
   userId: string;
+  /** For the user menu. */
+  name: string;
+  email: string;
   emailVerified: boolean;
   /** The role this session acts in when the user holds several (see setActiveMembership). */
   activeMembershipId: string | null;
@@ -84,6 +87,9 @@ export async function resolveCtx(
             // Layer 1 says it too, although RLS admits only this user's rows here.
             eq(memberships.userId, session.userId),
             eq(memberships.status, "active"),
+            // Residents work under /portal (AC16): to the staff context a resident-only
+            // member is a non-member, and a resident role is never the active one here.
+            ne(memberships.role, "resident"),
           ),
         )
         .where(eq(organizations.slug, orgSlug)),
@@ -110,6 +116,61 @@ export async function resolveCtx(
   };
 }
 
+/**
+ * The resident portal's context (doc 03 §3.1: the organisation comes from the resident's
+ * membership, not the URL). One indexed query, read through withUser(). A resident of several
+ * organisations gets the first by name until the portal has a picker (not in Phase 1's
+ * onboarding, feature 3). A resident's own records ignore property scope, so the scope is empty.
+ */
+export async function resolvePortalCtx(
+  database: Database,
+  session: SessionUser | null,
+): Promise<CtxResult> {
+  if (!session) return { status: "unauthenticated" };
+  if (!session.emailVerified) return { status: "unverified" };
+
+  const [row] = await withUser(
+    session.userId,
+    (tx) =>
+      tx
+        .select({
+          orgId: organizations.id,
+          orgSlug: organizations.slug,
+          orgName: organizations.name,
+          isDemo: organizations.isDemo,
+          membershipId: memberships.id,
+        })
+        .from(memberships)
+        .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+        .where(
+          and(
+            eq(memberships.userId, session.userId),
+            eq(memberships.status, "active"),
+            eq(memberships.role, "resident"),
+          ),
+        )
+        .orderBy(asc(organizations.name), asc(organizations.id))
+        .limit(1),
+    database,
+  );
+  if (!row) return NOT_FOUND;
+  return {
+    status: "ok",
+    ctx: {
+      sessionId: session.sessionId,
+      userId: session.userId,
+      orgId: row.orgId,
+      orgSlug: row.orgSlug,
+      orgName: row.orgName,
+      isDemo: row.isDemo,
+      membershipId: row.membershipId,
+      role: "resident",
+      propertyScope: [],
+      memberships: [{ membershipId: row.membershipId, role: "resident" }],
+    },
+  };
+}
+
 /** The signed-in user of a request, from Better Auth (one query: session ⋈ user). */
 export async function sessionUser(auth: Auth, headers: Headers): Promise<SessionUser | null> {
   const current = await auth.api.getSession({ headers });
@@ -117,6 +178,8 @@ export async function sessionUser(auth: Auth, headers: Headers): Promise<Session
   return {
     sessionId: current.session.id,
     userId: current.user.id,
+    name: current.user.name,
+    email: current.user.email,
     emailVerified: current.user.emailVerified,
     activeMembershipId: current.session.activeMembershipId ?? null,
   };

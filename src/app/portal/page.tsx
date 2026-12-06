@@ -1,28 +1,31 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { getPageMember } from "@/server/identity";
+import { House } from "lucide-react";
+import { getPortalCtx } from "@/server/identity";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { memberships } = await getPageMember();
-  if (!memberships.some((m) => m.role === "resident")) notFound();
+  await getPortalCtx();
   return { title: "Home" };
 }
 
 /**
- * The resident portal's home. Minimal until the portal shell (ticket 05) and resident
- * onboarding (feature 3): only a signed-in resident gets here; anyone else gets a 404.
+ * The resident portal's home. A placeholder until resident onboarding (feature 3) gives the
+ * resident a stay: then their room, dues and requests appear here.
  */
-export default async function PortalPage() {
-  const { memberships } = await getPageMember();
-  if (!memberships.some((m) => m.role === "resident")) notFound();
+export default async function PortalHomePage() {
+  const ctx = await getPortalCtx();
   return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="mx-auto w-full max-w-xl flex-1 px-4 py-10 outline-none sm:px-6"
-    >
+    <>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">Home</h1>
-      <p className="mt-2 text-muted-foreground">Your hostel will appear here.</p>
-    </main>
+      <div className="mt-6 flex gap-4 rounded-lg border border-dashed bg-card p-5">
+        <House aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
+        <div>
+          <p className="font-medium">Your hostel will appear here.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Once {ctx.orgName} adds you to a bed, you will see your room, your dues and your
+            requests on this page.
+          </p>
+        </div>
+      </div>
+    </>
   );
 }

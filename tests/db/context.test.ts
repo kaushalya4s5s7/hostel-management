@@ -8,7 +8,7 @@ import { withTenant } from "@/server/db/tenant";
 import { AppError } from "@/server/errors";
 import { createLogger } from "@/server/logger";
 import { createAuth } from "@/server/identity/auth";
-import { loadCtx, resolveCtx, type SessionUser } from "@/server/identity/ctx";
+import { loadCtx, resolveCtx, resolvePortalCtx, type SessionUser } from "@/server/identity/ctx";
 import { landingPath, setActiveMembership, userMemberships } from "@/server/identity/memberships";
 import { userHasMfa } from "@/server/identity/mfa";
 import { signUpOwner } from "@/server/identity/sign-up";
@@ -73,6 +73,10 @@ const demoOwnerId = `demo-owner-${run}`;
 let multiWarden = "";
 let multiAccountant = "";
 let multiNoScope = "";
+const wardenResidentId = `warden-resident-${run}`;
+let residentInSunrise = "";
+let wardenInSunrise = "";
+let wardenResidentResident = "";
 
 async function verifiedOwner(label: string) {
   const email = `${label}-${run}@ctx.example`;
@@ -147,6 +151,8 @@ function session(userId: string, overrides: Partial<SessionUser> = {}): SessionU
   return {
     sessionId: `s-${userId}`,
     userId,
+    name: userId,
+    email: `${userId}@ctx.example`,
     emailVerified: true,
     activeMembershipId: null,
     ...overrides,
@@ -190,7 +196,10 @@ beforeAll(async () => {
   multiWarden = await addMembership(sunrise.orgId, multiId, "warden", [P1]);
   multiAccountant = await addMembership(sunrise.orgId, multiId, "accountant");
   multiNoScope = await addMembership(lotus.orgId, multiId, "maintenance", []);
-  await addMembership(sunrise.orgId, residentId, "resident", []);
+  residentInSunrise = await addMembership(sunrise.orgId, residentId, "resident", []);
+  await addUser(wardenResidentId);
+  wardenInSunrise = await addMembership(sunrise.orgId, wardenResidentId, "warden");
+  wardenResidentResident = await addMembership(sunrise.orgId, wardenResidentId, "resident", []);
   await addMembership(demo.orgId, demoOwnerId, "owner");
 });
 
@@ -409,5 +418,70 @@ describe("userHasMfa counts organisation roles that require MFA (ADR-004, A8)", 
       sql`insert into platform_roles (user_id, role) values (${nobodyId}, 'support_operator')`,
     );
     expect(await userHasMfa(database, nobodyId)).toBe(true);
+  });
+});
+
+describe("staff and resident contexts (AC16)", () => {
+  // AC16: residents work under /portal; /o/<slug> is a 404 for them, like any non-member.
+  it("a resident-only member of the organisation is not found under /o/<slug>", async () => {
+    expect(await resolveCtx(database, session(residentId), sunrise.slug)).toEqual({
+      status: "not-found",
+    });
+  });
+
+  // AC16: the staff context never acts as resident, even when the session chose that role.
+  it("a member who is also a resident gets the staff role only", async () => {
+    for (const active of [null, wardenResidentResident]) {
+      const result = await resolveCtx(
+        database,
+        session(wardenResidentId, { activeMembershipId: active }),
+        sunrise.slug,
+      );
+      expect(result).toMatchObject({
+        status: "ok",
+        ctx: {
+          role: "warden",
+          membershipId: wardenInSunrise,
+          memberships: [{ membershipId: wardenInSunrise, role: "warden" }],
+        },
+      });
+    }
+  });
+
+  // AC16: the portal's context: the organisation comes from the resident membership.
+  it("resolvePortalCtx gives a resident their organisation and resident role", async () => {
+    statements.length = 0;
+    const result = await resolvePortalCtx(database, session(residentId));
+    expect(result).toEqual({
+      status: "ok",
+      ctx: {
+        sessionId: `s-${residentId}`,
+        userId: residentId,
+        orgId: sunrise.orgId,
+        orgSlug: sunrise.slug,
+        orgName: `asha PG ${run}`,
+        isDemo: false,
+        membershipId: residentInSunrise,
+        role: "resident",
+        propertyScope: [],
+        memberships: [{ membershipId: residentInSunrise, role: "resident" }],
+      },
+    });
+    const queries = statements.filter(
+      (text) => !/^\s*(begin|commit|rollback)\b/i.test(text) && !/set_config/.test(text),
+    );
+    expect(queries).toHaveLength(1);
+
+    const both = await resolvePortalCtx(database, session(wardenResidentId));
+    expect(both).toMatchObject({ ctx: { role: "resident", membershipId: wardenResidentResident } });
+  });
+
+  // AC16: staff without a resident membership have no portal; the usual redirects otherwise.
+  it("resolvePortalCtx is not found for staff, and needs a verified session", async () => {
+    expect(await resolvePortalCtx(database, session(bobId))).toEqual({ status: "not-found" });
+    expect(await resolvePortalCtx(database, null)).toEqual({ status: "unauthenticated" });
+    expect(await resolvePortalCtx(database, session(residentId, { emailVerified: false }))).toEqual(
+      { status: "unverified" },
+    );
   });
 });

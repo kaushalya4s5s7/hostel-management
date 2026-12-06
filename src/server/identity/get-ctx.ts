@@ -6,7 +6,14 @@ import { REQUEST_PATH_HEADER, signInPath } from "@/lib/next-path";
 import { db } from "../db/client";
 import { AppError } from "../errors";
 import { auth } from "./auth";
-import { resolveCtx, sessionUser, type Ctx, type CtxResult, type SessionUser } from "./ctx";
+import {
+  resolveCtx,
+  resolvePortalCtx,
+  sessionUser,
+  type Ctx,
+  type CtxResult,
+  type SessionUser,
+} from "./ctx";
 import { userMemberships, type UserMembership } from "./memberships";
 
 /*
@@ -69,6 +76,30 @@ export async function getPageCtx(orgSlug: string): Promise<Ctx> {
   const result = await ctxFor(orgSlug);
   if (result.status === "ok") return result.ctx;
   return ctxOrNavigate(result, (await headers()).get(REQUEST_PATH_HEADER));
+}
+
+const portalCtx = cache(async (): Promise<CtxResult> =>
+  resolvePortalCtx(db(), await currentSession()),
+);
+
+/**
+ * The context of a resident portal page or layout (`/portal`): the organisation comes from the
+ * user's resident membership. Not a resident → the not-found page (AC16).
+ */
+export async function getPortalCtx(): Promise<Ctx> {
+  const result = await portalCtx();
+  if (result.status === "ok") return result.ctx;
+  return ctxOrNavigate(result, (await headers()).get(REQUEST_PATH_HEADER));
+}
+
+/**
+ * Who is signed in, for the user menu of a page that has already called getPageCtx or
+ * getPortalCtx (the same cached session: no extra query).
+ */
+export async function getPageUser(): Promise<{ name: string; email: string }> {
+  const session = await currentSession();
+  if (!session) redirect(signInPath((await headers()).get(REQUEST_PATH_HEADER)));
+  return { name: session.name, email: session.email };
 }
 
 /**
