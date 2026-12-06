@@ -29,6 +29,7 @@ item by removing it here and noting the commit in the feature's progress.md.
 | TD11 | No distributed tracing | Logs carry the request id; no X-Ray | Stage 1 | doc 10 §10.8.2 |
 | TD13 | Stage 0 AWS resources created with the AWS CLI (README "Deploy"), not CDK | Not reproducible from code; drift possible | Feature `release` (CDK stack per doc 10 §10.8.2), or a second environment | README "Deploy", doc 10 §10.8.2 |
 | TD14 | RDS backup retention 1 day, not 7 (ADR-002): the account is on the AWS free plan, which refuses more | Point-in-time recovery covers only the last day | Account plan upgraded; before real tenant data | `aws rds modify-db-instance --db-instance-identifier hostel-db --backup-retention-period 7` |
+| TD17 | Amplify SSR logs do not reach CloudWatch (no `/aws/amplify/<app>` log group after deploys) | Failures are diagnosed by reproducing a production build locally and by `scripts/smoke.sh` | Feature `release`, or the first production incident needing server logs | retro R16 |
 | TD15 | Failed-auth alarm and Performance Insights not yet set up (doc 10 §10.8.1 controls) | Connection logs reach CloudWatch, but nothing alerts | Feature `release` (alarms), before public launch | doc 10 §10.8.1 |
 | TD12 | Read replica, audit/ledger partitioning, summary tables | Live aggregates on the primary | Report load affects interactive p95; `audit_log` > 50 M rows | doc 10 §10.5 |
 | TD13 | Field-level encryption for sensitive data | No health/safeguarding data in Phase 1 | Phase 2 safeguarding features | doc 06 §6.6 |

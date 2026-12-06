@@ -7,7 +7,8 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
 
 > **Status:** Phase 1 design approved; Phase 0 harness in place. Features are built in the
 > order of [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md).
-> Live link, demo accounts and the full configuration table are added as features land.
+> **Live:** https://main.d1szi60yyemdty.amplifyapp.com (deploys from `main`). Demo accounts
+> and the full configuration table are added as features land.
 
 ## Stack
 
@@ -49,7 +50,9 @@ build. Resources (created with the AWS CLI for the walking skeleton; CDK in feat
 | RDS PostgreSQL 16.16 | `hostel-db` (`db.t4g.micro`, 20 GB gp3, encrypted, deletion protection) | Public endpoint, TLS only (TD1); parameter group `hostel-pg16`: `rds.force_ssl=1`, TLS ≥ 1.2, connection logging |
 | Security group | `hostel-rds` | 5432 from anywhere (Amplify egress IPs aren't fixed, doc 10 §10.8.1) |
 | Secrets Manager | RDS-managed master secret; `hostel/prod/migration-url`, `hostel/prod/database-url` | URLs end in `sslmode=verify-full`; random 64-hex passwords; never in the repo or the Amplify console |
-| IAM role | `hostel-amplify-service` | Amplify build/SSR: read those two secrets, write `/aws/amplify/*` logs |
+| Amplify app | `hostel-management` (`d1szi60yyemdty`, `WEB_COMPUTE`, branch `main`, auto-build) | Repository connected through the Amplify GitHub App; app env var `MAIL_FROM` (not a secret) |
+| IAM role | `hostel-amplify-service` | Amplify build/SSR: read the `hostel/prod/*` secrets (incl. `hostel/prod/better-auth-secret` for feature 1), write `/aws/amplify/*` logs |
+| SES | sender identity for `MAIL_FROM`; production access requested 2026-12-07 | Account suppression list on for bounces and complaints |
 
 Roles were bootstrapped once with `scripts/db/bootstrap.ts` over verified TLS using the master
 secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file: the deployed
