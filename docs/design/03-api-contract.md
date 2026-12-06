@@ -45,9 +45,9 @@ action: `UNAUTHENTICATED`, `NOT_FOUND` (foreign or unseen resource), `FORBIDDEN`
 | `signUpOwner` | public | name, email, password, orgName | `EMAIL_TAKEN`, `WEAK_PASSWORD`, `RATE_LIMITED` |
 | `inviteStaff` | `staff.manage` | email, role, propertyIds[] / allProperties | `ALREADY_MEMBER`, `ROLE_NOT_ASSIGNABLE` (can't grant above own role) |
 | `acceptInvitation` | token | token, name, password | `INVITE_INVALID`, `INVITE_EXPIRED`, `INVITE_USED`, `INVITE_EMAIL_MISMATCH` |
-| `changeMemberRole`, `setMemberProperties` (feature 2) | `staff.manage` | membershipId, … | `LAST_OWNER` (an org keeps ≥ 1 owner) |
-| `revokeMember` | `staff.manage` | membershipId, reason | `LAST_OWNER`; ends all of that user's sessions (F14.2, ADR-021) |
-| `switchActiveRole` | member | membershipId | — |
+| `changeMemberRole`, `setMemberProperties` (feature 2) | `staff.manage` | membershipId, … | `LAST_OWNER` (an org keeps ≥ 1 owner), `ROLE_NOT_ASSIGNABLE` (can't grant above own role), `ALREADY_MEMBER` (already holds that role here); admin on an owner → `FORBIDDEN`; promotion to owner/admin caps that user's sessions at 12 h |
+| `revokeMember` | `staff.manage` | membershipId, reason (required) | `LAST_OWNER`; admin on an owner → `FORBIDDEN`; ends all of that user's sessions (F14.2, ADR-021) |
+| `switchActiveRole` | member | membershipId | `NOT_FOUND` unless the caller's own active staff membership in this org |
 | `enableMfa`, `verifyMfa`, `disableMfa` | self | TOTP code | `MFA_REQUIRED` (privileged roles can't disable) |
 
 Auth endpoints (sign-in, sign-out, verify email, reset by email OTP, 2FA) are Better Auth

@@ -45,6 +45,14 @@ export {
   type StaffMember,
 } from "./invitations";
 export { landingPath, type UserMembership } from "./memberships";
+export {
+  changeMemberRole,
+  changeMemberRoleSchema,
+  revokeMember,
+  revokeMemberSchema,
+  switchActiveRole,
+  switchActiveRoleSchema,
+} from "./members";
 
 /** How long a verification or reset code is valid, for the pages that mention it. */
 export function otpValidMinutes(): number {

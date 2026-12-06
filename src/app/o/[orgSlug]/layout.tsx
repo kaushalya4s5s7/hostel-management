@@ -2,6 +2,7 @@ import { ManagementFrame } from "@/components/shell/management-frame";
 import { managementNav } from "@/components/shell/nav-items";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { getPageCtx, getPageUser, roleAllows } from "@/server/identity";
+import { switchActiveRoleAction } from "./actions";
 
 /**
  * The management shell of an organisation (spec "Shells", AC16). getPageCtx is cached per
@@ -21,6 +22,12 @@ export default async function OrganizationLayout({
       roleLabel={ORG_ROLE_LABELS[ctx.role]}
       items={managementNav(ctx.orgSlug, (permission) => roleAllows(ctx.role, permission))}
       user={user}
+      roles={{
+        orgSlug: ctx.orgSlug,
+        activeMembershipId: ctx.membershipId,
+        memberships: ctx.memberships,
+        switchRole: switchActiveRoleAction,
+      }}
     >
       {children}
     </ManagementFrame>

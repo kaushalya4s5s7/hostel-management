@@ -365,3 +365,15 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** when a merged run fails on timeouts, check `uptime` and the throttle table,
   then rerun the failed specs and the full suite before diagnosing code; a merge is committed only
   on a clean full run. If it recurs, cap Playwright workers (`--workers=2`) while agents run.
+
+### R41: row locks taken in several statements deadlocked under a real race
+- **Problem (identity-and-access-08):** the last-owner guard first locked the organisation's
+  active owner rows (`FOR UPDATE … ORDER BY id`), then the caller's row (`FOR SHARE`), then the
+  target. The concurrency test (three owners demoting each other at once) hit `deadlock
+  detected`: a `FOR UPDATE` that waits on a row and then finds it no longer matches (the owner
+  was just demoted) skips the row but keeps its lock, so a later statement's lock on that row
+  came out of order with another transaction's.
+- **Permanent fix:** everything a change depends on is locked in **one** statement in id order
+  (`owners OR id IN (caller, target)`), and the result is read from that statement; the race
+  test runs on an 8-connection pool and was mutation-checked (without the lock it fails). Rule:
+  a guard that locks several rows locks them in a single ordered statement.

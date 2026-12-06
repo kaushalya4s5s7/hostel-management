@@ -207,13 +207,25 @@ test("axe: management shell and portal, light and dark, 320 and 1280 px", async 
           await noSidewaysScroll(page);
         }
 
+        // The user menu open (identity-and-access-08, review of 05).
+        await page.goto(`/o/${owner.slug}`);
+        await page.getByRole("button", { name: "Account menu" }).click();
+        await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+        expect(await seriousViolations(page), `user menu ${theme} ${width}`).toEqual([]);
+        await page.keyboard.press("Escape");
+
         const portal = resident.page;
         await portal.setViewportSize({ width, height: 900 });
-        await portal.goto("/portal");
-        await expect(portal.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
-        await expect(portal.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-        expect(await seriousViolations(portal), `portal ${theme} ${width}`).toEqual([]);
-        await noSidewaysScroll(portal);
+        for (const [path, heading] of [
+          ["/portal", "Home"],
+          ["/portal/profile", "Profile"],
+        ] as const) {
+          await portal.goto(path);
+          await expect(portal.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
+          await expect(portal.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+          expect(await seriousViolations(portal), `${path} ${theme} ${width}`).toEqual([]);
+          await noSidewaysScroll(portal);
+        }
       }
     }
   } finally {
@@ -255,7 +267,16 @@ test("keyboard: the mobile menu and the user menu", async ({ browser }) => {
     await expect(sections(page)).toBeHidden();
     await expect(menu).toBeFocused();
 
+    // Choosing the current page's link closes the menu too (it doesn't navigate).
+    await page.keyboard.press("Enter");
+    await expect(sections(page).getByRole("link", { name: "Overview" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/o/${slug}$`));
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await expect(sections(page)).toBeHidden();
+
     // Following a link closes the menu.
+    await menu.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
@@ -263,6 +284,10 @@ test("keyboard: the mobile menu and the user menu", async ({ browser }) => {
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
     // The user menu, by keyboard: open, choose Sign out; the session is gone.
+    const cookie = (await context.cookies()).find((c) =>
+      /^(__Secure-)?better-auth\.session_token$/.test(c.name),
+    );
+    expect(cookie).toBeDefined();
     const account = page.getByRole("button", { name: "Account menu" });
     await account.focus();
     await page.keyboard.press("Enter");
@@ -274,8 +299,13 @@ test("keyboard: the mobile menu and the user menu", async ({ browser }) => {
     await page.keyboard.press("Enter");
     await signOut.focus();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/sign-in$/);
-    const after = await context.request.get(`/o/${slug}`, { maxRedirects: 0 });
+    await expect(page).toHaveURL(/\/sign-in\?notice=signed-out$/);
+    await expect(page.getByText("You have been signed out.")).toBeVisible();
+    // Replaying the old cookie: the session row is gone, so the server signs it out.
+    const after = await context.request.get(`/o/${slug}`, {
+      headers: { cookie: `${cookie!.name}=${cookie!.value}` },
+      maxRedirects: 0,
+    });
     expect([303, 307]).toContain(after.status());
     expect(after.headers()["location"]).toContain("/sign-in?next=");
   } finally {

@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 import { InvitationActions } from "@/components/staff/invitation-actions";
 import { InviteStaffForm } from "@/components/staff/invite-staff-form";
+import { MemberActions } from "@/components/staff/member-actions";
 import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { notFound } from "next/navigation";
 import { assignableRoles, getPageCtx, listStaff, roleAllows } from "@/server/identity";
-import { inviteStaffAction, resendInvitationAction, revokeInvitationAction } from "./actions";
+import {
+  changeMemberRoleAction,
+  inviteStaffAction,
+  resendInvitationAction,
+  revokeInvitationAction,
+  revokeMemberAction,
+} from "./actions";
 
 export async function generateMetadata({
   params,
@@ -41,6 +48,7 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
   // actions themselves answer FORBIDDEN (listStaff/inviteStaff authorise again).
   if (!roleAllows(ctx.role, "staff.manage")) notFound();
   const staff = await listStaff(ctx);
+  const manageable = assignableRoles(ctx.role);
 
   return (
     <Main>
@@ -144,8 +152,11 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
                 <th scope="col" className="py-2 pr-4 font-medium">
                   Two-step sign-in
                 </th>
-                <th scope="col" className="py-2 font-medium">
+                <th scope="col" className="py-2 pr-4 font-medium">
                   Last active
+                </th>
+                <th scope="col" className="py-2 font-medium">
+                  <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -161,8 +172,27 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
                     </Badge>
                   </td>
                   <td className="py-3 pr-4">{member.mfaEnabled ? "On" : "Off"}</td>
-                  <td className="py-3">
+                  <td className="py-3 pr-4">
                     {member.lastActiveAt ? dateTime.format(member.lastActiveAt) : "Never"}
+                  </td>
+                  <td className="py-3">
+                    {/* Row actions for active members the viewer may manage (admin: not an
+                        owner), never on the viewer's own rows (the service still guards). */}
+                    {member.status === "active" &&
+                    member.userId !== ctx.userId &&
+                    manageable.includes(member.role) ? (
+                      <MemberActions
+                        orgSlug={ctx.orgSlug}
+                        member={{
+                          membershipId: member.membershipId,
+                          name: member.name,
+                          role: member.role,
+                        }}
+                        roles={manageable}
+                        changeRole={changeMemberRoleAction}
+                        revoke={revokeMemberAction}
+                      />
+                    ) : null}
                   </td>
                 </tr>
               ))}
