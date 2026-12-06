@@ -13,7 +13,7 @@ deployable and coherent** (verify GREEN, deployed, demoable), never half-built s
 
 | # | Feature | Delivers | Requirements | ADRs |
 |---|---|---|---|---|
-| 0 | `foundation` | Scaffold hardening; harness (hooks, verify, judges) for TypeScript; Postgres (Docker) + Drizzle + migrations; env module; logger + request id; error/`Result` envelope; `Clock`; audit log module; health/ready; design tokens + app shells (management, portal); CI; **walking skeleton deployed to Amplify** | N5, N7, N12, N13, N15, A2, A3 | 001, 002, 003, 012, 013, 014, 015, 018, 019, 020 |
+| 0 | `foundation` | Scaffold hardening (the harness itself was installed in Phase 0); Postgres (Docker) + Drizzle + migrations; env module; logger + request id; error/`Result` envelope; `Clock`; audit log module; health/ready; design tokens + app shells (management, portal); CI; **walking skeleton deployed to Amplify** | N5, N7, N12, N13, N15, A2, A3 | 001, 002, 003, 012, 013, 014, 015, 018, 019, 020 |
 | 1 | `identity-and-access` | Owner sign-up creates an organisation; sign-in/out; email verification + OTP reset; TOTP MFA for privileged roles; memberships, roles, property scopes; `authorize()` + permission matrix; staff invites, revoke (sessions end); activity view; demo sign-in | F1.4, F14, N3, N4, A1, A7 | 004, 005, 017 |
 | 2 | `properties-and-inventory` | Properties, blocks, floors, settings/policies, archive; room types, rooms, beds, rates, bed states; occupancy board (labels + colour); physical vs sellable counts | F1.1–F1.3, F1 AC, F2 | 002, 005 |
 | 3 | `residents` | Resident profiles, contacts, emergency contact; document upload/download (S3 presigned) + verification status; resumable resident invite; duplicate review within org; resident timeline | F4 | 011, 005 |

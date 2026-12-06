@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Refuse any commit while the definition-of-done gate is red.
+# Activated by scripts/init.sh via `git config core.hooksPath scripts/git-hooks`.
+#
+# The gate runs on the STAGED snapshot, not the working tree: otherwise a broken staged file
+# plus an unstaged fix on disk passes, and the commit records the broken version.
+set -uo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+SNAP="$(mktemp -d)"
+LOG="$(mktemp)"
+trap 'rm -rf "$SNAP" "$LOG"' EXIT
+
+# Export exactly what this commit will contain (checkout-index honours GIT_INDEX_FILE, so
+# `git commit -a` and `git commit <paths>` are covered too).
+git checkout-index --all --prefix="$SNAP/"
+
+# Give the snapshot its own repo so tests that ask git (e.g. check-ignore) see these files.
+(
+  cd "$SNAP" &&
+    env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE git init -q &&
+    env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE git add -A
+) || { echo "pre-commit: could not build the staged snapshot" >&2; exit 1; }
+
+# Link in node_modules only. Build output, caches, hook state and `.env*` stay out: the gate
+# needs no secrets, and untracked-but-not-ignored files are exactly what this commit forgets.
+[ -d "$ROOT/node_modules" ] && ln -s "$ROOT/node_modules" "$SNAP/node_modules"
+
+if ! env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE "$SNAP/scripts/verify.sh" >"$LOG" 2>&1; then
+  tail -n 40 "$LOG"
+  echo "pre-commit: scripts/verify.sh is RED on the staged files; commit refused." >&2
+  echo "pre-commit: unstaged edits are not checked. Stage the fix (git add), then commit." >&2
+  exit 1
+fi

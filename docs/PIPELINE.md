@@ -15,9 +15,10 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 
 | Phase | Status |
 |---|---|
-| 0 Baseline | 🟡 PRD committed (`0323fa7`); untouched Next.js 16.5 scaffold committed (`3952d67`). Next: TypeScript harness, `verify.sh` GREEN, lint hook proven |
-| 1 Refine design | 🟡 Docs 01–10 + GLOSSARY drafted; doc 07 research (67 refs) folded into ADR-004, -005, -006, -007, -010, -011, -020; ADR-002, -004, -005, -009, -015 **Accepted**; the rest Proposed. Grilling done (Q1–Q5). Next: human approval |
-| 2–7 | not started |
+| 0 Baseline | ✅ PRD (`0323fa7`) and untouched scaffold (`3952d67`) committed; TypeScript harness installed; `verify.sh` GREEN; lint hook, layer rules, docs check and test guard each proven to fire (retro R1–R3) |
+| 1 Refine design | ✅ Docs 01–10 + GLOSSARY; grilling Q1–Q5 done; all 20 ADRs **Accepted**; human approved the design (2026-12-06) |
+| 2 Spec | 🟡 Next: `foundation` spec (doc 09 §9.1 row 0) |
+| 3–7 | not started |
 
 ## Phase 1 open items to grill
 - ~~ADR-002 Stage 0 database exposure~~ → public TLS endpoint, accepted (doc 10 §10.8.1).
@@ -27,10 +28,11 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 - ~~Scope interpretations in doc 01 §1.4~~ → accepted as written.
 - ~~Thresholds in doc 02~~ → ₹25,000 (at or above, per-org), 48 h holds (per property), reminders −3d / due / +3d, accepted.
 
-Grilling complete. Remaining: the human approves the design (all other ADRs → Accepted).
+Grilling complete; design approved.
 
 ## Progress log
 | Date | Entry |
 |---|---|
 | 2026-12-06 | Baseline and scaffold committed; harness methodology generalised; hosting decided (AWS Amplify, ADR-015); Phase 1 design docs drafted |
 | 2026-12-06 | Grilling: Q1 ADR-002 public TLS RDS accepted; Q2 ADR-004 strict NIST password policy accepted; Q3 ADR-005 RLS in Phase 1 accepted; Q4 ADR-009 simulated + Razorpay test accepted; Q5 interpretations and thresholds confirmed |
+| 2026-12-06 | Design approved; all ADRs Accepted. Phase 0: harness ported to TypeScript (hooks, verify, plan, check_docs, pre-commit, judges); verify GREEN; sensors proven |

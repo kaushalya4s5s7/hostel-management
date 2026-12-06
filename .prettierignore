@@ -1,0 +1,9 @@
+# Markdown is prose: structure is checked by scripts/check_docs.py, not reflowed.
+*.md
+pnpm-lock.yaml
+drizzle/meta/
+coverage/
+playwright-report/
+test-results/
+.next/
+next-env.d.ts

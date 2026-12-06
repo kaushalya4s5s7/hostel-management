@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+!.env.example
+
+# harness state (hook fingerprints, per-session counters)
+/.claude/.state/
+
+# playwright
+/playwright-report/
+/test-results/

@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hostel Management
 
-## Getting Started
+A multi-tenant SaaS for hostels and paying-guest (PG) operators: properties, rooms and beds,
+residents, allocation, billing, payments, an append-only ledger, checkout and deposit
+settlement, maintenance, communications, reports and a mobile-first resident portal.
+It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PRD.md).
 
-First, run the development server:
+> **Status:** Phase 1 design approved; Phase 0 harness in place. Features are built in the
+> order of [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md).
+> Live link, demo accounts and the full configuration table are added as features land.
+
+## Stack
+
+Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
+Tailwind CSS 4 + shadcn/ui · Vitest · Playwright · AWS Amplify Hosting in Mumbai (`ap-south-1`)
+with RDS, S3, SES and EventBridge Scheduler. Every choice is justified in
+[`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md).
+
+## Run and test
+
+Requirements: Node.js 24, pnpm 9 (`corepack enable`), Python 3 (harness scripts), Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+scripts/init.sh        # install dependencies, activate the pre-commit gate
+pnpm dev               # http://localhost:3000
+scripts/verify.sh      # the definition of done: prints "verify: GREEN"
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How this was built
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+AI-assisted, spec-driven and gated: design docs → grilling → specs with numbered acceptance
+criteria → tickets → test-first code, with one verification gate and independent review
+agents. The process is [`docs/harness/METHODOLOGY.md`](docs/harness/METHODOLOGY.md); the
+current status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
+[`docs/README.md`](docs/README.md).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Configuration
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Every environment variable is listed in doc 09 §9.5 and, once used, in `.env.example`
+(names only, no values). Secrets live in Amplify environment secrets / AWS Secrets Manager,
+never in the repository.

@@ -12,9 +12,9 @@
 
 ---
 
-# Part A: the general method
+## Part A: the general method
 
-## A0. The design stance (decide these before anything else)
+### A0. The design stance (decide these before anything else)
 
 1. **Classify the problem first** (doc 01 §1.0). Is it *system architecture* (choosing
    services, stores, topology) or *detailed design inside a fixed architecture* (tables,
@@ -43,7 +43,7 @@
 
 ---
 
-## A1. The design document pipeline (10 numbered docs, written before code)
+### A1. The design document pipeline (10 numbered docs, written before code)
 
 The numbers are fixed, so "doc 06" always means the same file. Each folder holds one kind of
 document. Every doc is short: tables, ids and **Decision:** lines, not essays.
@@ -63,7 +63,7 @@ document. Every doc is short: tables, ids and **Decision:** lines, not essays.
 
 Grilling also produces two root files: `GLOSSARY.md` and `ARCHITECTURE.md` (see A1.11 and A1.12).
 
-### A1.1 Doc 01: Requirements (sections, in this order)
+#### A1.1 Doc 01: Requirements (sections, in this order)
 - **§1.0 What kind of problem this is.** Architecture or detailed design. What the brief or
   platform fixes. Why one application. Which seams are left.
 - **§1.1 Functional requirements** `F1…Fn`, each with sub-ids (`F2.3`), written as rules with
@@ -80,7 +80,7 @@ Grilling also produces two root files: `GLOSSARY.md` and `ARCHITECTURE.md` (see 
 - **§1.6 Register of added/changed requirements** `A1…An`: `ID | [added]/[changed] | Requirement
   | Why | ADR`. Nothing outside this table changes the contract.
 
-### A1.2 Doc 02: Estimation
+#### A1.2 Doc 02: Estimation
 - **§2.1 Inputs (assumed)**, with their source (brief, PRD, assumption).
 - **One section per question that could change a decision.** Examples: "Can this run
   synchronously within the time limit?", "How many rows per tenant per year?", "Throughput vs
@@ -91,7 +91,7 @@ Grilling also produces two root files: `GLOSSARY.md` and `ARCHITECTURE.md` (see 
   performance target, lower bound from real usage, abuse bound from the rate limit).
   **Decision: <value>**.
 
-### A1.3 Doc 03: API / interface contract
+#### A1.3 Doc 03: API / interface contract
 - **§3.1 Request path**: a diagram of every stage a request passes through, with the status
   code each stage can return. Plus identity validation and request-ID rules.
 - **§3.2 Endpoints / operations**: method + path (or server action name), parameters with
@@ -101,7 +101,7 @@ Grilling also produces two root files: `GLOSSARY.md` and `ARCHITECTURE.md` (see 
 - **§3.4 Error model**: **one envelope** for every layer, plus a table
   `Status | When | Extra headers | Source layer`.
 
-### A1.4 Doc 04: High-level design
+#### A1.4 Doc 04: High-level design
 - **§4.1 Topology diagram**, plus which components are optional.
 - **§4.2 Data model**: tables/columns, and **constraints that encode invariants** (unique,
   check, exclusion, FK behaviour). List the invariants with numbers. For every non-obvious
@@ -114,7 +114,7 @@ Grilling also produces two root files: `GLOSSARY.md` and `ARCHITECTURE.md` (see 
   COMMIT`), what happens before and after commit, and what a crash at each step leaves behind.
 - **§4.N Module layout**: path → what it owns.
 
-### A1.5 Doc 05: Deep dives
+#### A1.5 Doc 05: Deep dives
 One section per hard problem, in this format:
 **problem → access patterns (when relevant, written *before* indexes) → options table
 (`option | gains | cost | verdict ✅/✗`) → choice → why (numbers or citations) → documented
@@ -122,7 +122,7 @@ upgrade path.** Races are covered explicitly: name the two concurrent actors and
 statement that serialises them. A worked counter-example beats an adjective (for example,
 "GCRA admits 3 calls in 1 s, so it fails the literal AC").
 
-### A1.6 Doc 06: Failure modes and scaling
+#### A1.6 Doc 06: Failure modes and scaling
 - **§6.1 One durability rule per data class** (which inconsistency is acceptable and which
   never is), and the write-ordering table it implies (`Step | Order | If it crashes midway`).
 - **§6.2 Failure catalogue**, 15–25 rows of `Failure | Effect | Handling`. Generic rows to
@@ -137,17 +137,17 @@ statement that serialises them. A worked counter-example beats an adjective (for
   already in place`.
 - **§6.5 Security gaps closed in Stage 0.** **§6.6 Security gaps noted, not built.**
 
-### A1.7 Doc 07: Research landscape
+#### A1.7 Doc 07: Research landscape
 Per problem: **approaches table (`approach | who uses it | how`) → where each one fails → our
 position**, with real references (papers, standards, vendor docs, engineering blogs).
 
-### A1.8 Doc 08: Decisions (all ADRs in one file)
+#### A1.8 Doc 08: Decisions (all ADRs in one file)
 `## ADR-NNN: title`, then **Status** (Proposed / Accepted / Rejected / amended + date),
 **Context**, **Decision**, **Alternatives** (each with why it was rejected),
 **Consequences**, and `[added]`/`[changed]` tags. Benchmark results that decided an ADR are
 appended to it.
 
-### A1.9 Doc 09: Implementation plan
+#### A1.9 Doc 09: Implementation plan
 - **§9.1 Features in build order**: `# | feature | delivers | requirement ids | ADRs`, plus
   the **order rationale** (foundations and the error envelope come first; whatever wraps
   everything comes last).
@@ -157,25 +157,25 @@ appended to it.
 - **§9.4 Configuration**: `Env var | Default | Meaning | Feature`.
 - **§9.5 Explicitly NOT building.**
 
-### A1.10 Doc 10: Production architecture
+#### A1.10 Doc 10: Production architecture
 - **§10.1 Latency budget per path**: `Path | Frequency | User feels it? | p95 budget | How we hit it`.
 - **§10.2 Trade-offs deliberately accepted**: `We accept… | …instead of paying for… | Why it's OK`.
 - **§10.3–10.6 Stage 0 → 3**: for each stage, the assumptions, a diagram, the trigger to
   move up, what changes, which seam makes it a config change, and the cost.
 - **§10.7 Summary.**
 
-### A1.11 `GLOSSARY.md` (output of grilling)
+#### A1.11 `GLOSSARY.md` (output of grilling)
 Group terms by area. For each term: a **bold term**, a one-sentence definition, and
 `_Avoid_: synonyms`. Call out traps, i.e. API names that mislead. An overloaded word becomes
 a bug, so split it into two terms.
 
-### A1.12 `ARCHITECTURE.md` (output of grilling)
+#### A1.12 `ARCHITECTURE.md` (output of grilling)
 Request-path diagram (with file paths) · codemap `Path | Owns | Key names` · **layers and
 allowed dependencies**, enforced by an architecture test whose failure messages say what to
 do instead · **invariant → code → test** table · **"where to change X"** table
 (`To… | Edit | Then`).
 
-### Order of work
+#### Order of work
 ```
 01 requirements ─► 02 estimation ─► 03 contract ─► 04 HLD ─► 05 deep dives ◄─► 07 research
                                                               │
@@ -190,7 +190,7 @@ do instead · **invariant → code → test** table · **"where to change X"** t
                                       human approves ─► specs (METHODOLOGY.md Phase 2)
 ```
 
-### How design flows into the build
+#### How design flows into the build
 - Each **roadmap row** becomes **one spec**. The spec's ACs cite requirement ids (F/N/A) and ADRs.
 - Each **failure-catalogue row** that is handled in code needs **a test**, listed in the
   spec's edge cases.
@@ -202,13 +202,13 @@ do instead · **invariant → code → test** table · **"where to change X"** t
 
 ---
 
-## A2. Pattern catalogue
+### A2. Pattern catalogue
 
 Every pattern used gets an ADR and is **enforced by a test or a gate**. "Applies when" says
 when the pattern is worth its cost; if a pattern doesn't apply, write down why (Part B does
 this).
 
-### Data and storage
+#### Data and storage
 | # | Pattern | Rule | Applies when | Enforced by |
 |---|---|---|---|---|
 | P1 | **Separate content from its record** | Bytes/blobs live in storage. A metadata row (owner, name, type, size, key) is the user's view. Deduplicate content only if it saves real cost *and* leaks nothing | Any file/attachment feature | Model constraints, invariant checks |
@@ -220,7 +220,7 @@ this).
 | P7 | **Opaque storage keys** | Storage path = random UUID, never a name or hash, so moving storage or sharding is a config change and URLs leak nothing | Any blob storage | — |
 | P8 | **Never edit an applied migration** | New migration per change; keep legacy shims; generated migrations are committed | Any schema | Migration-chain test; "no pending migration" check in verify |
 
-### Access, isolation, errors
+#### Access, isolation, errors
 | # | Pattern | Rule | Applies when | Enforced by |
 |---|---|---|---|---|
 | P9 | **Tenant isolation at the data-access layer** | Every query is filtered by the caller's tenant (and sub-scope). Another tenant's id → **404, never 403** | Any multi-user/multi-tenant system | Cross-tenant negative tests on every operation |
@@ -229,14 +229,14 @@ this).
 | P12 | **Strict input validation; 400, never silent ignore** | Schema-validate every input; bounds checked; dates explicit about timezone and inclusivity; unknown values rejected | Always | Validation tests |
 | P13 | **Owner-checked access to private bytes** | Bytes are served only after an ownership/permission check (internal redirect, signed short-lived URL, or stream). `attachment` + `nosniff` | Any private file | Download tests |
 
-### Request path and edge
+#### Request path and edge
 | # | Pattern | Rule | Applies when | Enforced by |
 |---|---|---|---|---|
 | P14 | **Thin transport → services → data** | Handlers parse, call one service and shape the output. Business rules and transactions live in services. The data layer imports nothing from the app | Always | Architecture test with "do this instead" messages |
 | P15 | **Edge responsibilities, each with a named owner** | List TLS, slow-client buffering, body cap (*above* the business limit so the contract error still fires), per-IP flood limit (looser than the per-user limit), private-byte serving, trusted forwarded headers, edge error pages. Assign each to the platform, a proxy or the app | Always. A proxy is added only if something is unowned | Smoke tests on the deployed edge |
 | P16 | **Timeouts at every hop** | Edge, function/app server, DB statement, outbound HTTP to providers | Always | Config review, failure tests |
 
-### Algorithms and pluggable backends
+#### Algorithms and pluggable backends
 | # | Pattern | Rule | Applies when | Enforced by |
 |---|---|---|---|---|
 | P17 | **Interface + backends + one shared contract suite** | Anything that varies by environment or vendor sits behind an interface. Every backend runs **the same contract tests**. The backend is chosen by env | External providers, storage, limiter, clock | Contract test suite per backend |
@@ -244,7 +244,7 @@ this).
 | P19 | **Fail-open vs fail-fast per dependency, in writing** | Health-protection dependencies fail open (with a warning, a metric, and readiness showing it). Correctness dependencies and unsafe config fail fast, at boot where possible | Every dependency | Failure tests, config tests |
 | P20 | **Injectable clock** | No `Date.now()`/`new Date()` in business logic. Time comes from a clock passed in, so tests set exact boundary instants | Any time-based rule | Boundary tests with a fake clock |
 
-### Search and queries
+#### Search and queries
 | # | Pattern | Rule | Applies when | Enforced by |
 |---|---|---|---|---|
 | P21 | **Access patterns first, then indexes** | List every query shape, then build composite indexes tenant → equality → sort → range. Stable order with a unique tiebreak (`created_at DESC, id DESC`) that is in the index | Any list/search | Query-plan tests on hot paths |
@@ -252,7 +252,7 @@ this).
 | P23 | **Benchmark-gated optimisation** | Don't add trigram/FTS/caches until a benchmark at the configured cap shows p95 over budget. The benchmark aborts on any non-success response. Results go into the ADR | Any "maybe we need X for speed" | Benchmark script + ADR |
 | P24 | **Bound every unbounded thing** | Page size default + max; size caps on uploads and imports; row caps per batch; bounded in-memory state | Always | Limit tests |
 
-### Operations
+#### Operations
 | # | Pattern | Rule | Applies when | Enforced by |
 |---|---|---|---|---|
 | P25 | **Config from env only, validated at boot** | Every limit/toggle: env → one validated settings object → README config table. Readable per request where tests override it | Always | Config tests, docs check |
@@ -261,7 +261,7 @@ this).
 | P28 | **Secure-by-default runtime** | No known secrets, debug off, least-privilege runtime, no schema generation at runtime, security headers, secure cookies | Always (container or platform) | Config checks, header tests |
 | P29 | **Release = verify the real artifact** | Verify exactly what ships: a clean extract/clone, built and booted, with the smoke suite run against it (or against the deployed URL) | Always | Release checklist, smoke |
 
-### Business-system patterns
+#### Business-system patterns
 These apply to any system that moves money, allocates scarce resources or tracks a lifecycle.
 
 | # | Pattern | Rule | Applies when | Enforced by |
@@ -281,7 +281,7 @@ These apply to any system that moves money, allocates scarce resources or tracks
 
 ---
 
-## A3. Component playbooks (the default way to build each component)
+### A3. Component playbooks (the default way to build each component)
 
 These are the defaults for building each common component efficiently and securely. Each
 playbook lists its patterns (P#). Deviating from a playbook needs an ADR.
@@ -321,7 +321,7 @@ playbook lists its patterns (P#). Deviating from a playbook needs an ADR.
 
 ---
 
-## A4. Platform mapping (the design is platform-independent; the owners change)
+### A4. Platform mapping (the design is platform-independent; the owners change)
 
 The patterns, data model, contract and code layers **do not depend on the hosting platform**.
 Only *who owns each edge responsibility* (P15) and *which backend sits behind each seam*
@@ -349,7 +349,7 @@ what keeps a platform change from touching business code.
 
 ---
 
-## A5. Scale stages (template)
+### A5. Scale stages (template)
 
 Stages are defined by **measured triggers**, not by guessed user counts. For each stage write:
 the assumptions, a diagram, what changes, **which seam already makes it a config change**,
@@ -367,7 +367,7 @@ bytes in object storage, sessions in the DB or signed cookies.
 
 ---
 
-## A6. Checklist the design must pass before specs
+### A6. Checklist the design must pass before specs
 
 - [ ] Problem type stated; monolith-with-seams justified (or rejected) in an ADR
 - [ ] Every requirement has an id (F/N/A); every gap has a written assumption; `[added]` register complete
@@ -387,7 +387,7 @@ bytes in object storage, sessions in the DB or signed cookies.
 
 ---
 
-# Part B: applying it to Hostel Management
+## Part B: applying it to Hostel Management
 
 **Inputs:** `docs/product/PRD.md` (the product, FR-01…FR-41) and the TrainX assignment brief:
 Next.js for frontend *and* backend, any CSS component library, deployed to a public live link,
@@ -399,7 +399,7 @@ seams so that Phase 2 (FR-18…FR-35) can be added without rework.
 
 Everything below is a **proposal**. It becomes final only when the ADRs are Accepted in grilling.
 
-## B0. Stance applied
+### B0. Stance applied
 
 | Stance | For this project |
 |---|---|
@@ -410,7 +410,7 @@ Everything below is a **proposal**. It becomes final only when the ADRs are Acce
 | Spend where users feel it | Dashboard, occupancy board, resident portal, payment recording. Accept slower: exports, invoice batch runs, reminders |
 | Production completeness | Audit, idempotency, isolation, health, backups, exports are designed even where the PRD calls them "basic" |
 
-## B1. Edge responsibilities: do we need nginx? **No**
+### B1. Edge responsibilities: do we need nginx? **No**
 
 | Edge responsibility (P15) | Owner here | Why |
 |---|---|---|
@@ -426,7 +426,7 @@ Everything below is a **proposal**. It becomes final only when the ADRs are Acce
 Recorded as an ADR alternative. **Trigger to revisit:** moving to self-hosting on a VM or
 container (EC2), at which point nginx/Caddy (or an ALB) owns rows 1–4 and 6 again.
 
-## B2. Pattern map: what is used where
+### B2. Pattern map: what is used where
 
 `Use` = as written · `Adapt` = the idea is kept, the mechanism changes · `Skip` = not
 needed, reason given.
@@ -481,7 +481,7 @@ requirement in the PRD. nginx/container (P15/P28 mechanisms): see B1. Redis: no 
 it, since jobs use the DB outbox + cron and rate limiting uses the auth library + firewall.
 Counter rows (P5): live aggregates are fast enough.
 
-## B3. What each design doc will contain for this product
+### B3. What each design doc will contain for this product
 
 | Doc | Hostel-specific content |
 |---|---|
@@ -496,7 +496,7 @@ Counter rows (P5): live aggregates are fast enough.
 | 09 | Features in dependency order (PRD §14): foundation (auth, orgs, roles, audit, tenancy) → properties + inventory → residents → allocation + check-in → billing → payments + ledger → checkout + settlement → maintenance → staff + tasks → announcements + reminders → resident portal → expenses + reports + dashboard → bulk import → subscriptions + support; test matrix; config table; NOT building (FR-18…41) |
 | 10 | Latency budget (dashboard, board, portal, payment record, exports); accepted trade-offs; Stage 0 → 3 on AWS (Amplify → ECS/EC2 when a trigger fires) |
 
-## B4. PRD component coverage: which playbook serves which requirement
+### B4. PRD component coverage: which playbook serves which requirement
 
 Built in Phase 1 (FR-01…17) unless marked. Later phases reuse the same playbooks, so nothing
 built now needs redesign.
@@ -529,14 +529,14 @@ built now needs redesign.
 | SSO | FR-37 | Phase 3 |
 | AI features | FR-41 | Future (not built) |
 
-## B5. Hosting decision: AWS Amplify Hosting (Proposed ADR-015)
+### B5. Hosting decision: AWS Amplify Hosting (ADR-015, Accepted)
 
 **Decision (human, 2026-12-06):** deploy on **AWS Amplify Hosting**, using AWS services
 (SES, S3, SQS, EventBridge…) where needed. Move to ECS/EC2 only if a measured need exceeds
 what Amplify allows (triggers below). The design does not change, because code talks only to
 seams; only the backends behind them and the edge owners (B1) are AWS-specific.
 
-### What Amplify gives us (AWS docs, checked 2026-12-06)
+#### What Amplify gives us (AWS docs, checked 2026-12-06)
 | Fact | Value | Design consequence |
 |---|---|---|
 | Next.js support | 15.5.15+; **16.2+ recommended** (we use 16.5); Node.js 24 runtime | Supported; `proxy.ts` works on 16.2+ |
@@ -552,34 +552,31 @@ seams; only the backends behind them and the edge owners (B1) are AWS-specific.
 | Regions with SSR | Includes **Asia Pacific (Mumbai)** | Deploy in `ap-south-1`: data stays in India (PRD §13 DPDP note) |
 | Environment variables | Total ≤ 4 KB; secrets better in Secrets Manager/SSM | Validated env module (P25); large secrets fetched at runtime |
 
-### Seam backends on AWS
+#### Seam backends on AWS
 | Seam | Stage 0 backend | Later (trigger) |
 |---|---|---|
-| `FileStorage` | S3 private bucket (SSE, block public access), presigned PUT/GET | — |
+| `FileStorage` | S3 private bucket (SSE, block public access), presigned POST (size range enforced) / GET (ADR-011) | GuardDuty malware scanning |
 | `Mailer` / `Notifier` email | **Amazon SES** (domain verified, DKIM; out of sandbox before go-live) | — |
-| `JobRunner` | DB outbox/job table + **EventBridge Scheduler** calling an authenticated job route every few minutes; each run processes one chunk < 60 s | **SQS + Lambda worker** when job backlog or chunk time grows (measured trigger in doc 06) |
-| `PaymentProvider` | Provider in test mode (signed webhooks) + offline recording | — |
+| `JobRunner` | DB outbox/job table + **EventBridge Scheduler → a tiny Lambda** that calls the authenticated job route every few minutes (Scheduler can't call HTTPS directly; API destinations time out at 5 s); each run works < 40 s | **SQS + Lambda worker** when job backlog or chunk time grows (measured trigger in doc 06) |
+| `PaymentProvider` | Simulated (default) + Razorpay test mode, signed webhooks, offline recording (ADR-009) | Live keys after KYC |
 | Secrets | Secrets Manager / SSM Parameter Store | — |
 | Logs/metrics | CloudWatch (Amplify compute logs) + alarms | X-Ray tracing |
 | Infra as code | **AWS CDK (TypeScript)** for S3, SES, scheduler, WAF, IAM, alarms (and RDS if chosen) | — |
 
-### Open decisions (to grill in Phase 1)
-1. **Database:** (a) RDS PostgreSQL private in a VPC + Amplify network connector + NAT
-   gateway: most secure, adds NAT cost; (b) RDS PostgreSQL publicly reachable with TLS-only,
-   strong credentials and no fixed source IPs: cheaper, weaker network isolation;
-   (c) a managed serverless Postgres hosted in AWS `ap-south-1` (outside our account). Aurora
-   DSQL is **rejected**: it lacks the constraints our invariants rely on (P4). All three keep
-   the same code, since the DB is behind the data layer.
-2. **How SSR code gets AWS credentials** for SES/S3/SQS: the Amplify compute IAM role
-   (preferred, no long-lived keys), or a scoped IAM user's keys in secrets (fallback).
-   Verified in Phase 0.
-3. **SES sandbox:** production access must be requested early, since it can take days.
+#### Decisions taken in Phase 1 (formerly open)
+1. **Database:** RDS PostgreSQL 16 with a public, TLS-enforced endpoint at Stage 0; private
+   subnets + NAT on the documented trigger (ADR-002, doc 10 §10.8.1). Aurora DSQL stays
+   **rejected**: it lacks the constraints our invariants rely on (P4).
+2. **AWS credentials for SSR code:** the Amplify **compute IAM role** (no long-lived keys),
+   scoped to the S3 bucket, SES identity and nothing else (ADR-015).
+3. **SES sandbox:** production access is requested in the `release` feature, before go-live;
+   until then delivery failures are visible to staff (doc 06).
 
-### Changes to the rest of the plan
+#### Changes to the rest of the plan
 | Area | Change |
 |---|---|
-| ADRs | ADR-012 edge = Amplify CloudFront + WAF (no nginx); ADR-015 Amplify Hosting; ADR-016 IaC with CDK; ADR-010 jobs = outbox + EventBridge Scheduler (SQS on trigger) |
-| Roadmap (09) | One extra feature right after `foundation`: **`infrastructure`** (CDK stack, Amplify app, S3, SES, scheduler, WAF, alarms, secrets, CI deploy). Phase 0 adds a **walking skeleton deployed to Amplify** to prove the platform early |
+| ADRs | ADR-012 edge = Amplify CloudFront + WAF (no nginx); ADR-015 Amplify Hosting (+ CDK for the surrounding AWS resources); ADR-010 jobs = outbox + EventBridge Scheduler → Lambda (SQS on trigger) |
+| Roadmap (09) | Feature 0 `foundation` includes a **walking skeleton deployed to Amplify** to prove the platform early; the CDK stack (S3, SES, Scheduler + Lambda, WAF, alarms) grows with the features that need each resource and is completed in `release` |
 | Doc 02 | Batch sizes derived from the 60 s timeout and 6 MB request limit |
 | Doc 06 | Rows for: SSR timeout mid-chunk (resume), proxy timeout (500), SES bounce/complaint, scheduler missed run (catch-up), NAT/VPC failure (if private RDS), IAM misconfiguration, region outage (backups + restore) |
 | Doc 10 | Stage 0 = Amplify + Postgres + S3 + SES + Scheduler. Stage 1 = SQS workers, RDS Multi-AZ + RDS Proxy. Move to **ECS Fargate/EC2** only on these triggers: requests needing > 60 s or > 6 MB, long-lived connections (WebSockets), custom runtime/OS needs, or cost at sustained high traffic |

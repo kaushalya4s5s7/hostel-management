@@ -1,0 +1,60 @@
+# ARCHITECTURE.md
+
+A codemap: where things live, which way dependencies point, and where to change what. The
+reasoning is in `docs/design/` and the ADRs; this file only says **where**. It lists what
+exists **now**; each feature adds its rows in the same commit. The target layout is
+doc 09 §9.3 (`docs/roadmap/09-implementation-plan.md`).
+
+## Request path (target, doc 04 §4.4)
+
+```
+Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, request id; no I/O)
+        ─► page / server action / route handler   (thin: parse with Zod, call one service)
+        ─► src/server/<module> service            (authorize() → withTenant transaction:
+                                                    RLS set_config + scoped queries + audit + outbox)
+        ─► PostgreSQL 16 (constraints encode invariants) · S3 · SES · payment provider
+```
+
+## Codemap (current)
+
+| Path | Owns |
+|---|---|
+| `src/app/` | Next.js App Router entry (`layout.tsx`, `page.tsx`, `globals.css`): still the starter page; replaced by feature 0 `foundation` |
+| `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |
+| `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, Vitest |
+| `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
+| `scripts/plan.py` | Spec/ticket frontmatter validation, AC coverage, `next` / `status` |
+| `scripts/check_docs.py` | Fails on dead paths, version drift and broken structure in agent docs |
+| `scripts/loop.sh` | Headless one-ticket-per-context loop (autonomy level 4 only) |
+| `.claude/` | Hooks, commands (`feature`, `slice`, `retro`), judge agents (`spec-reviewer`, `evaluator`) |
+| `.dependency-cruiser.cjs` | Layer rules below, with fix-it messages |
+| `docs/` | Design docs 01–10, ADRs, specs, plans, harness, tech debt (map: `docs/README.md`) |
+
+## Layers and allowed dependencies (enforced by `.dependency-cruiser.cjs`)
+
+The rules are active now; the folders appear as features create them (doc 09 §9.3).
+
+```
+src/app (pages, layouts, server actions, route handlers)   src/components (feature UI)
+        │ may import ▼                                              │ may import ▼
+src/server/<module> services ─► src/server/db, src/server/adapters  src/components/ui (primitives)
+        │                                                           │
+        └──────────────► src/lib (pure: money, dates, schemas) ◄────┘
+```
+
+| Rule | Why |
+|---|---|
+| src/app and src/components never import src/server/db | Every query goes through a service that applies `authorize()` and tenant scope (ADR-005) |
+| src/server never imports src/app or src/components | Services stay UI-free and testable |
+| src/lib imports nothing from app, components or server | Pure helpers usable on client and server |
+| src/components/ui imports no server or feature code | Design-system primitives (ADR-013) |
+| No circular imports; no test code or devDependencies in `src` | Layering stays visible; production bundle stays clean |
+
+## Where do I change…
+
+| To change | Edit |
+|---|---|
+| A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
+| A layer rule | `.dependency-cruiser.cjs` and the table above |
+| Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |
+| Hook behaviour | `.claude/hooks/*.py` and `tests/harness/` |

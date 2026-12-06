@@ -1,14 +1,14 @@
 # 8. Architecture Decision Records
 
 Format: Context → Decision → Alternatives (why rejected) → Consequences.
-**Status:** ADR-002, -004, -005, -009, -015 Accepted after grilling (2026-12-06); the rest are **Proposed** until the human approves the Phase 1 design.
+**Status:** all ADRs **Accepted** (2026-12-06). ADR-002, -004, -005, -009 and -015 were settled in grilling; the rest on the human's approval of the Phase 1 design. A change needs a new ADR that supersedes the old one.
 Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR names the requirement, estimate or deep dive that drove it (**Derived from**). Patterns (P#) refer to
 `docs/harness/SYSTEM-DESIGN.md`.
 
 ---
 
 ## ADR-001: One Next.js application with seams, not services
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 §1.0 (problem type: detailed design in a fixed architecture); doc 02 §2.2 (one DB is enough); brief (Next.js for both)
 - **Context:** The brief mandates Next.js for frontend and backend. Scale is ≤ 20,000 beds per
   organisation (N1).
@@ -38,7 +38,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Constraint-driven correctness; the same SQL runs in tests and production.
 
 ## ADR-003: Drizzle ORM + drizzle-kit SQL migrations, `pg` driver
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 N15; doc 02 §2.5 (pool size under serverless); doc 04 §4.2 (exclusion constraints and partial indexes need SQL control)
 - **Context:** We need typed queries, raw SQL where constraints need it, committed migrations (P8),
   and serverless-friendly connections.
@@ -137,7 +137,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   paths (sweepers, webhooks) must be written org by org. Policies are reviewed in migrations.
 
 ## ADR-006: Money in integer paise; append-only ledger; maker-checker
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 N8, F7.4, F9.3, F10.3, F11.3, A6; doc 02 §2.10 (threshold ₹25,000); doc 05 §5.2, §5.3; doc 07 §7.2
 - **Context:** N8, F7–F11; deposit ≠ revenue (F11.3); refund ≤ refundable (F10.3);
   corrections appended (F9.3).
@@ -162,7 +162,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Disputes are answerable from history; reports derive from entries.
 
 ## ADR-007: Bed allocation concurrency via a Postgres exclusion constraint
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 F3 AC (one winner), F2.3; doc 04 §4.5 (allocation flow); doc 05 §5.1
 - **Context:** F3: concurrent assignment must have exactly one winner; transfer closes the old
   stay only when the new one succeeds; holds expire.
@@ -178,7 +178,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** The database guarantees "no double allocation" (PRD §15 KPI: zero).
 
 ## ADR-008: Idempotency on every retryable write
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 N2, F5.3, F7 AC, F8 AC, F10 AC, F13 AC; doc 06 §6.2 (retry/duplicate rows)
 - **Context:** N2; F5.3, F7 AC, F8 AC, F10 AC, F13 AC.
 - **Decision:** Natural unique keys (invoice `(org, resident, cycle_period)`, refund per
@@ -222,7 +222,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   and a real test gateway; live mode is a credentials change once KYC exists.
 
 ## ADR-010: Background jobs = DB outbox + scheduled runner
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 02 §2.4 (cycle run ~51 s vs 60 s limit → 500-resident chunks, 40 s budget), §2.7 (email rate); doc 05 §5.6; doc 07 §7.6
 - **Context:** Amplify SSR requests time out at 60 s. Invoice cycles, reminders, emails and imports
   must be chunked, resumable and idempotent (P31, P36).
@@ -241,7 +241,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   scheduler (P39).
 
 ## ADR-011: Files in private S3 with presigned URLs
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 02 §2.6 (≈5 MB per resident, 5 MB cap, 6 MB platform limit); doc 05 §5.7; doc 06 §6.1 (durability rule for documents); doc 07 §7.7
 - **Context:** Identity documents, agreements, photos, receipts (F4, F11, F12, F15); 6 MB
   request limit on Amplify.
@@ -258,7 +258,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Bytes never pass through the app; access is always permission-checked.
 
 ## ADR-012: No reverse proxy; the Amplify edge owns edge responsibilities
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** SYSTEM-DESIGN §B1 (every edge responsibility has an owner)
 - **Context:** P15. See SYSTEM-DESIGN §B1.
 - **Decision:** Amplify-managed CloudFront (TLS, buffering, body cap) + AWS WAF rate rules;
@@ -267,7 +267,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** One less component; edge checks run as smoke tests against the live URL.
 
 ## ADR-013: UI system: Tailwind CSS 4 + shadcn/ui
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** brief (UI/UX quality and consistency); PRD §11; doc 01 N13; doc 05 §5.12
 - **Context:** The brief grades UI/UX quality and consistency; PRD §11 asks for a shared design
   system, light/dark, WCAG 2.2 AA, labels as well as colours.
@@ -281,7 +281,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Components are owned in-repo (`src/components/ui`), consistent and accessible.
 
 ## ADR-014: Testing: Vitest on real Postgres, Playwright E2E, architecture rules
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** brief (testing and edge cases); doc 01 N4, N5 (automated negative tests); METHODOLOGY §5
 - **Context:** The brief grades testing and edge cases; METHODOLOGY §5.
 - **Decision:** Vitest for unit + integration (services against a real Postgres test database,
@@ -299,12 +299,14 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Decision:** Amplify Hosting (SSR compute) deployed from the GitHub repo, region Mumbai;
   RDS PostgreSQL (ADR-002), S3 (ADR-011), SES (email), EventBridge Scheduler (ADR-010),
   Secrets Manager/SSM, CloudWatch. Move to ECS/EC2 only on the triggers in SYSTEM-DESIGN §B5.
+  SSR code reaches S3/SES through the Amplify **compute IAM role** (least privilege, no
+  long-lived access keys); surrounding resources are defined in AWS CDK (TypeScript).
 - **Alternatives:** Vercel (native, fastest, but outside AWS); ECS Fargate/EC2 now (more ops for no
   current need).
 - **Consequences:** Phase 0 deploys a walking skeleton first to prove the platform.
 
 ## ADR-016: Documents and spreadsheets: React-PDF, ExcelJS, Papa Parse
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 F5.1, F7.3, F8.2, F16.1; doc 02 §2.9 (exports up to ~204k rows → jobs into S3)
 - **Context:** PDF invoices and receipts (F7.3, F8.2), CSV/Excel import (F5) and export (F11, F16).
 - **Decision:** `@react-pdf/renderer` (server-side, from the invoice snapshot); `exceljs` for
@@ -314,7 +316,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Pure Node libraries that fit in the SSR function.
 
 ## ADR-017: Public demo mode
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** doc 01 A1, F16.2 (sample data clearly marked); brief (evaluators must use the live product)
 - **Context:** A1: evaluators need to use the live product immediately.
 - **Decision:** A seed script creates a demo organisation (`is_demo = true`) with properties,
@@ -325,7 +327,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Demo accounts are scoped to the demo org, so they can't reach real tenants.
 
 ## ADR-018: Server actions for mutations; route handlers only where HTTP is the contract
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** Next.js 16 data-security guide (server actions are public endpoints); doc 03 §3.2–3.4
 - **Context:** Next.js 16 data-security guidance: server actions are public POST endpoints.
 - **Decision:** UI mutations use server actions that validate with Zod, call `authorize()`, call
@@ -336,7 +338,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** One validation and authorisation path; the contract (doc 03) lists actions and routes.
 
 ## ADR-019: Rendering and caching: dynamic for authenticated data; Cache Components off at Stage 0
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** P40 (tenant-safe caching); doc 02 §2.3 (live queries < 200 ms, so a cache isn't needed); Amplify docs don't cover Cache Components
 - **Context:** The scaffold enables `cacheComponents`; P40 (no tenant data in shared caches);
   Amplify doesn't document Cache Components/PPR support.
@@ -346,7 +348,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Simpler, safe by default. Re-enable on a measured trigger (dashboard p95 > 2 s).
 
 ## ADR-020: Time, observability and configuration
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
 - **Derived from:** P20, P25, P27; doc 05 §5.2 (date-heavy billing); doc 06 §6.2 (clock/timezone edges)
 - **Context:** P20, P25, P27; billing is date-heavy.
 - **Decision:** Next.js pinned to **≥ 16.2** (we use 16.5; Amplify needs 16.2+ for `proxy.ts`,

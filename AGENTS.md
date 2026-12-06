@@ -1,3 +1,70 @@
+# AGENTS.md: Hostel Management
+
+Multi-tenant SaaS for hostels and PGs: properties, beds, residents, billing, payments, ledger,
+checkout, maintenance and a resident portal (PRD Phase 1, FR-01…FR-17).
+Next.js 16.5 (App Router) + React 19.3 + TypeScript strict, PostgreSQL 16, AWS Amplify (`ap-south-1`).
+
+This file is the **map**. Keep it short and point to deeper docs. A closer `AGENTS.md` wins for
+its folder.
+
+## Commands
+| Task | Command |
+|---|---|
+| Set up (deps, git hook) | `scripts/init.sh` |
+| **Definition of done** (format, lint, types, architecture, docs, plan, tests) | `scripts/verify.sh` |
+| Fast gate (no tests) | `scripts/verify.sh --quick` |
+| One test file | `pnpm vitest run tests/harness/repo-hygiene.test.ts` |
+| Run the app | `pnpm dev` → `http://localhost:3000` |
+| What's planned / next ticket | `python3 scripts/plan.py status` / `python3 scripts/plan.py next docs/plans/<feature>` |
+
+## Where things are
+| You need | Read |
+|---|---|
+| Where code lives, layers, "where do I change X" | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| Domain words and synonyms to avoid | [`GLOSSARY.md`](GLOSSARY.md) |
+| The product (never edited) | [`docs/product/PRD.md`](docs/product/PRD.md) |
+| Requirements F/N/A and interpretations | [`docs/design/01-requirements.md`](docs/design/01-requirements.md) |
+| Server actions, routes, permission matrix, error codes | [`docs/design/03-api-contract.md`](docs/design/03-api-contract.md) |
+| Data model and invariants | [`docs/design/04-high-level-design.md`](docs/design/04-high-level-design.md) |
+| Why a decision was made (ADR-001…020) | [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md) |
+| Feature order, layout, config table | [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md) |
+| Specs (numbered ACs) / tickets + progress | [`docs/specs/`](docs/specs/) / [`docs/plans/`](docs/plans/) |
+| What to do next, known debt | [`docs/tech-debt.md`](docs/tech-debt.md) |
+| Past mistakes and their permanent fixes | [`docs/harness/retro-log.md`](docs/harness/retro-log.md) |
+| Process (phases, gates, status) | [`docs/PIPELINE.md`](docs/PIPELINE.md) |
+
+## Invariants (doc 04 §4.2.10; each gets its test in the feature that introduces it)
+1. A bed has at most one active stay at a time; a resident has at most one active stay (exclusion constraints).
+2. Money is integer paise. Ledger rows are never updated or deleted; every transaction sums to zero.
+3. One cycle invoice per resident per period; an issued invoice never changes (corrections are adjustments).
+4. Refund ≤ refundable balance, at most one per settlement; second approver at or above the threshold.
+5. Tenant isolation in two layers: scoped queries + `authorize()`, and Postgres RLS. A foreign id → **404**.
+6. Every mutation writes one audit row in the same transaction; side effects go through the outbox.
+7. Retryable writes carry an idempotency key; a retry returns the first result.
+
+## Conventions
+- Pages, components and route handlers are thin. Business rules live in `src/server/<module>`;
+  `.dependency-cruiser.cjs` enforces the layers.
+- Use the glossary's words in code, tests, commits and docs.
+- Every limit and toggle comes from env via one validated module (README config table).
+- Behaviour beyond the PRD is tagged **[added]** and registered in doc 01 §1.6.
+- Read `node_modules/next/dist/docs/` before writing Next.js code (block below).
+
+## Workflow for a change
+1. Find the spec and ticket (`docs/specs/`, `docs/plans/`), or write them from `docs/harness/`
+   templates. Set the ticket's `status: claimed` first.
+2. Write the failing test first (tag it `// ACn`), then the code.
+3. `scripts/verify.sh` must print `verify: GREEN`. Commit on its exit code, never through `| tail`.
+4. Set `status: resolved`, append to the feature's progress.md; problems go to the retro log.
+5. Changed a path, command or module? Update this file or `ARCHITECTURE.md` in the same commit.
+
+## Never
+- Never skip, delete or loosen a test to get green. Fix the code, or ask the human.
+- Never read or print `.env*` contents; never commit secrets (only `.env.example`, without values).
+- Never add infrastructure or a dependency that changes the architecture without an ADR.
+- Never use the Edge runtime (Amplify doesn't support it); never bypass RLS at runtime.
+- Never edit `docs/product/PRD.md` or an applied migration.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
