@@ -257,3 +257,34 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** such actions are handed to the human as one short line,
   `! bash <scratchpad>/<script>.sh`, with the full command inside the script; no denial is worked
   around.
+
+### R30: one rate-limit bucket for the whole e2e suite
+- **Problem (identity-and-access-04):** the new e2e spec verified two more emails; every run
+  then failed at random with "Too many tries". Better Auth limits `/email-otp/verify-email` to
+  3 a minute per client IP, and every Playwright request came from 127.0.0.1, so all parallel
+  tests shared one bucket.
+- **Permanent fix:** `e2e/support/accounts.ts` `clientContext()` gives each browser context its
+  own `X-Forwarded-For` address (198.18.0.0/15; Next.js keeps a client-sent value), so a test
+  that signs people in gets its own bucket. Note for ticket 03: the same header is what makes
+  the production limit spoofable until the client-IP header is pinned (`trustedProxies` /
+  CloudFront's viewer address); when it is, keep a test-only path for e2e buckets.
+
+### R31: a SQL `NOT (... = NULL)` let the catalogue check pass a policy it should reject
+- **Problem (identity-and-access-04):** allowing the new `own_memberships` policy in the RLS
+  catalogue check, the allow-list comparison was `NOT (… AND qual = (allowed predicate))`; for a
+  table with no allowed predicate that is `NOT NULL` = NULL, so an `own_memberships` policy on an
+  unlisted table was silently accepted. The new probe case (an unlisted table) caught it before
+  commit.
+- **Permanent fix:** `(…) IS NOT TRUE`, and the probe test keeps one case per way the exception
+  could be abused (wider predicate, FOR ALL, a role-specific policy, an unlisted table).
+  Lesson (R14 again): an allow-list in a security check needs an attacking test per hole.
+
+
+### R32: two green branches merged red
+- **Problem:** the ticket 02 review fix added a reset test that used a fresh owner as the
+  "single-factor" account; ticket 04, built in parallel, made owners count as MFA-required
+  (8-character minimum). Each branch was GREEN alone; the merge failed
+  (`expected 200 to be 400`).
+- **Permanent fix:** the test now demotes the owner to warden, as ticket 04's own reset test does.
+  Rule for parallel waves: the coordinator runs the full `verify.sh` (and e2e) on every merge
+  result before committing it, never trusting the branches' own GREEN.

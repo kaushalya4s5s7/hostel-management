@@ -202,9 +202,15 @@ export function createAuth({ database, config, sendCode }: AuthDependencies) {
     session: {
       // No cookie cache: a deleted session row ends access on the very next request (F14.2).
       cookieCache: { enabled: false },
+      additionalFields: {
+        // The role this session acts in (identity-and-access-04); set by the server only.
+        activeMembershipId: { type: "string", required: false, input: false },
+      },
     },
     rateLimit: { enabled: true, storage: "database" },
     advanced: {
+      // Native joins: the per-request session lookup is one query, session ⋈ user (getCtx).
+      database: { joins: true },
       useSecureCookies: config.APP_ENV === "production",
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
     },

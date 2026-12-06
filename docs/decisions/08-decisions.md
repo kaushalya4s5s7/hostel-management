@@ -147,6 +147,21 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   (about one extra round trip, well inside the 30 ms budget, doc 10 §10.1). Policies use
   `org_id`, which leads every index, so the planner cost is negligible. Tenant-unaware code
   paths (sweepers, webhooks) must be written org by org. Policies are reviewed in migrations.
+- **Amendment (2026-12-07, identity-and-access-04): a user reads their own memberships across
+  organisations.** The organisation picker, the post-sign-in landing, `getCtx()` (organisation
+  by slug ⋈ membership in one query) and the password policy (owner/admin anywhere → 8+) need
+  "which organisations and roles does this user have?", which `tenant_isolation` answers one
+  organisation at a time. Instead of bypassing RLS or keeping a second, unprotected copy of the
+  memberships, `memberships` and `membership_properties` get one more policy,
+  `own_memberships`: **FOR SELECT only**, `USING (app_current_org() IS NULL AND user_id =
+  app_current_user())` (the scope table via its membership), where `app_current_user()` reads
+  `app.user_id`. Only `withUser(userId, fn)` in `src/server/db/tenant.ts` sets it: a **READ
+  ONLY** transaction, transaction-local like `app.org_id`, never nested with `withTenant` in
+  either order (in-process and in the setting statement). Inside a tenant transaction the
+  policy is inert, so the organisation boundary is unchanged; outside any transaction neither
+  setting exists and both tables return nothing. The user id comes from the verified session,
+  never from input. The RLS catalogue test admits exactly this policy (name, command, roles,
+  predicate pinned) and still fails on any other extra policy (`drizzle/0010`).
 
 ## ADR-006: Money in integer paise; append-only ledger; maker-checker
 - **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)

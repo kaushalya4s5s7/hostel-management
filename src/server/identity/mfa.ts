@@ -1,23 +1,44 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, exists, inArray } from "drizzle-orm";
+import { MFA_REQUIRED_ORG_ROLES } from "@/lib/roles";
 import type { Database } from "../db/client";
-import { platformRoles, user } from "../db/schema";
+import { memberships, organizations, platformRoles, user } from "../db/schema";
+import { withUser } from "../db/tenant";
 
 /**
- * Whether the 8-character password minimum applies (ADR-004): the user has enrolled TOTP or
- * holds a platform role. Read from global tables only, outside any tenant.
- *
- * Organisation roles that require MFA (owner, admin) count too, but memberships sit behind RLS
- * per organisation and a reset knows no organisation: until a cross-organisation lookup exists
- * (ticket 04), a reset by an owner who has not enrolled TOTP yet needs 15 characters. That is
- * stricter than the policy, never looser; `signUpOwner` knows the role and applies 8.
+ * Whether the 8-character password minimum applies (ADR-004, A8): the user has enrolled TOTP,
+ * holds a platform role, or holds a role that requires MFA (owner, admin) in an organisation
+ * that isn't the demo (ADR-021 exempts the demo from mandatory MFA). One query through
+ * withUser(), which may read the user's own memberships across organisations.
  */
 export async function userHasMfa(database: Database, userId: string): Promise<boolean> {
-  const [row] = await database
-    .select({ twoFactorEnabled: user.twoFactorEnabled, platformRole: platformRoles.role })
-    .from(user)
-    .leftJoin(platformRoles, eq(platformRoles.userId, user.id))
-    .where(eq(user.id, userId))
-    .limit(1);
-  return Boolean(row?.twoFactorEnabled) || Boolean(row?.platformRole);
+  const [row] = await withUser(
+    userId,
+    (tx) =>
+      tx
+        .select({
+          twoFactorEnabled: user.twoFactorEnabled,
+          platformRole: platformRoles.role,
+          privileged: exists(
+            tx
+              .select({ id: memberships.id })
+              .from(memberships)
+              .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+              .where(
+                and(
+                  eq(memberships.userId, userId),
+                  eq(memberships.status, "active"),
+                  inArray(memberships.role, [...MFA_REQUIRED_ORG_ROLES]),
+                  eq(organizations.isDemo, false),
+                ),
+              ),
+          ),
+        })
+        .from(user)
+        .leftJoin(platformRoles, eq(platformRoles.userId, user.id))
+        .where(eq(user.id, userId))
+        .limit(1),
+    database,
+  );
+  return Boolean(row?.twoFactorEnabled) || Boolean(row?.platformRole) || Boolean(row?.privileged);
 }

@@ -71,9 +71,9 @@ export function VerifyEmailForm({
     startTransition(async () => {
       const result = await post("/email-otp/verify-email", { email, otp: code.trim() });
       if (result.ok) {
-        // Signed in by the verification (session cookie set). The landing after sign-in
-        // (organisation or picker) arrives with getCtx() in ticket 04.
-        router.push("/");
+        // Signed in by the verification (session cookie set): /orgs sends the user on to their
+        // organisation, the picker or the resident portal.
+        router.push("/orgs");
         router.refresh();
         return;
       }

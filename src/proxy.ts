@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { REQUEST_PATH_HEADER } from "@/lib/next-path";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/request-id";
 import { NONCE_HEADER, securityHeaders, type SecurityMode } from "@/lib/security-headers";
 import { env } from "@/server/env";
@@ -16,7 +17,8 @@ function securityMode(): SecurityMode {
 /**
  * Runs before every page, route handler and 404 (doc 04 §4.4). No I/O: it stamps the request
  * id (A3) and the security headers with a fresh CSP nonce (AC15). The CSP also goes on the
- * forwarded request, which is where Next.js finds the nonce to put on its scripts.
+ * forwarded request, which is where Next.js finds the nonce to put on its scripts. The requested
+ * path goes on it too: getCtx() returns signed-out visitors to it after sign-in (AC8).
  */
 export function proxy(request: NextRequest): NextResponse {
   const requestId = resolveRequestId(request.headers.get(REQUEST_ID_HEADER));
@@ -28,6 +30,7 @@ export function proxy(request: NextRequest): NextResponse {
   forwarded.set(REQUEST_ID_HEADER, requestId);
   forwarded.set(NONCE_HEADER, nonce);
   forwarded.set("content-security-policy", csp);
+  forwarded.set(REQUEST_PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
 
   const response = NextResponse.next({ request: { headers: forwarded } });
   response.headers.set(REQUEST_ID_HEADER, requestId);

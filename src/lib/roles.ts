@@ -20,3 +20,13 @@ export const MFA_REQUIRED_ORG_ROLES: readonly OrgRole[] = ["owner", "admin"];
 
 export const MEMBERSHIP_STATUSES = ["active", "revoked"] as const;
 export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+
+/** How a role is named on screen (GLOSSARY). */
+export const ORG_ROLE_LABELS: Readonly<Record<OrgRole, string>> = {
+  owner: "Owner",
+  admin: "Admin",
+  warden: "Warden",
+  accountant: "Accountant",
+  maintenance: "Maintenance",
+  resident: "Resident",
+};

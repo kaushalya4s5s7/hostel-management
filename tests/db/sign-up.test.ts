@@ -299,18 +299,42 @@ describe("password policy enforced by the server (AC2)", () => {
   // AC2: reset goes through Better Auth; its hook applies the same policy.
   it("applies the policy to a password reset by email code", async () => {
     const input = owner();
+    const { orgId, userId } = await signUpOwner(input, { auth, database });
+    // A member whose role doesn't require MFA (here: the owner moved to warden) and who has no
+    // TOTP gets the single-factor rule (15).
+    await withTenant(
+      { orgId },
+      (tx) =>
+        tx
+          .update(schema.memberships)
+          .set({ role: "warden" })
+          .where(eq(schema.memberships.userId, userId)),
+      database,
+    );
+    const otp = await auth.api.createVerificationOTP({
+      body: { email: input.email, type: "forget-password" },
+    });
+    const reset = (password: string) =>
+      auth.api.resetPasswordEmailOTP({ body: { email: input.email, otp, password } });
+    expect(await failureCode(reset("qz7 vk9 short"))).toBe("WEAK_PASSWORD");
+    expect(await failureCode(reset("1234567890qwerty"))).toBe("WEAK_PASSWORD");
+    await expect(reset("purple elephants dance at noon")).resolves.toMatchObject({
+      success: true,
+    });
+  });
+
+  // AC2: an owner holds a role that requires MFA, so 8 characters are enough on reset even
+  // before TOTP is enrolled (the cross-organisation membership lookup, identity-and-access-04).
+  it("allows 8 characters on reset for an owner, whose role requires MFA", async () => {
+    const input = owner();
     await signUpOwner(input, { auth, database });
     const otp = await auth.api.createVerificationOTP({
       body: { email: input.email, type: "forget-password" },
     });
     const reset = (password: string) =>
       auth.api.resetPasswordEmailOTP({ body: { email: input.email, otp, password } });
-    // No TOTP yet: the single-factor rule (15) applies until MFA is enrolled (ticket 06).
-    expect(await failureCode(reset("qz7 vk9 short"))).toBe("WEAK_PASSWORD");
-    expect(await failureCode(reset("1234567890qwerty"))).toBe("WEAK_PASSWORD");
-    await expect(reset("purple elephants dance at noon")).resolves.toMatchObject({
-      success: true,
-    });
+    expect(await failureCode(reset("qz7 vk9"))).toBe("WEAK_PASSWORD");
+    await expect(reset("qz7 vk9x")).resolves.toMatchObject({ success: true });
   });
 
   // AC2: with TOTP enrolled, 8 characters are enough on reset.
@@ -434,7 +458,18 @@ describe("password reset never tells whether an account exists (AC5, AC2)", () =
   // AC2: once the code is right, the account's own minimum applies, and the code survives.
   it("applies the account's minimum after a correct code, without using the code up", async () => {
     const input = owner();
-    await signUpOwner(input, { auth, database });
+    const { orgId, userId } = await signUpOwner(input, { auth, database });
+    // A single-factor account (warden, no TOTP), so its own minimum is 15: an owner's role
+    // requires MFA and would accept 10 characters (identity-and-access-04).
+    await withTenant(
+      { orgId },
+      (tx) =>
+        tx
+          .update(schema.memberships)
+          .set({ role: "warden" })
+          .where(eq(schema.memberships.userId, userId)),
+      database,
+    );
     const otp = await requestResetCode(input.email);
     const tooShort = await http("POST", "/email-otp/reset-password", {
       body: { email: input.email, otp, password: TEN },

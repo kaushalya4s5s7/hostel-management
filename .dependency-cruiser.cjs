@@ -21,6 +21,14 @@ module.exports = {
       to: { path: "^src/server/db/" },
     },
     {
+      name: "identity-through-its-entry",
+      severity: "error",
+      comment:
+        "Pages and components use identity (getCtx, authorize, auth) only through src/server/identity/index.ts, so every entry point goes through the same context and permission checks.",
+      from: { path: "^src/(app|components)/" },
+      to: { path: "^src/server/identity/(?!index\\.ts$)" },
+    },
+    {
       name: "server-never-imports-ui",
       severity: "error",
       comment: "src/server is UI-free. Move shared code into src/lib.",
