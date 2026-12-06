@@ -213,3 +213,4 @@ permission and retry tests pass; important changes are auditable** (→ N5, N7, 
 | A5 | [added] | Lists: page size default 20, max 100; stable ordering | Bound every list (N1) | — |
 | A6 | [added] | Maker-checker for refunds and ledger adjustments above a configurable threshold | PRD §7 asks for configurable thresholds | ADR-006 |
 | A7 | [added] | Email verification + email OTP for password reset | Interpretation of "OTP" (N3) | ADR-004 |
+| A8 | [added] | Password policy per NIST SP 800-63B-4: 15+ characters without MFA, 8+ with MFA, no composition rules or expiry, blocklist screening | N3 asks for secure login; strict NIST chosen in grilling Q2 | ADR-004 |

@@ -51,7 +51,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** SQL-close, typed, light. Connection pooling becomes RDS Proxy at Stage 1.
 
 ## ADR-004: Authentication with Better Auth; database sessions; MFA for privileged roles
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, grilling Q2: strict NIST password policy)
 - **Derived from:** doc 01 N3, F14.2, F4.3, A7; doc 02 §2.8 (session, OTP and login limits); doc 05 §5.8; doc 07 §7.10
 - **Context:** N3: secure login, OTP rate limits, MFA for privileged roles, session revocation
   (F14.2), resumable invitations (F4.3).
@@ -66,9 +66,24 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   - Session cookie cache off (or ≤ 60 s) so revocation takes effect immediately (F14.2).
   - Email OTP is used **only** for verification and password reset, never as a second factor
     (NIST SP 800-63B-4).
-  - Password policy (NIST): minimum 8 characters for MFA-protected accounts; for single-factor
-    accounts (residents, non-privileged staff) either **15 characters**, or 8 + a
-    breached-password check as a documented deviation. **Open question for grilling.**
+  - **Password policy (decided in grilling Q2, 2026-12-06): strict NIST SP 800-63B-4.**
+    | Account | Minimum length | Why |
+    |---|---|---|
+    | MFA-protected (owner, admin, platform_admin, support_operator; any user who enrols TOTP) | **8 characters** | NIST allows 8 when a second factor is present |
+    | Single-factor (resident, warden, accountant, maintenance without TOTP) | **15 characters** | NIST requires 15 without MFA; length is the strongest defence against guessing, and these accounts can see personal and financial data (residents: own ledger and documents; accountant: all finance) |
+    | All accounts | Maximum ≥ 64 characters; all printable characters and spaces allowed (passphrases); **no** composition rules (no "1 upper, 1 symbol") and **no** periodic expiry | NIST forbids composition rules and forced rotation because they push users to predictable patterns |
+    | All accounts | New passwords also screened against a list of common/breached passwords | NIST "blocklist" requirement; cheap extra safety |
+    - **Why not 8 + breach check for everyone?** It would be a documented deviation from NIST;
+      the human chose full alignment, since residents' identity documents and payment history
+      sit behind these accounts.
+    - **UX mitigations** for low-technical-proficiency users (PRD §16): a passphrase hint
+      ("use 3–4 words, e.g. *blue mango rides daily*"), a live length meter, a show/hide toggle,
+      and paste allowed (password managers). Enrolling TOTP drops the requirement to 8 at the
+      next password change, so users have a path to shorter passwords.
+    - **Where enforced:** one Zod schema `passwordSchema(hasMfa)` used by sign-up, invite
+      acceptance, reset and change-password forms, plus the server-side Better Auth
+      `password.minPasswordLength`/validation hook. Tests cover 14 vs 15 characters
+      (single-factor) and 7 vs 8 (MFA).
 - **Alternatives:** Auth.js (JWT-first, weaker revocation, 2FA not built in); Clerk/Cognito
   (outsourced identity, harder seeded demo logins, vendor lock-in for a take-home); hand-rolled
   (security risk).
