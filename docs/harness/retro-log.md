@@ -356,3 +356,12 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** commit work in progress on the ticket branch before merging another branch
   into it (amend or squash later), never stash across a merge. If a pop reports a kept stash,
   read every "already exists" line before dropping it.
+
+### R40: the merged e2e suite timed out under parallel-agent load
+- **Problem:** the first full e2e run on the ticket 09 merge failed 5 tests at the 30 s
+  timeout (sign-up stayed on `/sign-up` past a 5 s wait) while four agents were building and
+  testing at once (load average ~19). Rerun alone: 14/14, then the whole suite 58/58 in 24 s.
+  The rate limit was ruled out first (counters in `auth_throttles` were low).
+- **Permanent fix:** when a merged run fails on timeouts, check `uptime` and the throttle table,
+  then rerun the failed specs and the full suite before diagnosing code; a merge is committed only
+  on a clean full run. If it recurs, cap Playwright workers (`--workers=2`) while agents run.

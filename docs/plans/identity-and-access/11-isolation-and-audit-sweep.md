@@ -20,3 +20,5 @@ acs: [AC15, AC20]
 
 ## Notes
 - Fix gaps found here in the owning module, not in the test.
+- KD5 (docs/tech-debt.md): ending one's own session is logged but not audited; resolve it here.
+- Audit action names come from `src/server/audit/actions.ts` (`AUDIT_ACTIONS`, ticket 09); every audited mutation must use a listed name.

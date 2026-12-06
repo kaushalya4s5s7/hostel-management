@@ -137,10 +137,12 @@ for (const role of ["warden", "accountant", "maintenance"] as const) {
       await expect(banner.getByText(orgName)).toBeVisible();
       await expect(banner.getByText(`Role: ${ROLE_LABEL[role]}`, { exact: true })).toBeVisible();
       expect(await sectionNames(page)).toEqual(["Overview", "Account security"]);
-      for (const path of ["staff", "activity"]) {
-        const response = await page.goto(`/o/${slug}/${path}`);
-        expect(response?.status()).toBe(404);
-      }
+      // Staff is still the ticket 05 placeholder (404 for them); Activity answers FORBIDDEN
+      // (403, identity-and-access-09, AC14).
+      const staff = await page.goto(`/o/${slug}/staff`);
+      expect(staff?.status()).toBe(404);
+      const activity = await page.goto(`/o/${slug}/activity`);
+      expect(activity?.status()).toBe(403);
     } finally {
       await context.close();
     }

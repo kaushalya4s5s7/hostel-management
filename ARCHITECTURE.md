@@ -45,6 +45,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/components/shell/` | App shells: `nav-items.ts` (sections and the permission each needs, `managementNav`, `PORTAL_NAV`, `isCurrent`), `management-frame.tsx` (header, sidebar, mobile menu disclosure), `portal-nav.tsx`, `user-menu.tsx` (Radix dropdown), `use-sign-out.ts` / `sign-out-button.tsx` (Better Auth `/api/auth/sign-out`) |
 | `src/lib/roles.ts` | Organisation and platform roles, membership statuses (the schema's check constraints are pinned to these by `schema.test.ts`) |
 | `src/server/audit/record.ts` | `recordAudit(tx, entry)`: one redacted audit row in the caller's tenant transaction |
+| `src/server/audit/actions.ts`, `activity-query.ts`, `activity.ts` | The catalogue of audited actions (labels + the activity filter's allow-list), `parseActivityQuery` (page, actor, action → `VALIDATION_FAILED`), `listActivity` (`audit.view`; newest first by `created_at`, `id`; 20 per page; actors named only through this organisation's memberships; inside `withTenant`) for `/o/[orgSlug]/activity` |
 | `src/server/request-context.ts` | `currentRequestId()` for logs and audit (null outside a request) |
 | `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |
 | `drizzle/` | Committed migrations, generated from `src/server/db/schema.ts`; never edited once applied |
@@ -106,6 +107,8 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | The database schema | `src/server/db/schema.ts`, then `pnpm db:generate --name <change>`; commit `drizzle/` (verify fails on drift) |
 | A permission or a role's grant | `src/server/identity/permissions.ts` **and** doc 03 §3.5 together (`authorize.test.ts` parses the doc and compares every cell) |
 | A sidebar section or who sees it | `src/components/shell/nav-items.ts` (`SECTIONS`: path + the permission it needs) |
+| A new audited action | Record it with `recordAudit`, and add it to `AUDIT_ACTIONS` in `src/server/audit/actions.ts` (its label and the activity filter) |
+| What a page shows for a role without its permission | `forbidden()` from `next/navigation` (403, `src/app/o/[orgSlug]/forbidden.tsx` inside the shell; `experimental.authInterrupts`); `notFound()` stays for non-members and unseen records |
 | What an entry point checks first | `getCtx(orgSlug)` (actions, routes) / `getPageCtx(orgSlug)` (pages), then `authorize(ctx, permission, resource)` |
 | Read a user's memberships across organisations | `withUser(userId, …)` (read-only; `own_memberships` policy, ADR-005 amendment), as in `src/server/identity/memberships.ts` |
 | The password policy | `src/server/identity/password.ts` (one rule set for sign-up, reset, change and invitations) |

@@ -209,6 +209,9 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |
 
+Pages: `FORBIDDEN` renders the 403 page inside the management shell (`forbidden()`, identity-and-access-09);
+`NOT_FOUND` the 404 page; a bad search parameter (`VALIDATION_FAILED`) an inline error state.
+
 UI rules (N13): field errors appear inline next to their field; the form keeps its input; the
 submit button is disabled while pending, so there is no double submit; conflict errors explain
 what happened and what to do ("This bed was just assigned to someone else. Pick another bed.").
