@@ -110,6 +110,14 @@ export function grantOf(role: OrgRole, permission: Permission): Grant {
 }
 
 /**
+ * Whether a role holds a permission at all (all or own). Navigation shows a section only to the
+ * roles that may use it (AC16); authorize() still decides each request.
+ */
+export function roleAllows(role: OrgRole, permission: Permission): boolean {
+  return grantOf(role, permission) !== "none";
+}
+
+/**
  * What "own" (◐) means for a role (doc 05 §5.5): a resident's own records
  * (`residents.user_id = ctx.userId`), a maintenance member's assignments
  * (`assignee = ctx.membershipId`). Other roles hold no ◐ cell.

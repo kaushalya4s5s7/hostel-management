@@ -1,0 +1,70 @@
+import type { Permission } from "@/server/identity";
+
+/** Icon names, mapped to lucide icons by the client components (components can't cross). */
+export type NavIcon = "overview" | "staff" | "activity" | "security" | "home" | "profile";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: NavIcon;
+  /** Current only on this exact path (a section's start page), not on its sub-pages. */
+  exact?: boolean;
+}
+
+interface Section {
+  label: string;
+  icon: NavIcon;
+  /** Under `/o/<slug>`, or an absolute path for pages outside the organisation. */
+  path: string;
+  inOrg: boolean;
+  /** The permission a role needs to see the section; null for everyone. */
+  permission: Permission | null;
+}
+
+/*
+ * The management sections that exist now (spec "Shells", doc 05 §5.12). Later features add
+ * theirs here; a section a role can't use is not shown at all (never shown disabled).
+ */
+const SECTIONS: readonly Section[] = [
+  { label: "Overview", icon: "overview", path: "", inOrg: true, permission: null },
+  { label: "Staff", icon: "staff", path: "/staff", inOrg: true, permission: "staff.manage" },
+  {
+    label: "Activity",
+    icon: "activity",
+    path: "/activity",
+    inOrg: true,
+    permission: "audit.view",
+  },
+  {
+    label: "Account security",
+    icon: "security",
+    path: "/account/security",
+    inOrg: false,
+    permission: null,
+  },
+];
+
+/** The sidebar of an organisation for a role (`allows` = roleAllows for the active role). */
+export function managementNav(
+  orgSlug: string,
+  allows: (permission: Permission) => boolean,
+): NavItem[] {
+  return SECTIONS.filter((s) => s.permission === null || allows(s.permission)).map((s) => ({
+    label: s.label,
+    icon: s.icon,
+    href: s.inOrg ? `/o/${orgSlug}${s.path}` : s.path,
+    exact: s.inOrg && s.path === "",
+  }));
+}
+
+/** The resident portal's bottom navigation. */
+export const PORTAL_NAV: readonly NavItem[] = [
+  { label: "Home", href: "/portal", icon: "home", exact: true },
+  { label: "Profile", href: "/portal/profile", icon: "profile" },
+];
+
+/** Whether a nav item is the current page (its path, or a page below it unless `exact`). */
+export function isCurrent(item: NavItem, pathname: string): boolean {
+  if (pathname === item.href) return true;
+  return !item.exact && pathname.startsWith(`${item.href}/`);
+}

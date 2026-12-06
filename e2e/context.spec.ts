@@ -40,8 +40,10 @@ test("an owner gets their organisation, and the same 404 for another one as for 
     const page = await asha.newPage();
     const owner = await signUpVerifiedOwner(page, "Asha");
 
-    await expect(page.getByRole("heading", { level: 1, name: owner.orgName })).toBeVisible();
-    await expect(page.getByText("You are signed in as Owner.")).toBeVisible();
+    // The management shell (ticket 05) names the organisation and the role in its header.
+    const banner = page.getByRole("banner");
+    await expect(banner.getByText(owner.orgName, { exact: true })).toBeVisible();
+    await expect(banner.getByText("Role: Owner", { exact: true })).toBeVisible();
     await expect(page).toHaveTitle(new RegExp(owner.orgName));
     // /orgs sends a one-organisation user straight on.
     await page.goto("/orgs");
