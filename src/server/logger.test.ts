@@ -63,6 +63,24 @@ describe("logger", () => {
     expect(text).not.toContain('"98"');
   });
 
+  // AC6 (review of foundation-02)
+  it("redacts capitalised and compound names, inside arrays and in child bindings", () => {
+    const { lines, logger } = capture();
+    logger
+      .child({ session: { accessToken: "child-leak" } })
+      .info({ Authorization: "Bearer zz", list: [{ deep: { phoneNumber: "55" } }] }, "x");
+    expect(JSON.stringify(lines[0])).not.toMatch(/child-leak|Bearer zz|"55"/);
+  });
+
+  // AC6 (review): an error under `error` keeps its message and stack, like one under `err`.
+  it("serialises an error logged under any key", () => {
+    const { lines, logger } = capture();
+    logger.error({ error: new Error("kaboom") }, "failed");
+    const logged = (lines[0] as { error: { message: string; stack: string } }).error;
+    expect(logged.message).toBe("kaboom");
+    expect(logged.stack).toContain("kaboom");
+  });
+
   // AC6
   it("leaves ordinary fields alone", () => {
     const { lines, logger } = capture();

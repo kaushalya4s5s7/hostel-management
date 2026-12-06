@@ -1,43 +1,41 @@
 import "server-only";
 import { headers } from "next/headers";
 import pino, { type DestinationStream, type Logger } from "pino";
+import { redact } from "@/lib/redact";
 import { REQUEST_ID_HEADER } from "@/lib/request-id";
 import { env } from "./env";
 
 export type { Logger };
 
-/** Field names never written to logs, at any depth up to 3 (doc 06 §6.6, N12). */
-const SENSITIVE_FIELDS = [
-  "password",
-  "token",
-  "secret",
-  "authorization",
-  "cookie",
-  "email",
-  "phone",
-] as const;
-
-const REDACT_PATHS = SENSITIVE_FIELDS.flatMap((field) => [field, `*.${field}`, `*.*.${field}`]);
-
-export const REDACTED = "[redacted]";
+export { REDACTED } from "@/lib/redact";
 
 /**
  * A JSON-lines logger: `level` as a label, ISO `time`, `message`, plus bound fields such as
  * `requestId` and `reason`. CloudWatch ingests stdout line by line.
  */
 export function createLogger(options: { level: string; destination?: DestinationStream }): Logger {
-  return pino(
+  const root = pino(
     {
       level: options.level,
       base: undefined,
       messageKey: "message",
       timestamp: pino.stdTimeFunctions.isoTime,
-      formatters: { level: (label) => ({ level: label }) },
-      serializers: { err: pino.stdSerializers.err },
-      redact: { paths: REDACT_PATHS, censor: REDACTED },
+      formatters: {
+        level: (label) => ({ level: label }),
+        // Every logged object passes through `redact()` (AC6): sensitive names at any case
+        // and depth, errors under any key kept with message and stack.
+        log: (object) => redact(object) as Record<string, unknown>,
+      },
     },
     options.destination,
   );
+  // pino resets the bindings formatter on each child, so child bindings are redacted here.
+  // Children are prototype copies of `root`, so grandchildren inherit this wrapper.
+  const pinoChild = root.child;
+  root.child = function (this: Logger, bindings, childOptions) {
+    return pinoChild.call(this, redact(bindings) as typeof bindings, childOptions);
+  } as typeof root.child;
+  return root;
 }
 
 let base: Logger | undefined;
