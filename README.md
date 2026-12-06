@@ -39,3 +39,14 @@ current status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
 Every environment variable is listed in doc 09 §9.5 and, once used, in `.env.example`
 (names only, no values). Secrets live in Amplify environment secrets / AWS Secrets Manager,
 never in the repository.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | required | Postgres connection as `app_rw`; `sslmode=verify-full` in production |
+| `APP_ENV` | `development` | `development` / `test` / `production` |
+| `LOG_LEVEL` | `info` | `fatal` … `trace` |
+| `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
+| `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination |
+
+The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
+bad variable, never its value.

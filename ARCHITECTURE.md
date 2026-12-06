@@ -20,6 +20,9 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | Path | Owns |
 |---|---|
 | `src/app/` | Next.js App Router entry (`layout.tsx`, `page.tsx`, `globals.css`): still the starter page; replaced by feature 0 `foundation` |
+| `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
+| `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` mirrors its keys |
+| `tests/support/` | Test-only stand-ins (e.g. `server-only` for Vitest) |
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |
 | `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, Vitest |
 | `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
@@ -57,4 +60,5 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
 | A layer rule | `.dependency-cruiser.cjs` and the table above |
 | Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |
+| Add an environment variable | `src/server/env.ts` schema, `.env.example`, README table, doc 09 §9.5 |
 | Hook behaviour | `.claude/hooks/*.py` and `tests/harness/` |
