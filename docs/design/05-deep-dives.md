@@ -246,6 +246,13 @@ counters are stored in the **database** (the in-memory default is per instance o
 compute, doc 07 §7.10); the cookie cache is off so revocation is immediate. Email OTP serves
 verification and reset only, never as a second factor.
 
+**Password policy (NIST SP 800-63B-4, accepted in grilling Q2).** Length is the control:
+15+ characters for single-factor accounts, 8+ once TOTP is enrolled; ≥ 64 allowed; spaces and
+all printable characters accepted; no composition rules, no forced expiry; common/breached
+passwords rejected. Friction for less technical users is offset by a passphrase hint, a live
+length meter, show/hide and paste (password managers). One `passwordSchema(hasMfa)` is shared
+by the forms and the server hook. Full rationale: ADR-004.
+
 ---
 
 ## 5.9 Bulk import with dry run (F5)
