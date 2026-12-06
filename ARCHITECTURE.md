@@ -26,6 +26,9 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` mirrors its keys |
 | `src/server/errors.ts` | `Result<T>`, error codes → HTTP status, `AppError`, `action()` and `route()` wrappers |
 | `src/server/logger.ts` | pino JSON lines, redaction of sensitive fields, `requestLogger()` bound to the request id |
+| `src/server/adapters/clock.ts` | `Clock` (`systemClock`, `fakeClock`): the only source of "now" for business code |
+| `src/lib/dates.ts` | `propertyDate()`: calendar date in the property's time zone (default `Asia/Kolkata`) |
+| `src/lib/pagination.ts` | `parsePagination()`: page/pageSize from search params, clamped to `MAX_PAGE_SIZE` |
 | `src/lib/request-id.ts` | Request-id header name and validation (shared by proxy and logger) |
 | `tests/support/` | Test-only stand-ins (e.g. `server-only` for Vitest) |
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |

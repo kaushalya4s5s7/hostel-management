@@ -2,6 +2,7 @@ import { Writable } from "node:stream";
 import { notFound, redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { parsePagination } from "@/lib/pagination";
 
 const lines = vi.hoisted(() => [] as Record<string, unknown>[]);
 
@@ -130,6 +131,21 @@ describe("route()", () => {
     const body = (await response.json()) as { error: { code: string; details: object } };
     expect(body.error.code).toBe("VALIDATION_FAILED");
     expect(body.error.details).toHaveProperty("name");
+  });
+});
+
+describe("pagination through route()", () => {
+  // AC13: invalid paging is a VALIDATION_FAILED response, not a 500.
+  it("answers 400 VALIDATION_FAILED for pageSize=0", async () => {
+    const list = route(async (request: Request) => {
+      parsePagination(new URL(request.url).searchParams, { pageSize: 20, maxPageSize: 100 });
+      return Response.json({ items: [] });
+    });
+    const response = await list(new Request("https://hostel.test/api/x?pageSize=0"));
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: { code: string; details: object } };
+    expect(body.error.code).toBe("VALIDATION_FAILED");
+    expect(body.error.details).toHaveProperty("pageSize");
   });
 });
 
