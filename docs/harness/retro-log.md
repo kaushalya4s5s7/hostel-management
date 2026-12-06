@@ -128,6 +128,6 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   existing files with the Edit tool so the format hook runs.
 - **Code fixed (review of identity-and-access-01):** `/dev/mailbox` now exports
   `generateMetadata`, which calls `notFound()` behind `mailboxAvailable()`; the e2e asserts the
-  production 404 does not mention the mailbox at all, title included. Residual: Next's RSC
+  production 404 has the exact "Page not found" title, no "Dev mailbox" text and none of the page content. Residual: Next's RSC
   payload on any 404 lists the requested path's segments (here `dev`, `mailbox`); that is the
   URL, not the page.
