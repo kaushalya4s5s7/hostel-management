@@ -21,7 +21,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Simple to test and deploy. Platform changes touch only adapters (SYSTEM-DESIGN A4).
 
 ## ADR-002: PostgreSQL 16 everywhere
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, grilling Q1: public RDS endpoint with TLS for Stage 0; full DevOps rationale, controls and change procedure in doc 10 §10.8.1)
 - **Derived from:** doc 01 F3.4, F7.3, N8 (invariants need exclusion/partial-unique/check constraints); doc 02 §2.2 (row growth fits one instance), §2.5 (connections); doc 05 §5.1
 - **Context:** Invariants need real constraints: exclusion (no overlapping stays, F3.4), partial
   unique (one invoice per cycle, F7.3), check (amounts > 0), row locks, transactions (P4).

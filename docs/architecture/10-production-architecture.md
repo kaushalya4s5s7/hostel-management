@@ -81,3 +81,73 @@ WebSockets); multi-region DR with cross-region snapshot copies.
 Stage 0 is one Next.js app on Amplify with one Postgres, S3, SES and a scheduler. Every later
 stage is triggered by a measured number, and each change lands behind a seam that already
 exists, so scaling is configuration and infrastructure work, not a rewrite.
+
+---
+
+## 10.8 Deployment & DevOps decisions (for cloud/DevOps review)
+
+This section collects every deployment, cloud and operations decision in one place, so that
+someone with DevOps or cloud expertise can review it. Each entry gives **what was chosen,
+why it was chosen for the submission, its risks and compensating controls, the trigger to
+change it, and exactly where and how to change it.**
+
+### 10.8.1 Database network exposure (ADR-002, decided by the human in grilling, 2026-12-06)
+
+**Decision.** Stage 0 (submission and pilot) uses **Amazon RDS for PostgreSQL 16 in
+`ap-south-1` with a public endpoint**, protected by enforced TLS, strong credentials and a
+least-privilege application role. It is *not* placed in private subnets yet.
+
+**Why for the submission.**
+| Reason | Detail |
+|---|---|
+| Platform constraint | Amplify Hosting compute reaches a private VPC only through a network connector whose subnets need a **NAT gateway** route; an internet-gateway route doesn't work (AWS docs, doc 07 §7.12) |
+| Cost | A NAT gateway costs ~US$30+/month plus data processing, for a demo/pilot with no real tenant data |
+| Time-to-value and moving parts | No VPC, subnets, route tables, NAT or connector to build and debug before the product works end to end |
+| Data at risk today | Demo/pilot data only (ADR-017 demo organisation); no real residents' identity documents (those live in private S3 anyway, ADR-011) |
+| Reversibility | Moving private is an in-place change with **no data migration** (see "How to change") |
+
+**Risks and compensating controls (all required at Stage 0).**
+| Risk | Control |
+|---|---|
+| DB port reachable from the internet (Amplify egress IPs aren't fixed, so the security group can't be narrowed to them) | `rds.force_ssl = 1`; clients use `sslmode=verify-full` with the RDS CA bundle; no default `postgres` superuser used by the app |
+| Credential guessing | Long random passwords (≥ 32 chars) in **Secrets Manager**, never in the repo; the app role `app_rw` has DML on app tables only; the migration role is used only by CI/deploy (ADR-005) |
+| Credential leak | Rotation procedure documented in the README; secrets scoped per environment; no secrets in logs |
+| Data loss | Storage encryption (KMS); automated backups 7 days + point-in-time recovery; deletion protection on; restore drill in the release checklist |
+| Undetected attack | `log_connections` / failed-auth logging to CloudWatch with an alarm on spikes; Performance Insights on |
+| Unpatched engine | Auto minor-version upgrades in a maintenance window |
+
+**Trigger to change (whichever comes first).**
+1. Before the **first real (non-demo) tenant's data** is stored.
+2. Any paying customer, security questionnaire, or compliance requirement asking for private
+   network isolation.
+3. A security alarm showing sustained probing of the DB endpoint.
+
+**How to change (no data migration).**
+1. Create private subnets (≥ 2 AZs) with a route to a **NAT gateway** in the RDS VPC (CDK
+   `infrastructure` stack).
+2. Create an **Amplify network connector** for the app on those private subnets, with a
+   security group that allows outbound 443 and 5432.
+3. Modify the RDS instance: `PubliclyAccessible = false`; set the DB security group's inbound
+   5432 rule to **only** the connector's security group.
+4. Redeploy the Amplify app (the connector applies on the next deploy); verify `/api/ready`.
+5. Remove the public inbound rule. No connection string change is needed if the RDS endpoint
+   hostname is kept.
+
+**Where the decision lives:** ADR-002 (doc 08), doc 06 §6.3 (accepted SPOF/risk), doc 06 §6.4
+(trigger), this section, `docs/tech-debt.md` (tracked item).
+
+### 10.8.2 Other deployment and DevOps decisions (summary for reviewers)
+| Decision | Choice | Why | Change trigger / where |
+|---|---|---|---|
+| Hosting | Amplify Hosting SSR, `ap-south-1` (ADR-015) | Managed Next.js on AWS, with SES/S3/SQS next to it; data in India | > 60 s requests, > 6 MB bodies, WebSockets, cost at scale → ECS Fargate (doc 06 §6.4) |
+| Edge | Amplify CloudFront + AWS WAF rate rules; no nginx (ADR-012) | Every edge responsibility already has an owner | Self-hosting on EC2 → ALB/nginx |
+| Jobs | DB queue + EventBridge Scheduler → Lambda → `/api/jobs/run` (ADR-010) | No queue infrastructure at pilot volume; transactional outbox | Backlog > 10 min → SQS + Lambda workers |
+| Files | Private S3, presigned POST/GET (ADR-011) | Bytes never touch compute; 6 MB limit irrelevant | Malware scanning → GuardDuty for S3 |
+| Email | SES, verified domain, DKIM | AWS-native; ~US$34/month at platform scale (doc 02 §2.7) | Production access requested before go-live |
+| Secrets | Amplify environment secrets / Secrets Manager; Zod-validated env at boot | No secrets in the repo; fail fast on misconfiguration | — |
+| DB availability | Single-AZ + backups/PITR | Pilot; data protected, downtime accepted | Uptime SLO → Multi-AZ (one setting) |
+| Connections | Pool max 3 per instance (doc 02 §2.5) | Serverless fan-out vs `max_connections` | > 70 % of max → RDS Proxy |
+| Observability | CloudWatch logs (JSON, request id), alarms: 5xx rate, job backlog, DB connections, failed DB auth | Enough to operate a pilot | X-Ray tracing at Stage 1 |
+| CI/CD | GitHub Actions runs `scripts/verify.sh` (Postgres service) on every push/PR; Amplify deploys `main` after CI passes; migrations run as a deploy step with the migration role | One definition of done everywhere (METHODOLOGY §0) | — |
+| Infrastructure as code | AWS CDK (TypeScript) for S3, SES, Scheduler + Lambda, WAF, alarms, RDS (feature `release`) | Reviewable, repeatable environments | — |
+| Rollback | Amplify redeploys a previous build; migrations are additive (expand/contract) so the old build still runs | Safe rollback without restoring data | Destructive migration → two-step expand/contract |
