@@ -24,6 +24,9 @@ const { action, AppError, GENERIC_MESSAGE, route, statusOf } = await import("./e
 
 const schema = z.strictObject({ name: z.string().trim().min(1), beds: z.number().int() });
 
+/** What Next.js passes a route handler as its second argument. */
+const routeContext = { params: Promise.resolve({}) };
+
 beforeEach(() => {
   lines.length = 0;
 });
@@ -93,7 +96,7 @@ describe("route()", () => {
   // AC7
   it("passes the handler's response through", async () => {
     const handler = route(async () => Response.json({ fine: true }));
-    const response = await handler(request);
+    const response = await handler(request, routeContext);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ fine: true });
   });
@@ -102,7 +105,7 @@ describe("route()", () => {
   it("returns 500 {error: {code: INTERNAL, message}} on an unexpected error, logged", async () => {
     const response = await route(async () => {
       throw new Error("secret stack detail");
-    })(request);
+    })(request, routeContext);
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body).toEqual({ error: { code: "INTERNAL", message: GENERIC_MESSAGE } });
@@ -114,7 +117,7 @@ describe("route()", () => {
   it("maps an AppError to its HTTP status and envelope", async () => {
     const response = await route(async () => {
       throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
-    })(request);
+    })(request, routeContext);
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({
       error: { code: "UNAUTHENTICATED", message: "Sign in to continue." },
@@ -126,7 +129,7 @@ describe("route()", () => {
     const response = await route(async () => {
       schema.parse({ name: "", beds: 1 });
       return new Response(null);
-    })(request);
+    })(request, routeContext);
     expect(response.status).toBe(400);
     const body = (await response.json()) as { error: { code: string; details: object } };
     expect(body.error.code).toBe("VALIDATION_FAILED");
@@ -141,7 +144,7 @@ describe("pagination through route()", () => {
       parsePagination(new URL(request.url).searchParams, { pageSize: 20, maxPageSize: 100 });
       return Response.json({ items: [] });
     });
-    const response = await list(new Request("https://hostel.test/api/x?pageSize=0"));
+    const response = await list(new Request("https://hostel.test/api/x?pageSize=0"), routeContext);
     expect(response.status).toBe(400);
     const body = (await response.json()) as { error: { code: string; details: object } };
     expect(body.error.code).toBe("VALIDATION_FAILED");

@@ -55,6 +55,7 @@ describe("parseEnv", () => {
       APP_ENV: "development",
       LOG_LEVEL: "info",
       DB_POOL_MAX: 3,
+      DB_STATEMENT_TIMEOUT_MS: 10000,
       PAGE_SIZE: 20,
       MAX_PAGE_SIZE: 100,
     });

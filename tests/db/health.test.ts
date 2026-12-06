@@ -42,17 +42,14 @@ describe("checkDatabase", () => {
 
     // AC4: a slow database times out instead of hanging the readiness probe.
     it("gives up at the timeout", async () => {
-      const pool = new Pool({
-        connectionString: `postgres://x:y@127.0.0.1:${port}/none`,
-        max: 1,
-        connectionTimeoutMillis: 500,
-      });
+      // No connect timeout on this pool: only checkDatabase's own deadline can end the wait.
+      const pool = new Pool({ connectionString: `postgres://x:y@127.0.0.1:${port}/none`, max: 1 });
       const started = Date.now();
       const result = await checkDatabase(pool, 300);
       const elapsed = Date.now() - started;
       expect(result.ok).toBe(false);
       expect(elapsed).toBeGreaterThanOrEqual(290);
-      expect(elapsed).toBeLessThan(1500);
+      expect(elapsed).toBeLessThan(1000);
       void pool.end().catch(() => {});
     });
   });

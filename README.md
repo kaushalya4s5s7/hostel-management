@@ -52,6 +52,7 @@ never in the repository.
 | `APP_ENV` | `development` | `development` / `test` / `production` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace` |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
+| `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; a hung database frees its pool slot |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the

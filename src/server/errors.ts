@@ -107,7 +107,7 @@ export function action<S extends z.ZodType, T>(
 }
 
 /** Wrap a route handler: failures become `{"error":{"code","message","details"?}}` (doc 03 §3.6). */
-export function route<Ctx = void>(
+export function route<Ctx = unknown>(
   handler: (request: Request, ctx: Ctx) => Promise<Response>,
 ): (request: Request, ctx: Ctx) => Promise<Response> {
   return async (request, ctx) => {

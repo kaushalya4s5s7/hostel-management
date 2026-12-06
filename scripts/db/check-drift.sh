@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# Fails when src/server/db/schema.ts differs from the committed migrations in drizzle/ (AC8):
-# generate into a scratch copy and see whether drizzle-kit wanted a new migration.
-set -euo pipefail
+# Fails when the Drizzle schema differs from the committed migrations in drizzle/ (AC8).
+# Generates into a scratch copy and passes ONLY on drizzle-kit's explicit "No schema changes":
+# drizzle-kit exits 0 on compile errors and on rename/drop prompts it can't show without a TTY,
+# so any other outcome is treated as drift (tests/harness/drift-check.test.ts).
+#
+# DRIFT_SCHEMA overrides the schema path (tests only).
+set -uo pipefail
 cd "$(dirname "$0")/../.."
 
-scratch="node_modules/.cache/drizzle-drift"
-rm -rf "$scratch" && mkdir -p "$scratch" && cp -R drizzle/. "$scratch"/
-before=$(find "$scratch" -maxdepth 1 -name '*.sql' | wc -l | tr -d ' ')
+schema="${DRIFT_SCHEMA:-./src/server/db/schema.ts}"
+mkdir -p node_modules/.cache
+scratch="$(mktemp -d node_modules/.cache/drizzle-drift.XXXXXX)"
+trap 'rm -rf "$scratch"' EXIT
+cp -R drizzle/. "$scratch"/
 
-if ! out=$(node_modules/.bin/drizzle-kit generate --dialect postgresql \
-  --schema ./src/server/db/schema.ts --out "./$scratch" --name drift 2>&1); then
-  echo "$out"; exit 1
-fi
-after=$(find "$scratch" -maxdepth 1 -name '*.sql' | wc -l)
-rm -rf "$scratch"
+out=$(node_modules/.bin/drizzle-kit generate --dialect postgresql \
+  --schema "$schema" --out "./$scratch" --name drift 2>&1 </dev/null)
 
-if [ "$after" -ne "$before" ]; then
-  echo "Schema drift: src/server/db/schema.ts has changes with no committed migration."
-  echo "Run: pnpm db:generate --name <change>  and commit the new file in drizzle/."
-  exit 1
+if grep -q "No schema changes" <<<"$out"; then
+  echo "No drift: schema matches drizzle/."
+  exit 0
 fi
-echo "No drift: schema matches drizzle/ ($before migration(s))."
+echo "Schema drift (or a drizzle-kit error): src/server/db/schema.ts does not match drizzle/."
+echo "Run: pnpm db:generate --name <change>  and commit the new file in drizzle/."
+echo "--- drizzle-kit output ---"
+echo "$out" | tail -n 20
+exit 1

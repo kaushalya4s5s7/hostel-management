@@ -119,6 +119,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `JOB_BATCH_SECONDS` | `40` | Max work per runner call (< 60 s platform limit, doc 02 §2.4) | 5 |
 | `BILLING_CHUNK_SIZE` | `500` | Residents per billing transaction (doc 02 §2.4) | 5 |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) | 0 |
+| `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; client abandons a hung query 1 s later, freeing the pool slot (doc 06 §6.3) | 0 |
 | `MAIL_MAX_PER_SECOND` | `10` | Outbox email dispatch rate (doc 02 §2.7) | 11 |
 | `HOLD_HOURS` | `48` | Default bed-hold expiry, per-property override (doc 02 §2.8) | 4 |
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |

@@ -84,3 +84,11 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** AGENTS.md convention (inside `withTenant`, only `tx`); the RLS tests use a
   one-connection pool, which turns this mistake into an immediate timeout instead of a
   production incident.
+
+### R11: drizzle-kit exits 0 when it fails
+- **Problem:** the reviewer showed the drift gate passed on a compile error, a thrown module and
+  every rename (drizzle-kit can't prompt without a TTY, prints a message and exits 0).
+- **Permanent fix:** `scripts/db/check-drift.sh` passes only on the positive "No schema
+  changes" message; `tests/harness/drift-check.test.ts` covers added, renamed and broken
+  schemas. General rule for wrapped tools: assert the success signal, not the absence of a
+  failure signal.

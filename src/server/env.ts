@@ -22,6 +22,7 @@ const schema = z
     APP_ENV: z.enum(["development", "test", "production"]).default("development"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
     DB_POOL_MAX: positiveInt.default(3),
+    DB_STATEMENT_TIMEOUT_MS: positiveInt.default(10_000),
     PAGE_SIZE: positiveInt.default(20),
     MAX_PAGE_SIZE: positiveInt.default(100),
   })
