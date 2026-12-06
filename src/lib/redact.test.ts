@@ -1,5 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { REDACTED, redact } from "./redact";
+import { REDACTED, redact, sanitizeErrorMessage } from "./redact";
+
+describe("sanitizeErrorMessage", () => {
+  // AC6 (R41): drizzle appends the statement parameters to its message.
+  it("drops the params part of a failed query's message, keeping the SQL", () => {
+    expect(
+      sanitizeErrorMessage('Failed query: select 1 where "email" = $1\nparams: a@b.in,x\ny'),
+    ).toBe(`Failed query: select 1 where "email" = $1\nparams: ${REDACTED}`);
+  });
+
+  // AC6 (R41)
+  it("drops the value pg quotes in an invalid-input message", () => {
+    expect(sanitizeErrorMessage('invalid input syntax for type uuid: "a@b.in"')).toBe(
+      `invalid input syntax for type uuid: ${REDACTED}`,
+    );
+  });
+
+  // AC6 (R41): a library message quoting an address.
+  it("drops e-mail addresses anywhere in a message", () => {
+    expect(sanitizeErrorMessage("no user for Owner.X+1@Example.co.in (sign-in)")).toBe(
+      `no user for ${REDACTED} (sign-in)`,
+    );
+  });
+
+  // AC6
+  it("leaves an ordinary message unchanged", () => {
+    expect(sanitizeErrorMessage('duplicate key value violates unique constraint "u_key"')).toBe(
+      'duplicate key value violates unique constraint "u_key"',
+    );
+  });
+});
+
+describe("redact of errors carrying statement values", () => {
+  // AC6 (R41): value-bearing fields go, naming fields stay, also in a cause.
+  it("drops params and detail at any depth of cause and sanitises message and stack", () => {
+    const cause = Object.assign(new Error("duplicate key"), {
+      code: "23505",
+      constraint: "users_email_unique",
+      detail: "Key (email)=(a@b.in) already exists.",
+      hint: "h",
+    });
+    const error = Object.assign(
+      new Error("Failed query: insert $1\nparams: a@b.in,hash-9", { cause }),
+      {
+        query: "insert $1",
+        params: ["a@b.in", "hash-9"],
+      },
+    );
+    const out = redact({ err: error }) as { err: Record<string, unknown> };
+    const text = JSON.stringify(out);
+    expect(text).not.toMatch(/a@b\.in|hash-9/);
+    expect(out.err).toMatchObject({
+      query: "insert $1",
+      message: `Failed query: insert $1\nparams: ${REDACTED}`,
+    });
+    expect(out.err.stack).toMatch(/^Error: Failed query: insert \$1/);
+    expect(out.err.cause).toMatchObject({ code: "23505", constraint: "users_email_unique" });
+    expect(out.err.cause).not.toHaveProperty("detail");
+  });
+});
 
 describe("redact", () => {
   // AC6
