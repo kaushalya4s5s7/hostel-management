@@ -193,8 +193,9 @@ F14 AC: `maintenance` holds no `resident.view`, `document.identity.view`, `ledge
 
 ## 3.6 Error model
 
-Route handlers return `{"error": "<message>", "code": "<ERROR_CODE>", "details"?: {...}}`.
-Server actions return the `Result` failure shape (§3.2). Both use the same codes:
+Route handlers return `{"error": {"code": "<ERROR_CODE>", "message": "<message>", "details"?: {...}}}`
+(spec `foundation` AC7; `src/server/errors.ts` `route()`). Server actions return the `Result`
+failure shape (§3.2) through `action()`. Both use the same codes:
 
 | Code | HTTP (routes) | When |
 |---|---|---|

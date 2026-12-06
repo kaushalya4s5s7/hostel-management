@@ -1,0 +1,125 @@
+import "server-only";
+import { unstable_rethrow } from "next/navigation";
+import { z } from "zod";
+import { requestLogger } from "./logger";
+
+/**
+ * Stable error codes and their HTTP status (doc 03 §3.6). Features add their specific conflict
+ * codes (`BED_UNAVAILABLE`, …: 409) and `PLAN_LIMIT_*` codes (403) here.
+ */
+const ERROR_STATUS = {
+  VALIDATION_FAILED: 400,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  ORG_READ_ONLY: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  RATE_LIMITED: 429,
+  INTERNAL: 500,
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_STATUS;
+export type FieldErrors = Record<string, string[]>;
+
+export type Result<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { code: ErrorCode; message: string; fieldErrors?: FieldErrors } };
+
+/** What the user sees for anything unexpected; the detail goes only to the log. */
+export const GENERIC_MESSAGE = "Something went wrong. Please try again.";
+const VALIDATION_MESSAGE = "Some fields need attention.";
+
+export function statusOf(code: ErrorCode): number {
+  return ERROR_STATUS[code];
+}
+
+/** An expected failure with a user-facing, plain-language message (PRD §11). */
+export class AppError extends Error {
+  override name = "AppError";
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly fieldErrors?: FieldErrors,
+  ) {
+    super(message);
+  }
+}
+
+type Failure = Extract<Result<never>, { ok: false }>["error"];
+
+/** Classify any thrown value. Next.js control flow (redirect, notFound) is rethrown untouched. */
+async function toFailure(error: unknown, where: string): Promise<Failure> {
+  unstable_rethrow(error);
+  if (error instanceof AppError) {
+    return error.fieldErrors
+      ? { code: error.code, message: error.message, fieldErrors: error.fieldErrors }
+      : { code: error.code, message: error.message };
+  }
+  if (error instanceof z.ZodError) {
+    return {
+      code: "VALIDATION_FAILED",
+      message: VALIDATION_MESSAGE,
+      fieldErrors: fieldErrorsOf(error),
+    };
+  }
+  const log = await requestLogger();
+  log.error({ err: error, reason: "INTERNAL" }, `unexpected error in ${where}`);
+  return { code: "INTERNAL", message: GENERIC_MESSAGE };
+}
+
+/** Field errors keyed by path; errors on the whole input go under `_form`. */
+function fieldErrorsOf(error: z.ZodError): FieldErrors {
+  const { formErrors, fieldErrors } = z.flattenError(error);
+  const result: FieldErrors = {};
+  for (const [key, messages] of Object.entries(fieldErrors)) {
+    if (Array.isArray(messages) && messages.length > 0) result[key] = messages as string[];
+  }
+  if (formErrors.length > 0) result._form = formErrors;
+  return result;
+}
+
+/**
+ * Wrap a server action body: parse the input with the module's Zod schema, run the handler and
+ * always resolve to a `Result` (doc 03 §3.2).
+ */
+export function action<S extends z.ZodType, T>(
+  schema: S,
+  handler: (input: z.output<S>) => Promise<T>,
+): (input: unknown) => Promise<Result<T>> {
+  return async (input) => {
+    try {
+      const parsed = schema.safeParse(input);
+      if (!parsed.success) {
+        return {
+          ok: false,
+          error: {
+            code: "VALIDATION_FAILED",
+            message: VALIDATION_MESSAGE,
+            fieldErrors: fieldErrorsOf(parsed.error),
+          },
+        };
+      }
+      return { ok: true, data: await handler(parsed.data) };
+    } catch (error) {
+      return { ok: false, error: await toFailure(error, "server action") };
+    }
+  };
+}
+
+/** Wrap a route handler: failures become `{"error":{"code","message","details"?}}` (doc 03 §3.6). */
+export function route<Ctx = void>(
+  handler: (request: Request, ctx: Ctx) => Promise<Response>,
+): (request: Request, ctx: Ctx) => Promise<Response> {
+  return async (request, ctx) => {
+    try {
+      return await handler(request, ctx);
+    } catch (error) {
+      const { code, message, fieldErrors } = await toFailure(error, "route handler");
+      const body = fieldErrors ? { code, message, details: fieldErrors } : { code, message };
+      return Response.json(
+        { error: body },
+        { status: statusOf(code), headers: { "cache-control": "no-store" } },
+      );
+    }
+  };
+}
