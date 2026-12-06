@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { eq, like, or } from "drizzle-orm";
 import { z } from "zod";
+import { throttleAddress } from "@/lib/client-ip";
 import { recordAudit } from "../audit/record";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
@@ -72,7 +73,7 @@ async function limitSignUps(
 ): Promise<void> {
   const result = await hitThrottle(
     database,
-    throttleKey("sign-up", clientIp),
+    throttleKey("sign-up", clientIp === null ? null : throttleAddress(clientIp)),
     { max, windowSeconds: 3600 },
     now,
   );

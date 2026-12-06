@@ -6,15 +6,22 @@ const PASSWORD = "blue mango rides daily";
 
 /** The newest password reset code captured for `email` (dev mailbox, AC17). */
 async function resetCode(page: Page, email: string): Promise<string> {
-  await page.goto("/dev/mailbox");
-  const message = page
-    .getByRole("article")
-    .filter({ hasText: email })
-    .filter({ hasText: "password reset code" })
-    .first();
-  const code = /Your code is ([0-9]{6})/.exec((await message.textContent()) ?? "")?.[1];
-  if (!code) throw new Error(`no reset code captured for ${email}`);
-  return code;
+  // The reset code is mailed after the response (no timing oracle), so it may land a moment
+  // after the reset page shows: reload the mailbox until it is there.
+  let code: string | undefined;
+  await expect(async () => {
+    await page.goto("/dev/mailbox");
+    const message = page
+      .getByRole("article")
+      .filter({ hasText: email })
+      .filter({ hasText: "password reset code" })
+      .first();
+    code = /Your code is ([0-9]{6})/.exec(
+      (await message.textContent({ timeout: 1000 })) ?? "",
+    )?.[1];
+    expect(code, `no reset code captured for ${email}`).toBeDefined();
+  }).toPass({ timeout: 10_000 });
+  return code ?? "";
 }
 
 /** A page in a browser context of its own: own cookies, own rate-limit bucket. */

@@ -76,6 +76,11 @@ function freshIp(): string {
   return `10.${(n >> 8) & 255}.${n & 255}.${Number.parseInt(run.slice(0, 2), 16)}`;
 }
 
+/** An IPv6 /64 of its own for each test (the interface half is up to the caller). */
+function freshIpv6Prefix(): string {
+  return `2001:db8:${run.slice(0, 4)}:${next().toString(16)}`;
+}
+
 const PASSWORD = "blue mango rides daily";
 
 /** A verified user with a password and no membership: not privileged. */
@@ -174,6 +179,15 @@ describe("sign-in (AC4)", () => {
     expect(unknown.status).toBe(401);
     expect(wrong.status).toBe(unknown.status);
     expect(await wrong.json()).toEqual(await unknown.json());
+    // Nor through the headers: no cookie, no Retry-After, the same content type for both.
+    for (const response of [unknown, wrong]) {
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(response.headers.get("retry-after")).toBeNull();
+    }
+    expect(unknown.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(wrong.headers.get("content-type")).toBe(unknown.headers.get("content-type"));
+    const names = (response: Response) => [...response.headers.keys()].sort();
+    expect(names(wrong)).toEqual(names(unknown));
   });
 
   // AC4
@@ -262,6 +276,19 @@ describe("sign-in (AC4)", () => {
       );
     for (let n = 1; n <= 5; n++) expect((await attempt(n, `wrong try ${n} xx`)).status).toBe(401);
     expect((await attempt(6, PASSWORD)).status).toBe(429);
+  });
+
+  // AC4 (review B1): failures from anywhere in one IPv6 /64 count against one counter.
+  it("counts failed sign-ins from one IPv6 /64 together", async () => {
+    const email = freshEmail();
+    await createUser(email);
+    const prefix = freshIpv6Prefix();
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const ip = `${prefix}:${attempt.toString(16)}::${attempt}`;
+      expect((await signIn(email, `wrong v6 attempt ${attempt}`, ip)).status).toBe(401);
+    }
+    expect((await signIn(email, PASSWORD, `${prefix}::beef`)).status).toBe(429);
+    expect((await signIn(email, PASSWORD, `${freshIpv6Prefix()}::1`)).status).toBe(200);
   });
 
   // AC4: the key is account + IP: another address, or another account, is not blocked.
@@ -547,6 +574,33 @@ describe("password reset by email code (AC5)", () => {
     expect(sent.some((m) => m.email === unknown)).toBe(false);
   });
 
+  // AC5 (review): the response must not wait for the mail, or its timing tells a real account
+  // (a code is sent) from an unknown one (nothing is sent).
+  it("answers a reset request without waiting for the code to be mailed", async () => {
+    let release = () => {};
+    const mailerDone = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slowMailer: typeof sendCode = async (message) => {
+      sent.push(message);
+      await mailerDone;
+    };
+    const slowAuth = createAuth({ database, config, sendCode: slowMailer, logger });
+    const email = freshEmail();
+    await createUser(email);
+    const timedOut = new Promise<"timed out">((resolve) =>
+      setTimeout(() => resolve("timed out"), 3000),
+    );
+    const response = await Promise.race([
+      post(slowAuth, "/email-otp/request-password-reset", { email }, freshIp()),
+      timedOut,
+    ]);
+    release();
+    expect(response).not.toBe("timed out");
+    expect((response as Response).status).toBe(200);
+    expect(lastCodeFor(email, "forget-password")).toMatch(/^[0-9]{6}$/);
+  });
+
   // AC5: a valid code sets the new password (policy applied) and ends every session.
   it("sets the new password with a valid code and deletes every session", async () => {
     const email = freshEmail();
@@ -631,5 +685,45 @@ describe("sign-up rate limit (signUpOwner RATE_LIMITED)", () => {
     await expect(signUpOwner(input(), { ...deps, clientIp: freshIp() })).resolves.toMatchObject({
       slug: expect.any(String),
     });
+  });
+
+  // AC4 (review B1): one IPv6 client controls a whole /64, so the limit counts the /64.
+  it("counts two IPv6 addresses in one /64 as one address, and another /64 apart", async () => {
+    const prefix = freshIpv6Prefix();
+    const input = () => ({
+      name: "Asha Rao",
+      email: freshEmail("signup6"),
+      password: PASSWORD,
+      orgName: `Limit6 PG ${run} ${next()}`,
+    });
+    const deps = { auth, database, logger, maxSignUpsPerHour: 2 };
+    await signUpOwner(input(), { ...deps, clientIp: `${prefix}::1` });
+    await signUpOwner(input(), { ...deps, clientIp: `${prefix}:0:0:0:2` });
+    const error = await signUpOwner(input(), {
+      ...deps,
+      clientIp: `${prefix}:aaaa:bbbb:cccc:dddd`,
+    }).catch((e: unknown) => e);
+    expect((error as AppError).code).toBe("RATE_LIMITED");
+    await expect(
+      signUpOwner(input(), { ...deps, clientIp: `${freshIpv6Prefix()}::1` }),
+    ).resolves.toMatchObject({ slug: expect.any(String) });
+  });
+
+  // AC4 (review B1): an IPv4-mapped IPv6 address is the same client as the IPv4 address.
+  it("counts ::ffff:a.b.c.d as a.b.c.d", async () => {
+    const ip = freshIp();
+    const input = () => ({
+      name: "Asha Rao",
+      email: freshEmail("signup-mapped"),
+      password: PASSWORD,
+      orgName: `Mapped PG ${run} ${next()}`,
+    });
+    const deps = { auth, database, logger, maxSignUpsPerHour: 2 };
+    await signUpOwner(input(), { ...deps, clientIp: ip });
+    await signUpOwner(input(), { ...deps, clientIp: `::ffff:${ip}` });
+    const error = await signUpOwner(input(), { ...deps, clientIp: `::FFFF:${ip}` }).catch(
+      (e: unknown) => e,
+    );
+    expect((error as AppError).code).toBe("RATE_LIMITED");
   });
 });

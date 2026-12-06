@@ -14,6 +14,30 @@ function forwardedHeader(response: Response, name: string): string | null {
   return response.headers.get(`x-middleware-request-${name}`);
 }
 
+/**
+ * The headers the app receives after the proxy, applied the way Next's router does
+ * (`resolve-routes.js`): with `x-middleware-override-headers`, every request header not in that
+ * list is deleted and each listed one takes its `x-middleware-request-<name>` value.
+ */
+function downstreamHeaders(sent: Record<string, string>, response: Response): Headers {
+  const override = response.headers.get("x-middleware-override-headers");
+  const result = new Headers(sent);
+  if (override === null) return result;
+  const names = new Set(
+    override
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean),
+  );
+  for (const name of [...result.keys()]) if (!names.has(name)) result.delete(name);
+  for (const name of names) {
+    const value = response.headers.get(`x-middleware-request-${name}`);
+    if (value === null) result.delete(name);
+    else result.set(name, value);
+  }
+  return result;
+}
+
 function run(headers: Record<string, string> = {}, path = "/some/page") {
   return proxy(new NextRequest(`https://hostel.test${path}`, { headers }));
 }
@@ -149,11 +173,10 @@ describe("proxy: client address", () => {
 
   // AC4: the per account + IP limit keys on the address the edge saw, never a forged header.
   it("forwards the client address from x-forwarded-for and overwrites a forged header", () => {
-    const response = run({
-      "x-forwarded-for": "10.0.0.1, 203.0.113.7",
-      "x-hm-client-ip": "198.51.100.66",
-    });
+    const sent = { "x-forwarded-for": "10.0.0.1, 203.0.113.7", "x-hm-client-ip": "198.51.100.66" };
+    const response = run(sent);
     expect(forwardedHeader(response, "x-hm-client-ip")).toBe("203.0.113.7");
+    expect(downstreamHeaders(sent, response).get("x-hm-client-ip")).toBe("203.0.113.7");
   });
 
   // AC4
@@ -165,7 +188,16 @@ describe("proxy: client address", () => {
 
   // AC4: without a usable chain the forged value is removed, not passed on.
   it("removes a forged header when no address can be resolved", () => {
-    const response = run({ "x-hm-client-ip": "198.51.100.66" });
+    const sent = { "x-hm-client-ip": "198.51.100.66", "x-forwarded-for": "not-an-ip" };
+    const response = run(sent);
     expect(forwardedHeader(response, "x-hm-client-ip")).toBeNull();
+    // The app's request really lacks it: the proxy overrides the request headers (the list is
+    // there and carries the proxy's own headers), and the forged name is not in it.
+    const override = response.headers.get("x-middleware-override-headers") ?? "";
+    expect(override.split(",")).toContain("x-request-id");
+    expect(override.split(",")).not.toContain("x-hm-client-ip");
+    const downstream = downstreamHeaders(sent, response);
+    expect(downstream.has("x-hm-client-ip")).toBe(false);
+    expect(downstream.get("x-request-id")).toBe(response.headers.get("x-request-id"));
   });
 });

@@ -9,6 +9,7 @@ import {
   isAPIError,
 } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { emailOTP } from "better-auth/plugins";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
@@ -63,6 +64,21 @@ export interface AuthDependencies {
   clock?: Clock;
   /** Parent of the per-request logger; defaults to the process logger. */
   logger?: Logger;
+  /** Runs a task after the response; defaults to `afterResponse`. */
+  runInBackground?: (task: Promise<unknown>) => void;
+}
+
+/**
+ * Keeps `task` running after the response is sent: Next's `after()` inside a request, so the
+ * runtime waits for it; outside one (scripts, tests) the task simply runs on. The caller
+ * handles the task's errors.
+ */
+export function afterResponse(task: Promise<unknown>): void {
+  try {
+    after(task);
+  } catch {
+    // Outside a request scope: nothing to extend, the promise is already running.
+  }
 }
 
 /** Upper bound the library checks before hashing; the policy's own maximum (128) is stricter. */
@@ -142,6 +158,7 @@ export function createAuth({
   sendCode,
   clock = systemClock,
   logger: parentLogger,
+  runInBackground = afterResponse,
 }: AuthDependencies) {
   const log = () => requestLogger(parentLogger);
   const signInRule = {
@@ -445,8 +462,16 @@ export function createAuth({
         disableSignUp: true,
         overrideDefaultEmailVerification: true,
         sendVerificationOTP: async ({ email, otp, type }) => {
-          if (type === "email-verification" || type === "forget-password") {
+          if (type === "email-verification") {
             await sendCode({ email, code: otp, purpose: type });
+          } else if (type === "forget-password") {
+            // A reset code goes out only for a real account: awaiting the mailer would make
+            // that response slower than an unknown email's, telling them apart (AC5).
+            runInBackground(
+              sendCode({ email, code: otp, purpose: type }).catch(async () => {
+                (await log()).error({ reason: "mail.send_failed" }, "reset code not sent");
+              }),
+            );
           }
         },
       }),

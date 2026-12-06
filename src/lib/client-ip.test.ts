@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CLIENT_IP_HEADER, clientIpFromForwardedFor } from "./client-ip";
+import { getIP } from "better-auth/api";
+import { CLIENT_IP_HEADER, clientIpFromForwardedFor, throttleAddress } from "./client-ip";
 
 describe("clientIpFromForwardedFor", () => {
   // AC4: per account + IP limits need the real client address behind the edge.
@@ -31,5 +32,41 @@ describe("clientIpFromForwardedFor", () => {
 
   it("names a header the proxy owns", () => {
     expect(CLIENT_IP_HEADER).toBe("x-hm-client-ip");
+  });
+});
+
+describe("throttleAddress", () => {
+  // AC4: one IPv6 client controls a whole /64, so per-address limits count the /64.
+  it("puts two addresses in one IPv6 /64 in one bucket", () => {
+    expect(throttleAddress("2001:db8:1:2::1")).toBe(throttleAddress("2001:db8:1:2:ffff:abcd:0:9"));
+    expect(throttleAddress("2001:DB8:1:2::1")).toBe(throttleAddress("2001:db8:1:2::1"));
+  });
+
+  // AC4
+  it("keeps different IPv6 /64s apart", () => {
+    expect(throttleAddress("2001:db8:1:2::1")).not.toBe(throttleAddress("2001:db8:1:3::1"));
+  });
+
+  // AC4: an IPv4-mapped IPv6 address is that IPv4 client.
+  it("treats an IPv4-mapped IPv6 address as the IPv4 address", () => {
+    expect(throttleAddress("::ffff:1.2.3.4")).toBe("1.2.3.4");
+    expect(throttleAddress("1.2.3.4")).toBe("1.2.3.4");
+  });
+
+  // AC4: sign-in (Better Auth's getIP) and sign-up must count the same client the same way.
+  it("matches Better Auth's own normalisation", () => {
+    const options = { advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } } };
+    for (const address of [
+      "203.0.113.7",
+      "::ffff:1.2.3.4",
+      "::ffff:0102:0304",
+      "2001:db8::1",
+      "2001:DB8:aa:bb:cc:dd:ee:ff",
+      "fe80::1",
+      "::1",
+    ]) {
+      const viaLibrary = getIP(new Headers({ [CLIENT_IP_HEADER]: address }), options);
+      expect(throttleAddress(address), address).toBe(viaLibrary);
+    }
   });
 });
