@@ -189,7 +189,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** Double clicks, retries and duplicate callbacks are safe by construction.
 
 ## ADR-009: Payment provider adapter: simulated provider + Razorpay test mode
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-06, grilling Q4: both back-ends ship in Phase 1)
 - **Derived from:** doc 01 F8, N11, §1.4 (no live merchant account), A4; doc 05 §5.4
 - **Context:** F8 needs online payment with provider confirmation; a live merchant account
   needs KYC (A4).
@@ -198,8 +198,28 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   success, failure, duplicate) and `razorpay` (test mode, when keys are set). Payment success
   comes only from a verified webhook; offline payments are recorded by authorised staff. One
   contract test suite runs against both (P17).
-- **Alternatives:** Stripe (weaker UPI support in India); offline only (fails F8.1).
-- **Consequences:** The full online flow is demonstrable without real money.
+  - **Selection:** `PAYMENT_PROVIDER=simulated` is the default (demo and CI always work).
+    `razorpay` requires `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `PAYMENT_WEBHOOK_SECRET`;
+    boot-time Zod validation fails if any is missing, and **rejects key ids that don't start
+    with `rzp_test_`** so Phase 1 can never take real money by accident.
+  - **Tenant routing:** the order's `notes` carry `org_id` and our `payment_id`; after HMAC
+    verification the webhook handler uses them to enter `withTenant` (ADR-005) and match the
+    payment.
+  - **Tests:** the contract suite runs on every CI build against the simulated provider and
+    against recorded Razorpay webhook fixtures signed with a test secret (no network). A
+    separate manual script, `pnpm sandbox:razorpay`, exercises the real test gateway; it isn't
+    part of `verify.sh`, so CI never depends on a third party.
+  - **Account model:** Phase 1 uses one platform-level test account. The live upgrade is per-org
+    merchant credentials (encrypted at rest) or Razorpay Route, a new adapter configuration with
+    no change to payment or ledger logic.
+- **Why both (derived):** F8 asks for provider-confirmed online payment; a real gateway proves
+  the adapter, signatures and webhook state machine against a real provider (doc 05 §5.4),
+  while the simulated one keeps the demo independent of third parties (A4). Chosen by the human
+  in grilling Q4.
+- **Alternatives:** Simulated only (less work, but the adapter is unproven against a real
+  gateway); Stripe (weaker UPI support in India); offline only (fails F8.1).
+- **Consequences:** The full online flow is demonstrable without real money, on a simulated
+  and a real test gateway; live mode is a credentials change once KYC exists.
 
 ## ADR-010: Background jobs = DB outbox + scheduled runner
 - **Status:** Proposed

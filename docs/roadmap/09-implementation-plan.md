@@ -113,7 +113,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `MAIL_BACKEND` / `MAIL_FROM` | `console` / — | `ses` in production | 1, 11 |
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |
 | `PAYMENT_WEBHOOK_SECRET` | — (required) | HMAC secret for webhooks | 6 |
-| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys (optional) | 6 |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys; required when `PAYMENT_PROVIDER=razorpay`; `rzp_test_` prefix enforced | 6 |
 | `APPROVAL_THRESHOLD_PAISE` | `2500000` | Second approver at/above ₹25,000 (doc 02 §2.10) | 6, 7 |
 | `JOB_RUNNER_SECRET` | — (required) | Auth for `/api/jobs/run` | 5 |
 | `JOB_BATCH_SECONDS` | `40` | Max work per runner call (< 60 s platform limit, doc 02 §2.4) | 5 |
