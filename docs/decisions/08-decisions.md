@@ -419,3 +419,17 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   the sign-in page (friction for evaluators, no security gain on demo data).
 - **Consequences:** Revocation logs the user out of every organisation once. The demo org is a
   deliberate MFA hole, bounded by having no path to real tenants.
+- **Amendment (2026-12-07, identity-and-access-07): invitation links carry the organisation
+  id.** Acceptance happens before anyone is known to belong to the organisation, so the
+  invitation can't be found through `withTenant` (which needs the organisation) or `withUser`
+  (the invitee may have no account). Rather than a token-hash RLS policy or a SECURITY DEFINER
+  lookup, the token is `<orgId>.<secret>` (secret = 32 random bytes, base64url) and only the
+  SHA-256 hash of the whole token is stored. Acceptance opens `withTenant` on the id from the
+  link and matches the hash there, under the ordinary `tenant_isolation` policy, the same shape
+  as the payment webhook in ADR-005 (organisation from the payload, then match under RLS). The
+  id is not secret and grants nothing: a forged or altered id finds no hash. No RLS change, no
+  migration. Acceptance claims the row with a conditional update (`accepted_at IS NULL`, not
+  revoked, `expires_at` after the Clock's now), so concurrent acceptances create one
+  membership; attempts are counted per client address in `auth_throttles`. An existing account
+  that accepts owner or admin gets its sessions capped at `PRIVILEGED_SESSION_HOURS` after their
+  creation (never extending an earlier cap), like a privileged sign-in.

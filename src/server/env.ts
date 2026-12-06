@@ -56,6 +56,9 @@ const schema = z
       .regex(/^[0-9]$/, { error: "must be a digit 0-9" })
       .transform(Number)
       .default(0),
+    // Invitation acceptance attempts per client address and window (stored in the database).
+    INVITE_ACCEPT_MAX_ATTEMPTS: positiveInt.default(10),
+    INVITE_ACCEPT_WINDOW_MINUTES: positiveInt.default(15),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

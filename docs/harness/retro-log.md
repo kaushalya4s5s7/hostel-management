@@ -336,3 +336,14 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** the helper compares with `lower($1)` and asserts exactly one row changed, so
   a silent no-op can't pass. Rule: any test that finds a user by e-mail outside the app's own
   API normalises the address the way `auth.ts` does (trim + lower-case).
+
+### R38: `git stash drop` after a conflicted pop discarded a page the merge had replaced
+- **Problem (identity-and-access-07):** to merge the feature branch into a worktree with
+  uncommitted work, the work was stashed (`-u`), the branch merged, and the stash popped. Ticket
+  05 had added a placeholder at the same path as an untracked page of this ticket, so the pop
+  kept the stash ("already exists, no checkout") and left the placeholder in place; the stash
+  was then dropped, losing the page. It was recovered from the dangling stash commit's third
+  parent (`git fsck`, `git show <commit>^3:<path>`).
+- **Permanent fix:** commit work in progress on the ticket branch before merging another branch
+  into it (amend or squash later), never stash across a merge. If a pop reports a kept stash,
+  read every "already exists" line before dropping it.
