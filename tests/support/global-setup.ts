@@ -1,28 +1,41 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
-import { testDatabaseUrl } from "./database";
+import { bootstrapRoles } from "../../scripts/db/bootstrap";
+import { adminDatabaseUrl, migratorDatabaseUrl, testRolePasswords } from "./database";
 
 /**
- * Once per test run: empty the test database and apply every committed migration, so each run
- * proves the migrations build the schema from nothing (AC8).
+ * Once per test run: empty the test database, bootstrap the roles and apply every committed
+ * migration as `migrator`, the way a deploy does. Each run proves the migrations build the
+ * schema from nothing (AC8) under the production role layout (AC9).
  */
 export default async function setup(): Promise<void> {
-  const client = new Client({ connectionString: testDatabaseUrl(), connectionTimeoutMillis: 3000 });
+  const admin = new Client({ connectionString: adminDatabaseUrl(), connectionTimeoutMillis: 3000 });
   try {
-    await client.connect();
+    await admin.connect();
   } catch {
     throw new Error(
       "Test database unreachable. Start it with `docker compose up -d --wait` " +
-        "(or set TEST_DATABASE_URL).",
+        "(or set TEST_DATABASE_ADMIN_URL).",
     );
   }
   try {
-    await client.query("drop schema if exists drizzle cascade");
-    await client.query("drop schema if exists public cascade");
-    await client.query("create schema public");
-    await migrate(drizzle({ client }), { migrationsFolder: "drizzle" });
+    await admin.query("drop schema if exists drizzle cascade");
+    await admin.query("drop schema if exists public cascade");
+    await admin.query("create schema public");
+    await bootstrapRoles(admin, {
+      migratorPassword: testRolePasswords.migrator,
+      appPassword: testRolePasswords.app,
+    });
   } finally {
-    await client.end();
+    await admin.end();
+  }
+
+  const migrator = new Client({ connectionString: migratorDatabaseUrl() });
+  await migrator.connect();
+  try {
+    await migrate(drizzle({ client: migrator }), { migrationsFolder: "drizzle" });
+  } finally {
+    await migrator.end();
   }
 }

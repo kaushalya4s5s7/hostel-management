@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { envKeys, parseEnv } from "./env";
 
@@ -120,6 +121,27 @@ describe("parseEnv", () => {
   });
 });
 
+/**
+ * Every environment variable the code reads (AC2): the app schema plus tooling read directly
+ * via `process.env` (scripts, drizzle config). Platform- and test-only variables are excluded.
+ */
+function variablesReadByCode(): Set<string> {
+  const NOT_CONFIGURATION = new Set(["NEXT_RUNTIME", "NODE_ENV", "CI"]);
+  const files = [
+    "drizzle.config.ts",
+    ...readdirSync("src", { recursive: true, encoding: "utf8" }).map((f) => join("src", f)),
+    ...readdirSync("scripts", { recursive: true, encoding: "utf8" }).map((f) => join("scripts", f)),
+  ].filter((f) => /\.(ts|tsx|mjs|js)$/.test(f) && !/\.test\.tsx?$/.test(f));
+  const found = new Set<string>(envKeys);
+  for (const file of files) {
+    for (const match of readFileSync(file, "utf8").matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)) {
+      const name = match[1] ?? "";
+      if (!NOT_CONFIGURATION.has(name) && !name.startsWith("TEST_")) found.add(name);
+    }
+  }
+  return found;
+}
+
 describe(".env.example", () => {
   const lines = readFileSync(".env.example", "utf8")
     .split("\n")
@@ -127,9 +149,14 @@ describe(".env.example", () => {
     .filter((line) => line !== "" && !line.startsWith("#"));
 
   // AC2
-  it("lists exactly the variables the schema declares", () => {
+  it("lists exactly the variables the code reads", () => {
     const keys = lines.map((line) => line.split("=")[0]);
-    expect([...keys].sort()).toEqual([...envKeys].sort());
+    expect([...keys].sort()).toEqual([...variablesReadByCode()].sort());
+  });
+
+  // AC2: the scan itself sees tooling variables, not just the app schema.
+  it("finds variables read outside the env module", () => {
+    expect(variablesReadByCode()).toContain("MIGRATION_DATABASE_URL");
   });
 
   // AC2

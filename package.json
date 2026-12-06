@@ -15,8 +15,9 @@
     "verify": "scripts/verify.sh",
     "db:up": "docker compose up -d --wait",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:drift": "scripts/db/check-drift.sh"
+    "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
+    "db:drift": "scripts/db/check-drift.sh",
+    "db:bootstrap": "node --env-file-if-exists=.env.local scripts/db/bootstrap.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

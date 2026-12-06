@@ -24,10 +24,10 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/instrumentation.ts` | Server start-up hook; on Node.js calls `src/server/startup.ts` (env check, exit on failure) |
 | `src/app/api/health/` | `GET /api/health`: liveness, no dependency checks |
 | `src/app/api/ready/` | `GET /api/ready`: 200/503 from `src/server/health/readiness.ts` |
-| `src/server/db/` | Drizzle schema (`schema.ts`), pooled client (`client.ts`), `checkDatabase()` (`health.ts`) |
+| `src/server/db/` | Drizzle schema (`schema.ts`), pooled client (`client.ts`), `withTenant()` (`tenant.ts`), `checkDatabase()` (`health.ts`) |
 | `src/server/health/` | Readiness service: every dependency `/api/ready` reports on |
 | `drizzle/` | Committed migrations, generated from `src/server/db/schema.ts`; never edited once applied |
-| `compose.yaml`, `scripts/db/` | Local Postgres 16 (port 5433, databases `hostel` and `hostel_test`), drift check, DB ping |
+| `compose.yaml`, `scripts/db/` | Local Postgres 16 (port 5433, databases `hostel` and `hostel_test`), role bootstrap (`bootstrap.ts`), drift check, DB ping |
 | `src/server/env.ts` | The one validated configuration module (Zod); `.env.example` mirrors its keys |
 | `src/server/errors.ts` | `Result<T>`, error codes → HTTP status, `AppError`, `action()` and `route()` wrappers |
 | `src/server/logger.ts` | pino JSON lines through `redact()` (objects and child bindings), `requestLogger()` bound to the request id |
@@ -37,7 +37,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/lib/redact.ts` | `redact()`: sensitive fields (any case, compound names, arrays, errors) → `[redacted]`; used by the logger and audit |
 | `src/lib/request-id.ts` | Request-id header name and validation (shared by proxy and logger) |
 | `tests/support/` | Test-only stand-ins (`server-only`), the test database URL, global setup (reset + migrate) |
-| `tests/db/` | Integration tests against the real test database |
+| `tests/db/` | Integration tests against the real test database (as `app_rw`; catalogue checks as admin) |
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |
 | `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, migration drift, Vitest (exit 3 if the test database is down) |
 | `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
@@ -75,6 +75,7 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
 | A layer rule | `.dependency-cruiser.cjs` and the table above |
 | Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |
+| A new tenant table | Give it `org_id`; in the same migration enable + force RLS and add the `tenant_isolation` policy (copy `drizzle/0002_tenant_isolation.sql`); `tests/db/roles.test.ts` fails otherwise |
 | The database schema | `src/server/db/schema.ts`, then `pnpm db:generate --name <change>`; commit `drizzle/` (verify fails on drift) |
 | Add an environment variable | `src/server/env.ts` schema, `.env.example`, README table, doc 09 §9.5 |
 | Hook behaviour | `.claude/hooks/*.py` and `tests/harness/` |

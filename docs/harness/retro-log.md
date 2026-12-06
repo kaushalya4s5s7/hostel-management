@@ -75,3 +75,12 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** stop servers with `pkill -f "next-server|next start"` and check the port
   (`lsof -iTCP:<port> -sTCP:LISTEN`) before trusting a manual probe. The evaluator agent starts
   its own server on a fresh port.
+
+### R10: a query on the pool inside a transaction deadlocks
+- **Problem:** the first RLS tests timed out: the handlers inside `withTenant` queried the
+  single-connection pool instead of the transaction, and waited for the connection the
+  transaction held. In production (`DB_POOL_MAX` 3) the same bug runs the query **outside the
+  tenant** and, under load, deadlocks.
+- **Permanent fix:** AGENTS.md convention (inside `withTenant`, only `tx`); the RLS tests use a
+  one-connection pool, which turns this mistake into an immediate timeout instead of a
+  production incident.

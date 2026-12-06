@@ -8,6 +8,20 @@
       "when": 1796556591694,
       "tag": "0000_organizations",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796556971393,
+      "tag": "0001_audit_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796556971778,
+      "tag": "0002_tenant_isolation",
+      "breakpoints": true
     }
   ]
 }

@@ -47,6 +47,9 @@ its folder.
 ## Conventions
 - Pages, components and route handlers are thin. Business rules live in `src/server/<module>`;
   `.dependency-cruiser.cjs` enforces the layers.
+- Tenant data is read and written only inside `withTenant(ctx, (tx) => …)`, and only through
+  `tx`: a query on `db()` inside the callback runs outside the tenant (and with `DB_POOL_MAX`
+  connections it can deadlock waiting for the one the transaction holds).
 - Use the glossary's words in code, tests, commits and docs.
 - Every limit and toggle comes from env via one validated module (README config table).
 - Behaviour beyond the PRD is tagged **[added]** and registered in doc 01 §1.6.

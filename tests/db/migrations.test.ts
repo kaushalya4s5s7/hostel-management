@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../support/database";
+import { adminDatabaseUrl as testDatabaseUrl } from "../support/database";
 
 /**
  * The global setup (tests/support/global-setup.ts) drops everything in the test database and

@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigserial,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /**
  * The tenancy root (doc 04 §4.2). Global table: no `org_id`, no RLS; access to an organisation
@@ -16,5 +25,41 @@ export const organizations = pgTable(
   (table) => [
     check("organizations_slug_format", sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check("organizations_name_not_blank", sql`length(btrim(${table.name})) > 0`),
+  ],
+);
+
+/**
+ * The audit trail (doc 04 §4.2.9, N7): one row per mutation, written in the same transaction.
+ * Tenant table: RLS enabled + forced (migration 0002). Append-only (ticket foundation-07).
+ * Actor ids are text because auth user ids are (feature 1); property_id gets its foreign key
+ * when `properties` exists (feature 2).
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    actorUserId: text("actor_user_id"),
+    actorRole: text("actor_role"),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    propertyId: uuid("property_id"),
+    reason: text("reason"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("audit_log_org_entity_idx").on(
+      table.orgId,
+      table.entityType,
+      table.entityId,
+      table.createdAt,
+    ),
+    index("audit_log_org_created_idx").on(table.orgId, table.createdAt),
   ],
 );

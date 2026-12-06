@@ -2,7 +2,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkDatabase, READY_TIMEOUT_MS } from "@/server/db/health";
-import { testDatabaseUrl } from "../support/database";
+import { appDatabaseUrl as testDatabaseUrl } from "../support/database";
 
 describe("checkDatabase", () => {
   // AC4

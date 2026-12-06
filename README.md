@@ -23,8 +23,9 @@ Requirements: Node.js 24, pnpm 9 (`corepack enable`), Python 3 (harness scripts)
 ```bash
 scripts/init.sh        # install dependencies, activate the pre-commit gate
 pnpm db:up             # Postgres 16 in Docker on 127.0.0.1:5433 (hostel, hostel_test)
-cp .env.example .env.local   # then set DATABASE_URL (see below)
-pnpm db:migrate        # apply drizzle/ migrations
+cp .env.example .env.local   # then fill in the URLs below
+pnpm db:bootstrap      # create the migrator and app_rw roles (DATABASE_ADMIN_URL)
+pnpm db:migrate        # apply drizzle/ migrations as migrator (MIGRATION_DATABASE_URL)
 pnpm dev               # http://localhost:3000
 scripts/verify.sh      # the definition of done: prints "verify: GREEN"
 ```
@@ -46,6 +47,8 @@ never in the repository.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DATABASE_URL` | required | Postgres connection as `app_rw`; `sslmode=verify-full` in production |
+| `MIGRATION_DATABASE_URL` | tooling | Postgres as `migrator` (owns the schema); used by `pnpm db:migrate` |
+| `DATABASE_ADMIN_URL`, `MIGRATOR_PASSWORD`, `APP_RW_PASSWORD` | tooling | `pnpm db:bootstrap` creates the two roles; passwords default to the role names on localhost only |
 | `APP_ENV` | `development` | `development` / `test` / `production` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace` |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
@@ -53,3 +56,8 @@ never in the repository.
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.
+
+Local values for the compose database: `DATABASE_URL=postgres://app_rw:app_rw@127.0.0.1:5433/hostel`,
+`MIGRATION_DATABASE_URL=postgres://migrator:migrator@127.0.0.1:5433/hostel`,
+`DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel` (local-only credentials).
+Tests use `hostel_test` and reset it on every run (`TEST_DATABASE_ADMIN_URL` overrides it in CI).
