@@ -20,6 +20,12 @@ const schema = z
       hostname: /.+/,
       error: "must be a postgres:// URL with a host",
     }),
+    // ADR-004: signs session cookies and encrypts Better Auth's own secrets.
+    BETTER_AUTH_SECRET: z.string().min(32, { error: "must be at least 32 characters" }),
+    // The public origin (cookies, trusted origin for CSRF checks); required in production.
+    BETTER_AUTH_URL: z
+      .url({ protocol: /^https?$/, hostname: /.+/, error: "must be an http(s) URL" })
+      .optional(),
     APP_ENV: z.enum(["development", "test", "production"]).default("development"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
     DB_POOL_MAX: positiveInt.default(3),
@@ -32,6 +38,8 @@ const schema = z
     // Doc 02 §2.8: a verification or reset code expires after 10 minutes, an invitation after 7 days.
     OTP_VALID_MINUTES: positiveInt.default(10),
     INVITATION_VALID_DAYS: positiveInt.default(7),
+    // Doc 02 §2.8: a verification or reset code allows 3 attempts, then it is invalid.
+    OTP_MAX_ATTEMPTS: positiveInt.default(3),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
@@ -46,6 +54,10 @@ const schema = z
   .refine((env) => env.APP_ENV !== "production" || env.MAIL_BACKEND === "ses", {
     path: ["MAIL_BACKEND"],
     error: "must be ses when APP_ENV=production",
+  })
+  .refine((env) => env.APP_ENV !== "production" || env.BETTER_AUTH_URL !== undefined, {
+    path: ["BETTER_AUTH_URL"],
+    error: "is required when APP_ENV=production",
   })
   .refine((env) => env.MAIL_BACKEND !== "ses" || env.MAIL_FROM !== undefined, {
     path: ["MAIL_FROM"],
@@ -96,6 +108,7 @@ function ruleOf(issue: z.core.$ZodIssue): string {
     case "invalid_type":
       return POSITIVE_INT;
     case "invalid_format":
+    case "too_small":
     case "custom":
       return issue.message;
     default:

@@ -82,6 +82,30 @@ describe("database roles (ADR-005)", () => {
     );
     expect(Number(rows[0]?.n)).toBeGreaterThan(0);
   });
+
+  // AC15 (identity-and-access): the access tables are tenant tables, so the catalogue check
+  // above covers them; Better Auth's tables and platform roles are global by design (ADR-005).
+  it("memberships, membership_properties and invitations are tenant tables; auth tables are global", async () => {
+    const { rows } = await app.query<{ table_name: string }>(
+      `select table_name from information_schema.columns
+        where table_schema = 'public' and column_name = 'org_id'`,
+    );
+    const tenantTables = rows.map((row) => row.table_name);
+    expect(tenantTables).toEqual(
+      expect.arrayContaining(["memberships", "membership_properties", "invitations"]),
+    );
+    for (const global of [
+      "user",
+      "session",
+      "account",
+      "verification",
+      "two_factor",
+      "rate_limit",
+      "platform_roles",
+    ]) {
+      expect(tenantTables).not.toContain(global);
+    }
+  });
 });
 
 describe("the RLS catalogue check itself", () => {

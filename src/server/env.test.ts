@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { envKeys, parseEnv } from "./env";
 
-const valid = { DATABASE_URL: "postgres://app_rw:s3cr3t-pw@localhost:5432/hostel" };
+const AUTH_SECRET = "test-only-secret-0123456789abcdef-xyz";
+const valid = {
+  DATABASE_URL: "postgres://app_rw:s3cr3t-pw@localhost:5432/hostel",
+  BETTER_AUTH_SECRET: AUTH_SECRET,
+};
+/** What production needs beyond `valid`: verified TLS, SES mail and the public URL. */
+const productionExtras = { BETTER_AUTH_URL: "https://hostel.example" };
 const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
 function errorOf(fn: () => unknown): Error {
@@ -53,6 +59,7 @@ describe("parseEnv", () => {
     const env = parseEnv(valid);
     expect(env).toEqual({
       DATABASE_URL: valid.DATABASE_URL,
+      BETTER_AUTH_SECRET: AUTH_SECRET,
       APP_ENV: "development",
       LOG_LEVEL: "info",
       DB_POOL_MAX: 3,
@@ -62,6 +69,7 @@ describe("parseEnv", () => {
       MAIL_BACKEND: "capture",
       OTP_VALID_MINUTES: 10,
       INVITATION_VALID_DAYS: 7,
+      OTP_MAX_ATTEMPTS: 3,
     });
   });
 
@@ -133,33 +141,43 @@ describe("parseEnv", () => {
   // AC1
   it("accepts postgresql:// as well as postgres://", () => {
     const url = "postgresql://u:p@h:5432/d?sslmode=verify-full";
-    expect(parseEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+    expect(parseEnv({ ...valid, DATABASE_URL: url }).DATABASE_URL).toBe(url);
   });
 
   // AC18: production must verify the database server it talks to over the internet.
   it("requires sslmode=verify-full in production, and only there", () => {
     const local = "postgres://app_rw:LEAK@db.example:5432/hostel";
-    const call = () => parseEnv({ DATABASE_URL: local, APP_ENV: "production" });
+    const call = () =>
+      parseEnv({ ...valid, ...productionExtras, DATABASE_URL: local, APP_ENV: "production" });
     expect(call).toThrow(/DATABASE_URL: must use sslmode=verify-full when APP_ENV=production/);
     expect(errorOf(call).message).not.toContain("LEAK");
     for (const mode of ["require", "verify-ca"]) {
       expect(() =>
-        parseEnv({ DATABASE_URL: `${local}?sslmode=${mode}`, APP_ENV: "production" }),
+        parseEnv({
+          ...valid,
+          ...productionExtras,
+          DATABASE_URL: `${local}?sslmode=${mode}`,
+          APP_ENV: "production",
+        }),
       ).toThrow(/sslmode=verify-full/);
     }
     expect(
       parseEnv({
+        ...valid,
+        ...productionExtras,
         DATABASE_URL: `${local}?sslmode=verify-full`,
         APP_ENV: "production",
         ...sesMail,
       }).APP_ENV,
     ).toBe("production");
-    expect(parseEnv({ DATABASE_URL: local, APP_ENV: "test" }).APP_ENV).toBe("test");
+    expect(parseEnv({ ...valid, DATABASE_URL: local, APP_ENV: "test" }).APP_ENV).toBe("test");
   });
 
   // AC17: production sends real mail through SES; capture is for development and test.
   it("requires MAIL_BACKEND=ses in production, and only there", () => {
     const production = {
+      ...valid,
+      ...productionExtras,
       DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`,
       APP_ENV: "production",
     };
@@ -185,6 +203,50 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, MAIL_BACKEND: "smtp" })).toThrow(
       /MAIL_BACKEND: must be one of capture, ses/,
     );
+  });
+});
+
+describe("Better Auth configuration (ADR-004)", () => {
+  // AC1: the secret signs session cookies; a short one is guessable.
+  it("requires BETTER_AUTH_SECRET of at least 32 characters, without echoing it", () => {
+    expect(() => parseEnv({ DATABASE_URL: valid.DATABASE_URL })).toThrow(
+      /BETTER_AUTH_SECRET: is required/,
+    );
+    const error = errorOf(() => parseEnv({ ...valid, BETTER_AUTH_SECRET: "LEAKY-short-secret" }));
+    expect(error.message).toMatch(/BETTER_AUTH_SECRET: must be at least 32 characters/);
+    expect(error.message).not.toContain("LEAKY");
+    expect(parseEnv({ ...valid, BETTER_AUTH_SECRET: "x".repeat(32) }).BETTER_AUTH_SECRET).toBe(
+      "x".repeat(32),
+    );
+  });
+
+  // AC1: production needs the public origin (cookies, trusted origin); elsewhere it is optional.
+  it("requires BETTER_AUTH_URL as an http(s) URL in production, and only there", () => {
+    const production = {
+      ...valid,
+      ...sesMail,
+      DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`,
+      APP_ENV: "production",
+    };
+    expect(() => parseEnv(production)).toThrow(
+      /BETTER_AUTH_URL: is required when APP_ENV=production/,
+    );
+    expect(() => parseEnv({ ...production, BETTER_AUTH_URL: "ftp://hostel.example" })).toThrow(
+      /BETTER_AUTH_URL: must be an http\(s\) URL/,
+    );
+    expect(parseEnv({ ...production, ...productionExtras }).BETTER_AUTH_URL).toBe(
+      productionExtras.BETTER_AUTH_URL,
+    );
+    expect(parseEnv(valid).BETTER_AUTH_URL).toBeUndefined();
+    expect(parseEnv({ ...valid, BETTER_AUTH_URL: "http://localhost:3000" }).BETTER_AUTH_URL).toBe(
+      "http://localhost:3000",
+    );
+  });
+
+  // AC3: a code gets 3 attempts (doc 02 §2.8); a limit, so it comes from env.
+  it("reads OTP_MAX_ATTEMPTS as a positive integer", () => {
+    expect(parseEnv({ ...valid, OTP_MAX_ATTEMPTS: "5" }).OTP_MAX_ATTEMPTS).toBe(5);
+    expect(() => parseEnv({ ...valid, OTP_MAX_ATTEMPTS: "0" })).toThrow(/OTP_MAX_ATTEMPTS/);
   });
 });
 

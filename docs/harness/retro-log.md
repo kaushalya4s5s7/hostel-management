@@ -131,3 +131,22 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   production 404 has the exact "Page not found" title, no "Dev mailbox" text and none of the page content. Residual: Next's RSC
   payload on any 404 lists the requested path's segments (here `dev`, `mailbox`); that is the
   URL, not the page.
+
+### R16: the drift check compiles a copy of the schema
+- **Problem:** `schema.ts` imported role lists from `src/lib/roles.ts`; `pnpm db:drift` passed,
+  but `tests/harness/drift-check.test.ts` failed with "Cannot find module", because it writes a
+  copy of the schema under `node_modules/.cache/` where neither a relative import nor the `@/`
+  alias resolves.
+- **Permanent fix:** `schema.ts` has no local imports (the lists live in it, exported), and
+  `src/server/db/schema.test.ts` pins them to `src/lib/roles.ts`. The harness test is the sensor;
+  ARCHITECTURE.md's `src/server/db/` row says so.
+
+### R17: a library's server-side API skips its HTTP-only protections
+- **Problem (caught in design, identity-and-access-02):** Better Auth applies rate limits and
+  `disabledPaths` in its HTTP router only; `auth.api.*` calls from a server action bypass both,
+  while its `hooks.before` run for both.
+- **Permanent fix:** policy that must hold on every path goes in the `before` hook (password
+  policy, email normalisation, allowed code types; tested through `auth.api`); user-facing calls
+  that must be rate limited (verify, resend) go through `/api/auth/*` from the browser. Rule for
+  later tickets: never wrap a rate-limited Better Auth endpoint in a server action.
+

@@ -69,6 +69,8 @@ never in the repository.
 | `DATABASE_URL` | required | Postgres connection as `app_rw`; `sslmode=verify-full` in production |
 | `MIGRATION_DATABASE_URL` | tooling | Postgres as `migrator` (owns the schema); used by `pnpm db:migrate` |
 | `DATABASE_ADMIN_URL`, `MIGRATOR_PASSWORD`, `APP_RW_PASSWORD` | tooling | `pnpm db:bootstrap` creates and verifies the two roles; all three required |
+| `BETTER_AUTH_SECRET` | required | Signs session cookies (ADR-004); 32+ random characters, e.g. `openssl rand -base64 32`; Secrets Manager `hostel/prod/better-auth-secret` in production |
+| `BETTER_AUTH_URL` | required in production | The app's public origin, e.g. `http://localhost:3000` locally |
 | `APP_ENV` | `development` | `development` / `test` / `production` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace` |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
@@ -78,6 +80,7 @@ never in the repository.
 | `MAIL_FROM` | required when `ses` | Sender address for Amazon SES (a verified identity) |
 | `OTP_VALID_MINUTES` | `10` | Minutes a verification or reset code stays valid (doc 02 §2.8) |
 | `INVITATION_VALID_DAYS` | `7` | Days a staff invitation link stays valid (doc 02 §2.8) |
+| `OTP_MAX_ATTEMPTS` | `3` | Wrong tries before a verification or reset code is invalid (doc 02 §2.8) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

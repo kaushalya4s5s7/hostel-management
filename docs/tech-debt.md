@@ -37,4 +37,7 @@ item by removing it here and noting the commit in the feature's progress.md.
 
 ## Known debt (to fix)
 
-None yet.
+| ID | Debt | Impact today | Fix in | Where |
+|---|---|---|---|---|
+| KD1 | `signUpOwner` has no rate limit yet (spec error `RATE_LIMITED`) | Open sign-up can be scripted to create organisations and send codes | identity-and-access-03 (with the sign-in limits) | `src/server/identity/sign-up.ts` |
+| KD2 | A password reset by an owner/admin who has not enrolled TOTP needs 15 characters, not 8: memberships are behind per-organisation RLS and a reset knows no organisation | Stricter than ADR-004, never looser | identity-and-access-04 (cross-organisation membership lookup for the org picker) | `src/server/identity/mfa.ts` |

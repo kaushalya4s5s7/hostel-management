@@ -23,6 +23,10 @@ frontend:
         # Production requires SES mail (env.ts); MAIL_FROM is an Amplify environment variable
         # (not a secret). If it is missing the server refuses to start, naming MAIL_FROM.
         - printf 'MAIL_BACKEND=ses\nMAIL_FROM=%s\n' "$MAIL_FROM" >> .env.production
+        # Better Auth (ADR-004): the cookie-signing secret from Secrets Manager, and the public
+        # origin. Without the secret the server refuses to start, naming BETTER_AUTH_SECRET.
+        - printf 'BETTER_AUTH_SECRET=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/better-auth-secret --query SecretString --output text)" >> .env.production
+        - printf 'BETTER_AUTH_URL=https://main.d1szi60yyemdty.amplifyapp.com\n' >> .env.production
         - pnpm build
   artifacts:
     baseDirectory: .next

@@ -70,6 +70,8 @@ test.describe("with APP_ENV=production", () => {
         DATABASE_URL: `${appDatabaseUrl()}?sslmode=verify-full`,
         MAIL_BACKEND: "ses",
         MAIL_FROM: "no-reply@hostel.example",
+        BETTER_AUTH_SECRET: "playwright-only-better-auth-secret-not-a-secret",
+        BETTER_AUTH_URL: base,
         LOG_LEVEL: "warn",
       },
       stdio: "ignore",

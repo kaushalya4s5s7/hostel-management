@@ -163,6 +163,9 @@ describe("statusOf", () => {
     ["CONFLICT", 409],
     ["RATE_LIMITED", 429],
     ["INTERNAL", 500],
+    // identity-and-access (doc 03 §3.3): AC1, AC2
+    ["EMAIL_TAKEN", 409],
+    ["WEAK_PASSWORD", 400],
   ] as const)("%s → %i", (code, status) => {
     expect(statusOf(code)).toBe(status);
   });

@@ -14,6 +14,9 @@ const ERROR_STATUS = {
   ORG_READ_ONLY: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  // identity-and-access (doc 03 §3.3)
+  EMAIL_TAKEN: 409,
+  WEAK_PASSWORD: 400,
   RATE_LIMITED: 429,
   INTERNAL: 500,
 } as const;
