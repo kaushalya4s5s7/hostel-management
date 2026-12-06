@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { AppError } from "@/server/errors";
-import { createAuth, type CodePurpose } from "@/server/identity/auth";
+import { createAuth, DISABLED_PATHS, type CodePurpose } from "@/server/identity/auth";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 
@@ -61,6 +61,48 @@ function lastCodeFor(email: string, purpose: CodePurpose = "email-verification")
 async function userByEmail(email: string) {
   const [row] = await database.select().from(schema.user).where(eq(schema.user.email, email));
   return row;
+}
+
+/** A distinct client address per request, so the library's rate limits never mix tests. */
+function clientIp(): string {
+  const byte = () => Math.floor(Math.random() * 256);
+  return `198.18.${byte()}.${byte()}`;
+}
+
+/** One request through Better Auth's HTTP handler, as a browser on the app's origin sends it. */
+async function http(
+  method: "GET" | "POST",
+  path: string,
+  options: { body?: Record<string, unknown>; cookie?: string } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = {
+    origin: config.BETTER_AUTH_URL,
+    "x-forwarded-for": clientIp(),
+  };
+  if (options.body) headers["content-type"] = "application/json";
+  if (options.cookie) headers.cookie = options.cookie;
+  return auth.handler(
+    new Request(`${config.BETTER_AUTH_URL}/api/auth${path}`, {
+      method,
+      headers,
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    }),
+  );
+}
+
+/** A verified owner, signed in over HTTP: the session cookie to send back. */
+async function signedInOwner(input = owner()): Promise<{ cookie: string; userId: string }> {
+  const { userId } = await signUpOwner(input, { auth, database });
+  await auth.api.verifyEmailOTP({ body: { email: input.email, otp: lastCodeFor(input.email) } });
+  const response = await http("POST", "/sign-in/email", {
+    body: { email: input.email, password: input.password },
+  });
+  expect(response.status).toBe(200);
+  const cookie = response.headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0])
+    .join("; ");
+  return { cookie, userId };
 }
 
 async function sessionsOf(userId: string): Promise<number> {
@@ -315,6 +357,209 @@ describe("password policy enforced by the server (AC2)", () => {
       type: "email-verification",
     });
     expect(offered.status).toBe(200);
+  });
+});
+
+describe("password reset never tells whether an account exists (AC5, AC2)", () => {
+  /** Ten characters: enough for an MFA account (8), too short for a single-factor one (15). */
+  const TEN = "qz7 vk9 ab";
+  const wrongCode = (code: string) => (code === "000000" ? "111111" : "000000");
+
+  async function requestResetCode(email: string): Promise<string> {
+    return auth.api.createVerificationOTP({ body: { email, type: "forget-password" } });
+  }
+
+  // AC5 + AC2: a wrong or expired code gets one answer, whoever the email belongs to. Before the
+  // fix the policy ran first with a minimum read from the account (15, or 8 with MFA), so the
+  // same request answered WEAK_PASSWORD for one account and INVALID_OTP for another.
+  it("answers a wrong or expired code identically for unknown, ordinary, MFA and platform accounts", async () => {
+    const unknown = `nobody-${run}@sunrise.example`;
+
+    const ordinary = owner();
+    await signUpOwner(ordinary, { auth, database });
+    const ordinaryCode = await requestResetCode(ordinary.email);
+
+    const noCode = owner();
+    await signUpOwner(noCode, { auth, database });
+
+    const mfa = owner();
+    const mfaUser = await signUpOwner(mfa, { auth, database });
+    await database
+      .update(schema.user)
+      .set({ twoFactorEnabled: true })
+      .where(eq(schema.user.id, mfaUser.userId));
+    const mfaCode = await requestResetCode(mfa.email);
+
+    const platform = owner();
+    const platformUser = await signUpOwner(platform, { auth, database });
+    await admin.query(
+      "insert into platform_roles (user_id, role) values ($1, 'support_operator')",
+      [platformUser.userId],
+    );
+    const platformCode = await requestResetCode(platform.email);
+
+    const expired = owner();
+    await signUpOwner(expired, { auth, database });
+    const start = new Date();
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    const expiredCode = await requestResetCode(expired.email);
+    vi.setSystemTime(start.getTime() + OTP_VALID_MINUTES * 60_000 + 5_000);
+
+    const attempts: Array<[string, string]> = [
+      [unknown, "000000"],
+      [noCode.email, "000000"],
+      [ordinary.email, wrongCode(ordinaryCode)],
+      [mfa.email, wrongCode(mfaCode)],
+      [platform.email, wrongCode(platformCode)],
+      [expired.email, expiredCode],
+    ];
+    const answers: Array<{ email: string; status: number; body: string }> = [];
+    for (const [email, otp] of attempts) {
+      const response = await http("POST", "/email-otp/reset-password", {
+        body: { email, otp, password: TEN },
+      });
+      answers.push({ email, status: response.status, body: await response.text() });
+    }
+    const first = answers[0];
+    expect(first?.status).toBe(400);
+    expect(JSON.parse(first?.body ?? "{}")).toMatchObject({ code: "INVALID_OTP" });
+    for (const answer of answers) {
+      expect({ status: answer.status, body: answer.body }, answer.email).toEqual({
+        status: first?.status,
+        body: first?.body,
+      });
+    }
+  });
+
+  // AC2: once the code is right, the account's own minimum applies, and the code survives.
+  it("applies the account's minimum after a correct code, without using the code up", async () => {
+    const input = owner();
+    await signUpOwner(input, { auth, database });
+    const otp = await requestResetCode(input.email);
+    const tooShort = await http("POST", "/email-otp/reset-password", {
+      body: { email: input.email, otp, password: TEN },
+    });
+    expect(tooShort.status).toBe(400);
+    expect(await tooShort.json()).toMatchObject({ code: "WEAK_PASSWORD" });
+    const ok = await http("POST", "/email-otp/reset-password", {
+      body: { email: input.email, otp, password: "purple elephants dance at noon" },
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  // AC2: rules that hold for every account answer before the code is looked at.
+  it("refuses a password too weak for any account before checking the code", async () => {
+    const response = await http("POST", "/email-otp/reset-password", {
+      body: { email: `nobody-else-${run}@sunrise.example`, otp: "000000", password: "qz7 vk9" },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "WEAK_PASSWORD" });
+  });
+});
+
+describe("endpoints this product does not offer (AC2)", () => {
+  /** How to call each switched-off endpoint as the library would serve it. */
+  const calls: Record<string, { method: "GET" | "POST"; url: string; routePath: string }> = {
+    "/sign-up/email": { method: "POST", url: "/sign-up/email", routePath: "/sign-up/email" },
+    "/sign-in/email-otp": {
+      method: "POST",
+      url: "/sign-in/email-otp",
+      routePath: "/sign-in/email-otp",
+    },
+    "/send-verification-email": {
+      method: "POST",
+      url: "/send-verification-email",
+      routePath: "/send-verification-email",
+    },
+    "/verify-email": {
+      method: "GET",
+      url: "/verify-email?token=abc",
+      routePath: "/verify-email",
+    },
+    "/request-password-reset": {
+      method: "POST",
+      url: "/request-password-reset",
+      routePath: "/request-password-reset",
+    },
+    "/reset-password": { method: "POST", url: "/reset-password", routePath: "/reset-password" },
+    "/reset-password/:token": {
+      method: "GET",
+      url: "/reset-password/some-token?callbackURL=%2F",
+      routePath: "/reset-password/:token",
+    },
+    "/change-email": { method: "POST", url: "/change-email", routePath: "/change-email" },
+    "/email-otp/request-email-change": {
+      method: "POST",
+      url: "/email-otp/request-email-change",
+      routePath: "/email-otp/request-email-change",
+    },
+    "/email-otp/change-email": {
+      method: "POST",
+      url: "/email-otp/change-email",
+      routePath: "/email-otp/change-email",
+    },
+  };
+
+  // Every entry is tested, and every test is an entry: removing either one fails here.
+  it("lists exactly the switched-off endpoints this table calls", () => {
+    expect([...DISABLED_PATHS].sort()).toEqual(Object.keys(calls).sort());
+  });
+
+  const routes = new Set(
+    Object.values(auth.api).map((endpoint) => (endpoint as { path?: string }).path),
+  );
+
+  for (const [path, call] of Object.entries(calls)) {
+    // AC2: the 404 is the switch, not an unknown route: the library does serve this path.
+    it(`answers 404 on ${call.method} ${path}`, async () => {
+      expect(routes.has(call.routePath)).toBe(true);
+      const { cookie } = await signedInOwner();
+      const response = await http(call.method, call.url, {
+        cookie,
+        ...(call.method === "POST"
+          ? {
+              body: {
+                name: "Mallory",
+                email: `mallory-${run}-${counter}@evil.example`,
+                newEmail: `mallory-new-${run}-${counter}@evil.example`,
+                password: "purple elephants dance at noon",
+                newPassword: "purple elephants dance at noon",
+                otp: "000000",
+                token: "some-token",
+              },
+            }
+          : {}),
+      });
+      expect(response.status).toBe(404);
+    });
+  }
+});
+
+describe("changing a password over HTTP (AC2)", () => {
+  // AC2: the policy holds for a signed-in user too, whatever the client sent.
+  it("refuses a too-short new password with WEAK_PASSWORD and keeps the old one", async () => {
+    const input = owner();
+    const { cookie } = await signedInOwner(input);
+    const response = await http("POST", "/change-password", {
+      cookie,
+      body: { currentPassword: input.password, newPassword: "qz7 vk9" },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "WEAK_PASSWORD" });
+    const again = await http("POST", "/sign-in/email", {
+      body: { email: input.email, password: input.password },
+    });
+    expect(again.status).toBe(200);
+  });
+
+  // AC2: setting a first password is server-only in the library; no client can reach it.
+  it("offers no set-password endpoint", async () => {
+    const { cookie } = await signedInOwner();
+    const response = await http("POST", "/set-password", {
+      cookie,
+      body: { newPassword: "qz7 vk9" },
+    });
+    expect(response.status).toBe(404);
   });
 });
 
