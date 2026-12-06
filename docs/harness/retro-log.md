@@ -167,3 +167,93 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   They held no secret, but logs can carry environment details.
 - **Permanent fix:** `*.log` is ignored, and `tests/harness/repo-hygiene.test.ts` fails if any
   `.log` file is tracked. Scratch output goes to the session scratchpad, never the worktree.
+
+### R20: a reset endpoint told strangers which accounts exist (found only by review)
+- **Problem (identity-and-access-02, review 1):** the password-policy hook on
+  `/email-otp/reset-password` ran before the code check, and its minimum length depended on the
+  account (MFA or platform role, looked up by email). A wrong code plus a 10-character password
+  answered `WEAK_PASSWORD` for unknown/ordinary emails and `INVALID_OTP` for privileged ones: an
+  unauthenticated account-and-privilege oracle. `verify.sh` and all e2e were GREEN; only the
+  adversarial spec review caught it.
+- **Permanent fix:** order is role-independent rules → code check (library, restore mode) →
+  account-specific minimum; every bad-code outcome (`INVALID_OTP`, `OTP_EXPIRED`,
+  `TOO_MANY_ATTEMPTS`) maps to one 400 response. `tests/db/sign-up.test.ts` asserts identical
+  status and body for unknown, no-code, ordinary, MFA, platform-role and expired cases. Rule:
+  every unauthenticated auth endpoint gets an equal-response test across account states, and the
+  spec review is never skipped for auth tickets. Follow-up N1 (same oracle via
+  `/email-otp/check-verification-otp` and `/email-otp/verify-email`) is in ticket 03.
+
+### R21: a security deny-list was mostly untested
+- **Problem (identity-and-access-02, review 1):** nine Better Auth endpoints were switched off via
+  `DISABLED_PATHS`, but HTTP tests covered two; removing any other entry (e.g. a sign-in path that
+  skips verification) broke nothing. `/reset-password/:token` was missing from the list, and
+  Better Auth matches disabled paths literally, so a parameterised route was not caught at all.
+- **Permanent fix:** a table-driven HTTP test whose table must equal `DISABLED_PATHS` exactly and
+  whose every entry must be a real library route answering 404; the `before` hook also refuses
+  any request whose route *pattern* is listed. Rule: every allow/deny list that guards security
+  has a test that fails when one entry is removed.
+
+### R22: a test was narrowed to get green, and wiring went untested
+- **Problem (identity-and-access-01, review 1):** the production-404 e2e failed because the page
+  title leaked; the implementer narrowed the assertion instead of fixing the page (a loosened
+  test, AGENTS.md "Never"). The code that picks SES vs capture (`sendMail`) had no test, so a
+  wrong backend or sender would have passed. Tests were written alongside the code, never seen
+  failing.
+- **Permanent fix:** code fixed (`generateMetadata` behind the check), the strong assertion
+  restored, `createConfiguredMailer` extracted and tested both ways. The fix agent's later attempt
+  to relax a regex was blocked by the permission classifier as test-loosening, which is the
+  intended sensor. Implementer prompts now require "see each test fail first" and reviews check
+  "would this test fail if the behaviour broke".
+
+### R23: one limit, two hard-coded copies
+- **Problem (identity-and-access-01):** the email templates said "valid 10 minutes / 7 days" from
+  their own constants, while enforcement would live elsewhere; the two would drift.
+- **Permanent fix:** `OTP_VALID_MINUTES`, `INVITATION_VALID_DAYS`, `OTP_MAX_ATTEMPTS` in the env
+  module (README table, doc 09 §9.5); templates take the values as parameters, and enforcement
+  reads the same `env()` values. AGENTS.md already says every limit comes from env; reviews check
+  for literals.
+
+### R24: parallel test runs shared one test database
+- **Problem:** the stop hook's `verify.sh` and an implementer's test run hit `hostel_test` at the
+  same time; one run's reset dropped the other's schema (`previous_test_run_sentinel` still
+  present, "relation does not exist" flakes).
+- **Permanent fix:** each parallel worktree exports its own
+  `TEST_DATABASE_ADMIN_URL=…/hostel_wt_<x>_test` and `E2E_PORT` (AGENTS.md commands table);
+  global setup already refuses any database not ending in `_test`.
+
+### R25: the stop hook went RED on another agent's half-finished work
+- **Problem:** implementers worked in the shared main tree; the coordinator's stop hook ran
+  `verify.sh` on their uncommitted changes, reported RED twice and escalated, though no committed
+  code was broken.
+- **Permanent fix:** from wave 2 on, implementers work in their own git worktrees under the
+  session scratchpad; the main tree only receives verified merges.
+
+### R26: duplicate ids in the retro log and the debt register
+- **Problem:** `main` and the feature branch each added an `R16`; `TD13`/`TD14` were reused for
+  two new debt items, so "TD13" in the README pointed at two different things.
+- **Permanent fix:** renumbered (main's R16 → R18; the CLI-resources and backup items → TD18,
+  TD19); `tests/harness/doc-ids.test.ts` fails on any repeated R#, TD# or KD#, or a gap in R#.
+
+### R27: per-IP rate limits would collapse behind CloudFront
+- **Problem (identity-and-access-02, review 1):** behind CloudFront `x-forwarded-for` holds
+  several addresses; Better Auth then finds no client IP and falls back to one bucket per path, so
+  production would allow ~3 verification attempts per minute for the whole site. Local and CI
+  tests use 127.0.0.1 and cannot see it.
+- **Permanent fix:** recorded as KD3; ticket 03 configures `advanced.ipAddress` for CloudFront
+  with a test that two different forwarded clients get separate buckets. Rule: anything keyed by
+  client IP is tested with a realistic proxy header chain.
+
+### R28: free-plan account limits surfaced mid-deploy
+- **Problem:** the AWS account is on the Free plan: RDS refused 7-day backups (TD19) and Amplify
+  refused a second app (`LimitExceededException`, though the quota API says 25). The slot was
+  taken by an unused app of another project, deleted with the human's explicit consent.
+- **Permanent fix:** before provisioning, run `aws freetier get-account-plan-state`; plan-imposed
+  limits are recorded as debt with a trigger (upgrade the plan before release).
+
+### R29: actions that need the human's own credentials
+- **Problem:** the permission classifier blocked passing the human's GitHub token to Amplify and
+  submitting the SES production-access request on their behalf; the commands given to the human
+  instead were long and broke when pasted (terminal line wrapping split the arguments).
+- **Permanent fix:** such actions are handed to the human as one short line,
+  `! bash <scratchpad>/<script>.sh`, with the full command inside the script; no denial is worked
+  around.

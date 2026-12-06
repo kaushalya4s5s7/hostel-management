@@ -43,7 +43,7 @@ current status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
 ## Deploy (Stage 0, `ap-south-1`)
 
 Amplify Hosting builds `main` with [`amplify.yml`](amplify.yml): install, migrate as `migrator`,
-build. Resources (created with the AWS CLI for the walking skeleton; CDK in feature `release`, TD13):
+build. Resources (created with the AWS CLI for the walking skeleton; CDK in feature `release`, TD18):
 
 | Resource | Name | Notes |
 |---|---|---|
