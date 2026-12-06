@@ -85,6 +85,55 @@ test("keyboard: skip link first, visible focus, then into the page", async ({ pa
   expect(ring).not.toBe("none");
 });
 
+// AC16 (review): the theme switch is operated by keys alone, and the choice persists.
+test("keyboard: arrow keys change the theme, and it survives a reload", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await page.keyboard.press("Tab"); // skip link
+  await page.keyboard.press("Tab"); // the checked option, System
+  await expect(page.getByRole("radio", { name: "System" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+});
+
+// AC15, AC16 (review): the 404 page is our own, CSP-clean and accessible.
+for (const theme of ["light", "dark"] as const) {
+  test(`404 page: no CSP violations and no serious axe violations (${theme})`, async ({ page }) => {
+    const violations = await watchCsp(page);
+    await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
+      THEME_KEY,
+      theme,
+    ] as const);
+    const response = await page.goto("/does-not-exist");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await violations()).toEqual([]);
+  });
+}
+
+// AC16 (review): the shared Button primitive shows a solid focus ring.
+test("404 page: the home link (Button) has a visible focus ring and works by keyboard", async ({
+  page,
+}) => {
+  await page.goto("/does-not-exist");
+  const home = page.getByRole("link", { name: "Go to the home page" });
+  await page.keyboard.press("Tab"); // skip link
+  await page.keyboard.press("Tab");
+  await expect(home).toBeFocused();
+  // Once the transition settles: an opaque 2 px ring (not the faint 50% default of shadcn).
+  await expect
+    .poll(() => home.evaluate((el) => getComputedStyle(el).boxShadow))
+    .toMatch(/rgb\(\d+, \d+, \d+\) 0px 0px 0px 2px/);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/$/);
+});
+
 // AC16
 test("the theme choice survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });

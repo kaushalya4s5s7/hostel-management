@@ -19,7 +19,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 
 | Path | Owns |
 |---|---|
-| `src/app/` | App Router entry: root `layout.tsx` (fonts, `lang="en-IN"`, skip link, theme provider with the CSP nonce, toaster), public landing `page.tsx`, `globals.css` (design tokens, light/dark, bed-state colours) |
+| `src/app/` | App Router entry: root `layout.tsx` (fonts, `lang="en-IN"`, skip link, theme provider with the CSP nonce, toaster), public landing `page.tsx`, CSP-clean `not-found.tsx`, `globals.css` (design tokens, light/dark, bed-state colours) |
 | `src/components/ui/` | shadcn/ui primitives (button, input, label, card, badge, skeleton) sized for 44 px touch targets; `toast.tsx` (Radix Toast, `toast()`) |
 | `src/components/` | Shared UI: `bed-state-badge.tsx` (label + colour + icon), `theme/` (provider, switch), `landing/` |
 | `e2e/`, `playwright.config.ts` | Playwright against a production build as `app_rw`: axe light/dark at 320/1280 px, keyboard, theme, CSP, HTTP headers |
@@ -43,10 +43,10 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `src/lib/pagination.ts` | `parsePagination()`: page/pageSize from search params, clamped to `MAX_PAGE_SIZE` |
 | `src/lib/redact.ts` | `redact()`: sensitive fields (any case, compound names, arrays, errors) → `[redacted]`; used by the logger and audit |
 | `src/lib/request-id.ts` | Request-id header name and validation (shared by proxy and logger) |
-| `src/lib/utils.ts` | `cn()` class merging for components |
+| `src/lib/utils.ts` | `cn()` class merging, re-exported from the shadcn `cn` package (replaces clsx + tailwind-merge) |
 | `tests/support/` | Test-only stand-ins (`server-only`), the test database URL, global setup (reset + migrate) |
 | `tests/db/` | Integration tests against the real test database (as `app_rw`; catalogue checks as admin) |
-| `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook |
+| `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook, rendering config + Edge scan, drift check |
 | `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, migration drift, Vitest (exit 3 if the test database is down) |
 | `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
 | `scripts/plan.py` | Spec/ticket frontmatter validation, AC coverage, `next` / `status` |

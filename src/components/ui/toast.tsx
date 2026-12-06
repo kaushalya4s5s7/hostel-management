@@ -34,10 +34,29 @@ function publish(next: readonly ToastItem[]): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Keeps at most MAX_VISIBLE toasts by dropping the oldest success toasts. An error is never
+ * dropped: it stays until the person dismisses it.
+ */
+function capped(list: readonly ToastItem[]): readonly ToastItem[] {
+  const out = [...list];
+  while (out.length > MAX_VISIBLE) {
+    const oldestSuccess = out.findIndex((item) => item.variant !== "error");
+    if (oldestSuccess < 0) break;
+    out.splice(oldestSuccess, 1);
+  }
+  return out;
+}
+
 export function toast(input: ToastInput): number {
   const id = nextId++;
-  publish([...items, { ...input, id }].slice(-MAX_VISIBLE));
+  publish(capped([...items, { ...input, id }]));
   return id;
+}
+
+/** The toasts on screen, oldest first. */
+export function currentToasts(): readonly ToastItem[] {
+  return items;
 }
 
 export function dismissToast(id: number): void {
@@ -55,11 +74,7 @@ const ICONS = { success: CircleCheck, error: CircleAlert } as const;
 
 /** Mount once, in the root layout. */
 export function Toaster() {
-  const current = useSyncExternalStore(
-    subscribe,
-    () => items,
-    () => EMPTY,
-  );
+  const current = useSyncExternalStore(subscribe, currentToasts, () => EMPTY);
 
   return (
     <ToastPrimitive.Provider swipeDirection="right" label="Notifications">

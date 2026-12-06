@@ -71,7 +71,7 @@
   --accent-foreground: #0b4f53;
   --destructive: #b42318;
   --border: #d5dbe3;
-  --input: #8a95a5;
+  --input: #7a8595; /* 3.3:1 on muted, 3.5:1 on background (WCAG 1.4.11) */
   --ring: #0f6e74;
 
   --vacant: #1d6b38;
@@ -105,7 +105,7 @@
   --accent-foreground: #b9e6e8;
   --destructive: #f2958f;
   --border: #2c3745;
-  --input: #6b7686;
+  --input: #75808f;
   --ring: #3fb5ba;
 
   --vacant: #86d9a1;
