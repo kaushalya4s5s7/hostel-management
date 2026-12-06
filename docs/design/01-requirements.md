@@ -1,0 +1,216 @@
+# 1. Requirements
+
+Sources: `docs/product/PRD.md` (the product) and the TrainX assignment brief (the
+constraints). Terms follow `GLOSSARY.md`. Anything not in either source is tagged
+**[added] An** and listed in §1.6.
+
+## 1.0 What kind of problem this is
+
+This is **detailed design inside a fixed architecture**. The brief fixes the architecture:
+one Next.js application serving both frontend and backend, deployed to a public live link
+(AWS Amplify Hosting, ADR-015). The design work is the data model, the constraints that
+encode invariants, money rules, concurrency, authorisation and lifecycle state. We keep **one
+application and one database** and put seams at storage, email, payments, jobs and the clock
+(ADR-001).
+
+**Scope = PRD Phase 1 commercial MVP: FR-01…FR-17** (PRD §14), for private hostels and PGs of
+roughly 30–300 beds (PRD §1, §17).
+
+## 1.1 Functional requirements
+
+Each `Fn` maps 1:1 to PRD `FR-n`. Sub-ids come from the PRD's functional requirements, rules
+and acceptance criteria (ACs). Every Fn also inherits the PRD's common ACs: **negative
+permission and retry tests pass; important changes are auditable** (→ N5, N7, N8).
+
+### F1. Organisation and multi-property setup (FR-01)
+- F1.1 Create an organisation and its properties, with buildings/blocks and floors.
+- F1.2 Configure per property: timezone, policies (notice period, billing day, late fee,
+  deposit rules), accommodation mode, amenities and staff scopes.
+- F1.3 Archive (never delete) a property that has history; history is preserved.
+- F1.4 One organisation can never access another's data.
+- **AC (PRD):** create two properties and show scoped access and portfolio totals.
+
+### F2. Room and bed inventory (FR-02)
+- F2.1 Room types, rooms (capacity, floor, amenities, accessibility), beds with identifiers
+  and rates.
+- F2.2 Bed states: vacant, reserved, occupied, cleaning, maintenance (repair), blocked.
+- F2.3 Bed identifiers are unique per property; blocked and maintenance beds cannot be allocated.
+- F2.4 Physical capacity and sellable beds are reported separately.
+- **AC:** occupancy totals reconcile with bed records; allocating a blocked bed is rejected.
+
+### F3. Bed allocation and transfer (FR-03)
+- F3.1 Reserve (hold) a bed for a resident with an expiry; expired holds release the bed.
+- F3.2 Assign a resident to a bed with an effective date and agreed rate.
+- F3.3 Transfer with effective date, reason and price change; history kept.
+- F3.4 Overlapping active stays on one bed are prevented atomically; the old allocation
+  closes only when the new one succeeds.
+- **AC:** concurrent assignment permits exactly one winner; a transfer preserves past billing.
+
+### F4. Resident onboarding and documents (FR-04)
+- F4.1 Resident profile, contacts, emergency contact.
+- F4.2 Identity document and agreement uploads; verification status
+  (pending / verified / rejected, with retry).
+- F4.3 Resumable invitation: the resident completes their own details through an invite link.
+- F4.4 Minimise identity data; no mandatory Aadhaar; duplicate review within the organisation.
+- **AC:** interrupted onboarding resumes without duplicates; unauthorised file access is denied.
+
+### F5. Bulk migration and opening balances (FR-05)
+- F5.1 Downloadable CSV/Excel templates; upload, column mapping and preview.
+- F5.2 Validation with row-level errors; duplicate resolution; import report.
+- F5.3 Dry run writes nothing; re-running the same batch is idempotent.
+- F5.4 Opening balances need provenance (source + note) and confirmation.
+- **AC:** invalid rows are isolated; imported totals match the approved source; retry avoids duplicates.
+
+### F6. Check-in and resident history (FR-06)
+- F6.1 Confirm arrival, rules acknowledgement, keys issued, assigned bed, effective billing start.
+- F6.2 A reservation is not occupancy; cancellation releases the hold; no backdating without
+  permission.
+- F6.3 Stay timeline per resident.
+- **AC:** check-in updates occupancy and billing exactly once; a cancelled arrival stays auditable.
+
+### F7. Recurring billing and invoices (FR-07)
+- F7.1 Billing cycles: monthly, quarterly, annual, semester (6-month).
+- F7.2 Charge lines: rent, fees, extras, discounts, concessions, late fees, prorations.
+- F7.3 Issue invoices as PDF; one invoice per resident per cycle period.
+- F7.4 One currency rounding policy; effective-dated rates; issued invoices are corrected only
+  by adjustments.
+- **AC:** re-running a cycle creates no duplicates; mid-month transfer and discount totals reconcile.
+
+### F8. Payments and receipts (FR-08)
+- F8.1 Online payment (UPI/card/bank) through a payment provider; offline cash/transfer
+  recorded by staff.
+- F8.2 Partial and advance payments; receipt history; payment-proof review.
+- F8.3 Online success is established by provider confirmation, never by a client screenshot;
+  states pending / succeeded / failed / reversed; no card storage.
+- **AC:** duplicate callbacks create one payment; a partial payment leaves the correct dues;
+  the receipt is downloadable.
+
+### F9. Reconciliation and resident ledger (FR-09)
+- F9.1 Resident ledger showing charges, credits, deductions, receipts and adjustments.
+- F9.2 Payments are allocated to invoices; provider settlements are matched; unmatched
+  entries are listed.
+- F9.3 Corrections are appended (never edited); the deposit is a separate liability;
+  overrides are restricted; gross and net provider fees are reconciled.
+- **AC:** unmatched money is flagged; the ledger agrees with invoices and receipts;
+  historical revisions are visible.
+
+### F10. Notice, checkout and deposit settlement (FR-10)
+- F10.1 Timestamped notice; departure date computed from the policy notice period.
+- F10.2 Room inspection, itemised deductions, approval request, refund record, bed release.
+- F10.3 The original notice is preserved; dispute route; refund ≤ refundable balance;
+  physical exit (not notice) ends occupancy.
+- **AC:** deposit 10000 − 2000 authorised deductions = 8000 refundable; a duplicate refund is prevented.
+
+### F11. Expenses and basic finance reports (FR-11)
+- F11.1 Expenses with category, vendor, receipt file and property.
+- F11.2 Reports: collections, dues, deposits held, income, expenses; cash and accrual views.
+- F11.3 Deposits are never counted as revenue; adjustments need permission.
+- **AC:** reports reconcile to underlying transactions and export with filters.
+
+### F12. Maintenance and complaints (FR-12)
+- F12.1 Submit with category, description, photo; assign, prioritise, update status, close or reopen.
+- F12.2 The responsible team is shown; emergency issues are routed immediately; attachments
+  restricted; closure history immutable.
+- **AC:** the resident sees assignment and resolution; a reopened case preserves its timeline.
+
+### F13. Announcements and reminders (FR-13)
+- F13.1 Announcements targeted by property and role.
+- F13.2 Scheduled dues reminders; channels in-app, email, WhatsApp; delivery status.
+- F13.3 Consent and preference handling; retry deduplication; no confidential data in previews.
+- **AC:** exactly one scheduled reminder per intended event; delivery failure is visible.
+
+### F14. Staff and task access (FR-14)
+- F14.1 Invite individual staff; assign roles and property scopes; assign tasks; revoke access;
+  view activity.
+- F14.2 Least privilege; no shared logins; revocation ends active sessions.
+- **AC:** maintenance staff see assigned work, not financial or identity records.
+
+### F15. Resident portal and documents (FR-15)
+- F15.1 Responsive home: room details, payments, dues, complaints, notices, agreements,
+  receipts, support contacts.
+- F15.2 Own records only; restricted document access after checkout for a configured retention period.
+- **AC:** a resident completes a payment and a complaint without staff help; other residents'
+  data is denied.
+
+### F16. Operational dashboard and reporting (FR-16)
+- F16.1 Occupancy, available sellable beds, arrivals, departures, overdue dues, open tickets;
+  filters; CSV/Excel/PDF exports.
+- F16.2 Consistent metric definitions; role-scoped; sample data clearly marked.
+- **AC:** dashboard counts match detail lists and exports; maintenance beds are excluded from
+  sellable vacancy.
+
+### F17. Platform subscriptions and support (FR-17)
+- F17.1 Plans, trials, quotas, entitlement checks, subscription status, renewal.
+- F17.2 Support cases; organisation data export; account closure.
+- F17.3 Grace period, then read-only with export on non-payment; resident and safety records
+  never held hostage; support access limited and audited.
+- **AC:** plan changes enforce limits consistently; organisation export stays available under policy.
+
+## 1.2 Non-functional requirements (PRD §11, §13)
+
+| ID | Quality | Target / rule |
+|---|---|---|
+| N1 | Performance | p95 common read/dashboard < 2 s on the pilot workload; bulk work asynchronous with progress; sized for 20 / 200 / 20,000-bed organisations |
+| N2 | Reliability | Payments, billing, notifications and imports are idempotent on retry; allocation is transactionally protected |
+| N3 | Authentication | Secure login, OTP rate limits, MFA for privileged roles, session revocation and recovery |
+| N4 | Authorisation | Deny by default; role + property + record scope enforced on the server and in exports; every sensitive operation tested |
+| N5 | Multi-tenancy | Records, files, caches, jobs and reports isolated by organisation; automated cross-tenant negative tests |
+| N6 | Privacy | Collect the minimum; private documents; encrypted transport and storage; retention configuration; no unnecessary Aadhaar (PRD §13 DPDP note; no compliance claim) |
+| N7 | Audit | Actor, time, action, scope, reason, safe before/after; audit protected from routine edits; no secrets in logs |
+| N8 | Integrity of money | Integer minor units; one rounding rule; append-only ledger; deposit liability separate from revenue |
+| N9 | Availability | 99.9 % monthly target, measured externally; graceful provider outages |
+| N10 | Backup / DR | Automated encrypted backups; RPO 1 h, RTO 4 h (provisional) |
+| N11 | Payment security | Authorised provider; signed callbacks; reconciliation; no raw card storage; no custody of funds |
+| N12 | Observability | Errors, job backlog and payment mismatches visible; request IDs; structured logs |
+| N13 | Accessibility & UX | WCAG 2.2 AA target; keyboard, labels, contrast; works at 320 px; loading/empty/error states; inputs kept after errors; no duplicate submissions; INR and locale dates |
+| N14 | Portability | Scoped CSV/Excel/PDF export; documented account closure |
+| N15 | Maintainability | Thin transport layer, services, tests for every rule, ADR per trade-off (brief: code quality) |
+
+## 1.3 Key questions and assumptions
+
+| Question | Assumption | How it changes the design |
+|---|---|---|
+| Launch segment (PRD §17 open decision) | **Commercial first**: PGs and private hostels | Phase 1 roles only; guardian/safety modules (FR-18+) out |
+| Geography / currency / time | India; INR; `Asia/Kolkata` default, configurable per property | Integer paise; dates stored UTC, billing dates as calendar dates in the property timezone |
+| Scale | Pilot of 15 operators, 30–300 beds each; tested up to 20,000 beds per organisation (N1) | One Postgres; tenant-first indexes; chunked jobs (doc 02) |
+| Read/write ratio | Read-heavy (dashboards, lists, portal); bursty writes at billing time | Indexes for lists; billing as resumable batch |
+| Durability | Money, ledger, audit, documents: zero loss. Notification delivery: retryable. Sessions: revocable | Append-only ledger + audit; outbox for side effects |
+| Deadline | Submission **2026-12-07 16:00 IST** | Build order delivers a coherent product after every feature (doc 09) |
+
+## 1.4 Interpretation decisions (gaps and contradictions)
+
+| Ambiguity / contradiction | Decision | Reason |
+|---|---|---|
+| PRD says "No implementation is authorized" and plans a Phase 0 discovery (PRD §14, §17) | The brief overrides it: implement Phase 1 now. Discovery items stay as documented assumptions | The brief is the instruction; the PRD is the product description |
+| PRD timelines (12–16 weeks) vs the brief's deadline | Phase 1 is fully designed and built in priority order (doc 09); anything unfinished is tracked in tech-debt with a trigger | Production completeness of what ships outranks breadth |
+| "Online UPI/card/bank via provider" (FR-08) | Provider adapter; Razorpay **test mode** when keys are present, otherwise a built-in **simulated provider** with the same signed-webhook flow; offline recording always available | A real live merchant account needs KYC; test mode proves the full flow |
+| "WhatsApp" channel (FR-13) | Channel interface; **in-app + email (SES)** built; WhatsApp/SMS adapters not built | A WhatsApp Business account and template approval are outside the assignment |
+| "OTP" (N3) | Email OTP for verification and password reset; TOTP app MFA for owner/admin | No SMS provider in scope; same security property |
+| Semester cycle | A 6-month cycle with a configurable start month | PRD lists it without a definition |
+| Late fee | Per property: flat amount after N grace days, once per invoice | PRD lists late fees without a formula |
+| Proration | Daily: `round(monthly_rate × days_stayed / days_in_period)` using the rounding rule (ADR-006) | Most common and auditable rule |
+| Rounding policy | Round half up to the nearest paisa at line level; invoice total = Σ lines | PRD requires "a" policy |
+| "Excel" import/export | `.xlsx` read and write, plus CSV | Explicit in FR-05 and FR-16 |
+| Accounting "cash vs accrual views" (FR-11) | Accrual = invoiced charges in the period; cash = payments received in the period | Standard definitions |
+| Platform subscriptions (FR-17) | Plans and entitlements enforced; plan changes made by the platform admin; trials and grace periods computed from dates; **no SaaS card billing** | Holding customer funds is out of scope (PRD §12) |
+| "Sample data clearly marked" (FR-16) | Demo organisation flagged `is_demo`, with a visible banner | Evaluators need a working demo (brief) |
+
+## 1.5 Out of scope (documented, not built)
+- PRD Phase 2+ (FR-18…FR-41): attendance, leave/gate passes, visitors, safeguarding, guardians,
+  mess, utilities, assets, housekeeping, inspections module, staff rosters, health, admissions,
+  public listings, advanced finance, offline mode, native apps, integrations/API, analytics,
+  enterprise controls, community, marketplace, hardware, AI.
+- Live payment settlement, WhatsApp/SMS sending, KYC/e-sign/DigiLocker, regional languages
+  (strings are kept translatable).
+
+## 1.6 Register of added and changed requirements
+
+| ID | Kind | Requirement | Why | ADR |
+|---|---|---|---|---|
+| A1 | [added] | Public demo: seeded demo organisation with one-click sign-in per role, banner "Demo data" | Evaluators must be able to use the live product (brief) | ADR-017 |
+| A2 | [added] | `/api/health` (liveness) and `/api/ready` (DB + storage) | Uptime measured externally (N9) | — |
+| A3 | [added] | `X-Request-ID` on every response; structured JSON logs with reason codes | N12 | — |
+| A4 | [added] | Simulated payment provider with HMAC-signed webhooks | F8 without a live merchant account | ADR-009 |
+| A5 | [added] | Lists: page size default 20, max 100; stable ordering | Bound every list (N1) | — |
+| A6 | [added] | Maker-checker for refunds and ledger adjustments above a configurable threshold | PRD §7 asks for configurable thresholds | ADR-006 |
+| A7 | [added] | Email verification + email OTP for password reset | Interpretation of "OTP" (N3) | ADR-004 |
