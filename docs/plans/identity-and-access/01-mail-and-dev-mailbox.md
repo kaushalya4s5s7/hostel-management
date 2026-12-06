@@ -15,7 +15,8 @@ acs: [AC17]
   `MAIL_FROM` (required when `ses`). Update `.env.example`, README config table, doc 09 §9.5.
 - `src/server/mail/`: `Mailer` interface (`send({to, subject, text, html?, kind, orgId?})`);
   `capture` backend stores messages in a global `captured_mail` table (migration; no tenant
-  policy, never written when `MAIL_BACKEND=ses`); `ses` backend calls SESv2 `SendEmail` from
+  policy; under `MAIL_BACKEND=ses` only demo-organisation mail, which is always
+  captured, is written there); `ses` backend calls SESv2 `SendEmail` from
   `MAIL_FROM` (unit-tested with a mocked client). Templates for verification code, reset code,
   staff invitation (plain text + simple HTML).
 - `/dev/mailbox` page lists captured mail newest first (to, subject, body, time); returns 404 when

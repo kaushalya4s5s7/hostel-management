@@ -2,13 +2,29 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const capturedMailbox = vi.hoisted(() => vi.fn());
+const mailboxAvailable = vi.hoisted(() => vi.fn());
 vi.mock("next/server", () => ({ connection: async () => {} }));
-vi.mock("@/server/mail", () => ({ capturedMailbox }));
+vi.mock("@/server/mail", () => ({ capturedMailbox, mailboxAvailable }));
 
-const { default: DevMailboxPage } = await import("./page");
+const { default: DevMailboxPage, generateMetadata } = await import("./page");
 
 describe("/dev/mailbox page", () => {
-  beforeEach(() => capturedMailbox.mockReset());
+  beforeEach(() => {
+    capturedMailbox.mockReset();
+    mailboxAvailable.mockReset();
+  });
+
+  // AC17: in production the 404 must not reveal the page, so its title is behind the same check.
+  it("generateMetadata calls notFound() when the mailbox is unavailable", async () => {
+    mailboxAvailable.mockReturnValue(false);
+    await expect(generateMetadata()).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/);
+  });
+
+  // AC17
+  it("generateMetadata titles the page and keeps it out of search indexes when available", async () => {
+    mailboxAvailable.mockReturnValue(true);
+    expect(await generateMetadata()).toEqual({ title: "Dev mailbox", robots: { index: false } });
+  });
 
   // AC17: the service returns null in production; the page answers 404.
   it("calls notFound() when the mailbox is unavailable (APP_ENV=production)", async () => {

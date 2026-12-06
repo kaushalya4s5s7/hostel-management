@@ -76,6 +76,8 @@ never in the repository.
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination |
 | `MAIL_BACKEND` | `capture` | `capture` (kept in the database, read at `/dev/mailbox`) / `ses`; must be `ses` in production |
 | `MAIL_FROM` | required when `ses` | Sender address for Amazon SES (a verified identity) |
+| `OTP_VALID_MINUTES` | `10` | Minutes a verification or reset code stays valid (doc 02 §2.8) |
+| `INVITATION_VALID_DAYS` | `7` | Days a staff invitation link stays valid (doc 02 §2.8) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

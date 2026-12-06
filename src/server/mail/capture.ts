@@ -4,9 +4,6 @@ import type { Database } from "../db/client";
 import { capturedMail } from "../db/schema";
 import type { Mailer } from "./message";
 
-/** How many captured messages `/dev/mailbox` shows. */
-export const MAILBOX_LIMIT = 100;
-
 export type CapturedMail = typeof capturedMail.$inferSelect;
 
 /**
@@ -29,10 +26,10 @@ export function createCaptureMailer(database: () => Database): Mailer {
   };
 }
 
-/** Captured messages, newest first. */
+/** Captured messages, newest first, at most `limit` (the caller passes `MAX_PAGE_SIZE`). */
 export async function listCapturedMail(
   database: () => Database,
-  limit = MAILBOX_LIMIT,
+  limit: number,
 ): Promise<CapturedMail[]> {
   return database()
     .select()

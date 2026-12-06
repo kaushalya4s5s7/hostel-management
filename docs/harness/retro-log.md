@@ -126,3 +126,8 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** assert on the not-found UI and on page content, not on the title; a page
   whose very existence is secret must use `generateMetadata` behind the same check. Edit
   existing files with the Edit tool so the format hook runs.
+- **Code fixed (review of identity-and-access-01):** `/dev/mailbox` now exports
+  `generateMetadata`, which calls `notFound()` behind `mailboxAvailable()`; the e2e asserts the
+  production 404 does not mention the mailbox at all, title included. Residual: Next's RSC
+  payload on any 404 lists the requested path's segments (here `dev`, `mailbox`); that is the
+  URL, not the page.

@@ -39,7 +39,9 @@ describe("mail delivery", () => {
     const { logger } = logCapture();
     const deliver = createMailDelivery({ backend, capture, log: () => logger });
 
-    expect(await deliver({ ...verificationCodeMail({ code: CODE }), to: ADDRESS })).toBe(true);
+    expect(
+      await deliver({ ...verificationCodeMail({ code: CODE, validMinutes: 10 }), to: ADDRESS }),
+    ).toBe(true);
     expect(backend.sent).toHaveLength(1);
     expect(capture.sent).toHaveLength(0);
   });
@@ -54,6 +56,7 @@ describe("mail delivery", () => {
       organizationName: "Demo Hostels",
       role: "warden",
       link: `https://app.example/invite/${TOKEN}`,
+      validDays: 7,
     });
 
     expect(await deliver({ ...invitation, to: ADDRESS, orgId: "o-1", demo: true })).toBe(true);
@@ -70,12 +73,13 @@ describe("mail delivery", () => {
     const deliver = createMailDelivery({ backend, capture: fakeMailer(), log: () => logger });
 
     for (const content of [
-      verificationCodeMail({ code: CODE }),
-      resetCodeMail({ code: CODE }),
+      verificationCodeMail({ code: CODE, validMinutes: 10 }),
+      resetCodeMail({ code: CODE, validMinutes: 10 }),
       staffInvitationMail({
         organizationName: "Sunrise PG",
         role: "warden",
         link: `https://app.example/invite/${TOKEN}`,
+        validDays: 7,
       }),
     ]) {
       expect(await deliver({ ...content, to: ADDRESS, orgId: "org-1" })).toBe(false);
@@ -108,7 +112,7 @@ describe("mail delivery", () => {
       capture: fakeMailer(),
       log: () => logger,
     });
-    await deliver({ ...resetCodeMail({ code: CODE }), to: ADDRESS });
+    await deliver({ ...resetCodeMail({ code: CODE, validMinutes: 10 }), to: ADDRESS });
     expect(lines).toEqual([]);
   });
 });

@@ -32,12 +32,13 @@ test("/dev/mailbox shows captured verification, reset and invitation mail, newes
   const run = crypto.randomUUID().slice(0, 8);
   const to = `mailbox-${run}@sunrise.example`;
   await capture(to, [
-    verificationCodeMail({ code: "481516" }),
-    resetCodeMail({ code: "234200" }),
+    verificationCodeMail({ code: "481516", validMinutes: 10 }),
+    resetCodeMail({ code: "234200", validMinutes: 10 }),
     staffInvitationMail({
       organizationName: "Sunrise PG",
       role: "warden",
       link: `http://127.0.0.1/invite/${run}`,
+      validDays: 7,
     }),
   ]);
 
@@ -94,6 +95,9 @@ test.describe("with APP_ENV=production", () => {
     expect(response.status()).toBe(404);
     const html = await response.text();
     expect(html).toContain("Page not found");
+    // Nothing on the production 404 names the mailbox: not the content, not the title (R15).
+    expect(html).toContain("<title>Page not found | Hostel Management</title>");
+    expect(html).not.toContain("Dev mailbox");
     expect(html).not.toContain("Mail captured instead of sent");
   });
 });

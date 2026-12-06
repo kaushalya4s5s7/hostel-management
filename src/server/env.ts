@@ -29,6 +29,9 @@ const schema = z
     // ADR-021: `capture` keeps mail in the database for /dev/mailbox; `ses` sends it.
     MAIL_BACKEND: z.enum(["capture", "ses"]).default("capture"),
     MAIL_FROM: z.email({ error: "must be an email address" }).optional(),
+    // Doc 02 §2.8: a verification or reset code expires after 10 minutes, an invitation after 7 days.
+    OTP_VALID_MINUTES: positiveInt.default(10),
+    INVITATION_VALID_DAYS: positiveInt.default(7),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

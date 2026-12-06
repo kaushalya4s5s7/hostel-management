@@ -60,7 +60,20 @@ describe("parseEnv", () => {
       PAGE_SIZE: 20,
       MAX_PAGE_SIZE: 100,
       MAIL_BACKEND: "capture",
+      OTP_VALID_MINUTES: 10,
+      INVITATION_VALID_DAYS: 7,
     });
+  });
+
+  // AC17: the code and invitation validity windows are limits, so they come from env (doc 02 §2.8).
+  it("reads OTP_VALID_MINUTES and INVITATION_VALID_DAYS as positive integers", () => {
+    const env = parseEnv({ ...valid, OTP_VALID_MINUTES: "15", INVITATION_VALID_DAYS: "3" });
+    expect(env.OTP_VALID_MINUTES).toBe(15);
+    expect(env.INVITATION_VALID_DAYS).toBe(3);
+    expect(() => parseEnv({ ...valid, OTP_VALID_MINUTES: "0" })).toThrow(/OTP_VALID_MINUTES/);
+    expect(() => parseEnv({ ...valid, INVITATION_VALID_DAYS: "1.5" })).toThrow(
+      /INVITATION_VALID_DAYS/,
+    );
   });
 
   // AC1

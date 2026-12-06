@@ -13,7 +13,7 @@ describe("SES mailer", () => {
   it("sends one SendEmail command from MAIL_FROM to the recipient with text and HTML", async () => {
     const { client, send } = fakeClient();
     const mailer = createSesMailer({ from: "no-reply@hostel.example", client });
-    const content = verificationCodeMail({ code: "123456" });
+    const content = verificationCodeMail({ code: "123456", validMinutes: 10 });
 
     await mailer.send({ ...content, to: "owner@sunrise.example" });
 

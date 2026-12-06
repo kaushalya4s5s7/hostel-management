@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { capturedMailbox } from "@/server/mail";
+import { capturedMailbox, mailboxAvailable } from "@/server/mail";
 
-export const metadata: Metadata = { title: "Dev mailbox", robots: { index: false } };
+/**
+ * Behind the same check as the page (retro R15): a static `metadata` title would survive the
+ * page's own notFound() and name the mailbox on the production 404.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  if (!mailboxAvailable()) notFound();
+  return { title: "Dev mailbox", robots: { index: false } };
+}
 
 const timeFormat = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",

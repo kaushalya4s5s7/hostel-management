@@ -1,6 +1,6 @@
 import "server-only";
-import { db } from "../db/client";
-import { env } from "../env";
+import { db, type Database } from "../db/client";
+import { env, type Env } from "../env";
 import { requestLogger, type Logger } from "../logger";
 import { createCaptureMailer, listCapturedMail, type CapturedMail } from "./capture";
 import type { MailMessage, Mailer } from "./message";
@@ -45,19 +45,28 @@ export function createMailDelivery(options: {
   };
 }
 
+/**
+ * The backend `MAIL_BACKEND` names: SES from `MAIL_FROM`, or `captured_mail`. The env module
+ * already rejects `ses` without `MAIL_FROM` (AC17).
+ */
+export function createConfiguredMailer(
+  config: Pick<Env, "MAIL_BACKEND" | "MAIL_FROM">,
+  database: () => Database,
+): Mailer {
+  return config.MAIL_BACKEND === "ses" && config.MAIL_FROM
+    ? createSesMailer({ from: config.MAIL_FROM })
+    : createCaptureMailer(database);
+}
+
 let delivery: MailDelivery | undefined;
 
 /** Sends `message` with the configured backend (`MAIL_BACKEND`); `false` when it failed. */
 export function sendMail(message: MailMessage): Promise<boolean> {
-  if (!delivery) {
-    const config = env();
-    const capture = createCaptureMailer(db);
-    const backend =
-      config.MAIL_BACKEND === "ses" && config.MAIL_FROM
-        ? createSesMailer({ from: config.MAIL_FROM })
-        : capture;
-    delivery = createMailDelivery({ backend, capture, log: () => requestLogger() });
-  }
+  delivery ??= createMailDelivery({
+    backend: createConfiguredMailer(env(), db),
+    capture: createCaptureMailer(db),
+    log: () => requestLogger(),
+  });
   return delivery(message);
 }
 
@@ -66,8 +75,11 @@ export function mailboxAvailable(): boolean {
   return env().APP_ENV !== "production";
 }
 
-/** Captured mail for `/dev/mailbox`, newest first; `null` in production (the page 404s). */
+/**
+ * Captured mail for `/dev/mailbox`, newest first, at most `MAX_PAGE_SIZE`; `null` in
+ * production (the page 404s).
+ */
 export async function capturedMailbox(): Promise<CapturedMail[] | null> {
   if (!mailboxAvailable()) return null;
-  return listCapturedMail(db);
+  return listCapturedMail(db, env().MAX_PAGE_SIZE);
 }
