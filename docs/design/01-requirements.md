@@ -175,14 +175,13 @@ permission and retry tests pass; important changes are auditable** (→ N5, N7, 
 | Scale | Pilot of 15 operators, 30–300 beds each; tested up to 20,000 beds per organisation (N1) | One Postgres; tenant-first indexes; chunked jobs (doc 02) |
 | Read/write ratio | Read-heavy (dashboards, lists, portal); bursty writes at billing time | Indexes for lists; billing as resumable batch |
 | Durability | Money, ledger, audit, documents: zero loss. Notification delivery: retryable. Sessions: revocable | Append-only ledger + audit; outbox for side effects |
-| Deadline | Submission **2026-12-07 16:00 IST** | Build order delivers a coherent product after every feature (doc 09) |
 
 ## 1.4 Interpretation decisions (gaps and contradictions)
 
 | Ambiguity / contradiction | Decision | Reason |
 |---|---|---|
 | PRD says "No implementation is authorized" and plans a Phase 0 discovery (PRD §14, §17) | The brief overrides it: implement Phase 1 now. Discovery items stay as documented assumptions | The brief is the instruction; the PRD is the product description |
-| PRD timelines (12–16 weeks) vs the brief's deadline | Phase 1 is fully designed and built in priority order (doc 09); anything unfinished is tracked in tech-debt with a trigger | Production completeness of what ships outranks breadth |
+| PRD gives phase durations (12–16 weeks) as planning placeholders | Ignored for scope: all of FR-01…FR-17 is built to production standard, in dependency order (doc 09) | Production completeness outranks time hints (SYSTEM-DESIGN A0.7) |
 | "Online UPI/card/bank via provider" (FR-08) | Provider adapter; Razorpay **test mode** when keys are present, otherwise a built-in **simulated provider** with the same signed-webhook flow; offline recording always available | A real live merchant account needs KYC; test mode proves the full flow |
 | "WhatsApp" channel (FR-13) | Channel interface; **in-app + email (SES)** built; WhatsApp/SMS adapters not built | A WhatsApp Business account and template approval are outside the assignment |
 | "OTP" (N3) | Email OTP for verification and password reset; TOTP app MFA for owner/admin | No SMS provider in scope; same security property |

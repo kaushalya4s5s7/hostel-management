@@ -1,0 +1,166 @@
+# Glossary
+
+The words used in code, tests, commits and docs. Use the **term**, not the synonyms under
+_Avoid_. An overloaded word becomes a bug.
+
+## Tenancy and access
+
+**Organisation**: The tenant: one operator's account (a PG business, a hostel company).
+Every tenant-owned row has `org_id`. _Avoid_: tenant (in UI), company, account, customer
+
+**Property**: One physical hostel/PG site belonging to an organisation. _Avoid_: hostel (as a
+record), building, branch, site
+
+**Membership**: A user's role in one organisation, with a property scope. One user can have
+several memberships (roles). _Avoid_: account, staff record, user role
+
+**Role**: One of: owner, admin, warden, accountant, maintenance, resident (org roles);
+platform_admin, support_operator (platform roles). _Avoid_: user type, level
+
+**Property scope**: The properties a membership may act on (`all_properties` or an explicit
+list). _Avoid_: access list, branch access
+
+**Permission**: A named action checked by `authorize()` (e.g. `payment.record`). _Avoid_: right, capability, privilege
+
+**Ctx**: The server-side request context (user, organisation, active role, property scope)
+built from the session. _Avoid_: session (that's the auth record), user object
+
+**Support access grant**: A time-limited, audited, owner-approved permission for a support
+operator to view an organisation's data. _Avoid_: impersonation, admin login
+
+## Inventory
+
+**Block / Floor / Room**: The physical hierarchy inside a property. _Avoid_: wing, level, unit
+
+**Room type**: A template for rooms (capacity, amenities) with dated rate cards. _Avoid_: category, plan
+
+**Rate card**: A room type's monthly rent and deposit from an effective date. _Avoid_: price list, tariff
+
+**Bed**: The allocatable unit. Identified by a `code` unique within its property. _Avoid_: slot, seat, space
+
+**Bed condition**: The physical readiness set by staff: `ready`, `cleaning`, `maintenance`,
+`blocked`. _Avoid_: status (ambiguous)
+
+**Bed state**: What the board shows, derived: Vacant, Reserved, Occupied, Cleaning,
+Maintenance, Blocked. Never stored. _Avoid_: bed status
+
+**Sellable bed**: A non-archived bed with condition `ready`. **Sellable vacancy** = sellable
+beds with no active stay or live hold. _Avoid_: available bed, free bed
+
+**Physical capacity**: All non-archived beds, whatever their condition. _Avoid_: total beds (ambiguous)
+
+## Residents and stays
+
+**Resident**: A person who stays (or will stay) at a property. Statuses: prospect, active,
+notice, checked_out. _Avoid_: tenant, student, guest, occupant
+
+**Hold**: A temporary reservation of a bed for a resident until `hold_expires_at`. A hold whose
+time has passed counts as vacant. _Avoid_: booking, block (block is a building part)
+
+**Stay**: A resident's assignment to one bed over a date range `[start, end)`, with a snapshot
+of the agreed rate and deposit. _Avoid_: allocation (as a noun for the record), booking, tenancy
+
+**Expected arrival**: A stay that is assigned but not yet checked in (bed state Reserved). _Avoid_: pending stay
+
+**Check-in**: The confirmed physical arrival. It starts occupancy and billing. _Avoid_: move-in, onboarding (that's documents and profile)
+
+**Occupancy**: A checked-in, active stay. Physical exit ends it. _Avoid_: residency
+
+**Transfer**: Ending one stay and starting another on a different bed in one transaction. _Avoid_: move, shift, reallocation
+
+**Onboarding**: The resident's profile, documents and agreement completion (can be resumed). _Avoid_: registration, check-in
+
+## Money
+
+**Paise**: All amounts are integers in paise (₹1 = 100 paise). _Avoid_: amount in rupees, float, decimal
+
+**Billing cycle**: How often a stay is invoiced: monthly, quarterly, semester (6 months), annual. _Avoid_: plan, frequency
+
+**Billing period**: The date range one cycle invoice covers, anchored at the property's billing day. _Avoid_: month (not always a month)
+
+**Cycle run**: One generation of cycle invoices for a property and period. _Avoid_: billing job, batch
+
+**Invoice**: An issued demand for payment; immutable once issued. Kinds: cycle, adhoc,
+deposit, settlement. _Avoid_: bill, demand, challan
+
+**Invoice line**: One charge or credit on an invoice: rent, deposit, fee, extra, discount,
+concession, proration, late fee, adjustment. _Avoid_: item, entry
+
+**Proration**: Charging rent for part of a billing period by actual days. _Avoid_: pro-rata (in code)
+
+**Adjustment**: A correction posted as a new line/invoice with its own ledger entry; never an
+edit. _Avoid_: edit, correction (as a verb on an invoice)
+
+**Payment**: Money received from a resident (offline or online). States: pending, succeeded,
+failed, reversed. _Avoid_: transaction, collection
+
+**Allocation**: The part of a payment applied to one invoice (oldest due first). _Avoid_: settlement (that's checkout), mapping
+
+**Advance credit**: Payment money not yet allocated to an invoice. _Avoid_: overpayment, wallet
+
+**Receipt**: The immutable proof of a succeeded payment, numbered per organisation. _Avoid_: invoice (different document)
+
+**Ledger entry**: An append-only signed record on a resident's account. _Avoid_: transaction, journal line
+
+**Account**: The ledger bucket of an entry: receivable, deposit_liability, revenue,
+refund_payable, write_off. _Avoid_: wallet, balance
+
+**Dues**: Σ receivable entries for a resident: what they owe now. _Avoid_: balance (ambiguous), outstanding (in code)
+
+**Deposit held**: Σ deposit_liability entries: security money owed back to the resident,
+never revenue. _Avoid_: deposit balance, caution money (in code)
+
+**Reconciliation**: Matching provider settlements to payments and flagging what doesn't match. _Avoid_: settlement (that's checkout)
+
+**Provider settlement**: A payment provider's payout record (gross, fee, net). _Avoid_: payout (in code)
+
+## Checkout
+
+**Notice**: A resident's timestamped intention to leave; the original is preserved. _Avoid_: vacate request, resignation
+
+**Exit date**: The computed departure date (notice time + policy notice days); **physical
+exit** is the confirmed actual departure. _Avoid_: checkout date (ambiguous)
+
+**Settlement**: The checkout calculation and approval: deposit held − deductions − dues offset =
+refundable. _Avoid_: final bill, F&F
+
+**Deduction**: An itemised, evidenced amount kept from the deposit. _Avoid_: fine, penalty, charge
+
+**Refundable balance**: What the organisation must return after the settlement. Never negative. _Avoid_: refund amount (that's what was paid out)
+
+**Refund**: The recorded payout of the refundable balance; at most one per settlement. _Avoid_: return, payback
+
+## Operations
+
+**Ticket**: A maintenance request or complaint with a status timeline. _Avoid_: complaint (in code), issue, request
+
+**Task**: A unit of work assigned to a staff membership, optionally linked to a ticket. _Avoid_: job (that's background work), to-do
+
+**Announcement**: A message to residents/staff targeted by property and role. _Avoid_: notice (that's checkout), broadcast
+
+**Notification**: An in-app message to one user, deduplicated per intended event. _Avoid_: alert, message
+
+**Reminder**: A scheduled dues notification for an open invoice (before, on, after the due date). _Avoid_: nudge, follow-up
+
+## Platform
+
+**Plan**: A subscription tier with quotas (beds, properties) and features. _Avoid_: package, tier (in code)
+
+**Subscription**: An organisation's current plan and status: trialing, active, grace,
+read_only, closed. _Avoid_: license
+
+**Entitlement**: A plan-based permission or quota checked before a write. _Avoid_: limit (ambiguous), feature flag
+
+**Read-only**: The subscription state after grace: data visible and exportable, no writes. _Avoid_: locked, suspended
+
+**Import batch**: One uploaded spreadsheet with its mapping, dry-run results and commit status. _Avoid_: upload, migration (as a record)
+
+**Dry run**: Validation of an import batch that writes no domain rows. _Avoid_: preview (that's the UI), test import
+
+**Opening balance**: A resident's dues carried over from a previous system, with provenance. _Avoid_: initial balance, migration balance
+
+**Audit entry**: An append-only record of who changed what, when, why. _Avoid_: log (that's operational logs), history
+
+**Job**: A unit of background work in the jobs table (also used as the outbox). _Avoid_: task (that's staff work), worker, cron
+
+**Demo organisation**: The seeded organisation flagged `is_demo`, used by the public demo sign-in. _Avoid_: test org, sandbox

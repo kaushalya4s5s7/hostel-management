@@ -1,0 +1,213 @@
+# 3. API Contract
+
+The single source for tests and the evaluator. UI mutations are **server actions** (ADR-018);
+**route handlers** exist only where HTTP itself is the contract (webhooks, files, exports,
+jobs, health, auth). Ids → doc 01; data model → doc 04. Anything beyond the PRD is tagged
+**[added]**.
+
+## 3.1 Request path
+
+```
+Browser ─► CloudFront/WAF ─► proxy.ts ─► entry point ─► getCtx() ─► Zod ─► authorize() ─► entitlements ─► service
+            │ 429 (WAF)        │ redirect /sign-in      │ 401/404     │ 400   │ 404/403        │ 403 read_only
+                               │ X-Request-ID
+```
+- **Identity:** Better Auth session cookie only (httpOnly, Secure, SameSite=Lax). Never a header
+  or body field.
+- **Org context:** the URL segment `/o/[orgSlug]/…` for staff, `/portal` for residents (org taken
+  from the resident's membership). A slug the user isn't a member of → **404**.
+- **`X-Request-ID` [added] A3:** accepted if it matches `^[A-Za-z0-9-]{1,64}$`, otherwise
+  generated; echoed on every response and in every log line.
+
+## 3.2 Server action result type
+
+Every server action returns:
+```ts
+type Result<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { code: ErrorCode; message: string; fieldErrors?: Record<string, string[]> } };
+```
+- `message` is user-facing plain language (PRD §11); `code` is stable for tests.
+- Inputs are parsed by the module's Zod schema. Unknown fields are rejected; strings are
+  trimmed; money arrives in **paise (integer)**; dates as `YYYY-MM-DD`.
+- Mutations that can be retried by a double click or a network retry take an `idempotencyKey`
+  (UUID) where noted ✱ (ADR-008).
+
+## 3.3 Server actions by module
+
+`Perm` = the permission checked by `authorize()` (matrix in §3.5). Common errors on every
+action: `UNAUTHENTICATED`, `NOT_FOUND` (foreign or unseen resource), `FORBIDDEN`,
+`VALIDATION_FAILED`, `ORG_READ_ONLY`, `INTERNAL`.
+
+### Identity and access (F1.4, F14, N3)
+| Action | Perm | Input (summary) | Specific errors |
+|---|---|---|---|
+| `signUpOwner` | public | name, email, password, orgName | `EMAIL_TAKEN`, `WEAK_PASSWORD`, `RATE_LIMITED` |
+| `inviteStaff` | `staff.manage` | email, role, propertyIds[] / allProperties | `ALREADY_MEMBER`, `ROLE_NOT_ASSIGNABLE` (can't grant above own role) |
+| `acceptInvitation` | token | token, name, password | `INVITE_INVALID`, `INVITE_EXPIRED`, `INVITE_USED` |
+| `changeMemberRole`, `setMemberProperties` | `staff.manage` | membershipId, … | `LAST_OWNER` (an org keeps ≥ 1 owner) |
+| `revokeMember` | `staff.manage` | membershipId, reason | `LAST_OWNER`; ends all of that user's sessions in this org (F14.2) |
+| `switchActiveRole` | member | membershipId | — |
+| `enableMfa`, `verifyMfa`, `disableMfa` | self | TOTP code | `MFA_REQUIRED` (privileged roles can't disable) |
+
+Auth endpoints (sign-in, sign-out, verify email, reset by email OTP, 2FA) are Better Auth
+routes under `/api/auth/*`, with rate limits from doc 02 §2.8.
+
+### Properties and inventory (F1, F2)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `createProperty`, `updateProperty` | `property.manage` | name, code, address, timezone, mode, policies | `CODE_TAKEN`, `PLAN_LIMIT_PROPERTIES` |
+| `archiveProperty` | `property.manage` | propertyId, reason | `HAS_ACTIVE_STAYS` |
+| `upsertBlock`, `upsertFloor`, `upsertRoomType`, `setRateCard` | `inventory.manage` | … | `NAME_TAKEN`, `RATE_DATE_TAKEN` |
+| `createRoom` (+ beds), `addBeds` | `inventory.manage` | roomTypeId, number, bed codes[] | `ROOM_NUMBER_TAKEN`, `BED_CODE_TAKEN`, `PLAN_LIMIT_BEDS` |
+| `setBedCondition` | `inventory.condition` | bedId, condition, reason | `BED_OCCUPIED` (can't block an occupied bed) |
+| `archiveBed` | `inventory.manage` | bedId, reason | `BED_OCCUPIED` |
+
+### Residents and documents (F4)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `createResident` ✱ | `resident.manage` | name, phone, email, emergency contact, idDocType, idLast4 | `POSSIBLE_DUPLICATE` (returns candidate ids in the org only; confirm to continue) |
+| `updateResident` | `resident.manage` or self (limited fields) | … | — |
+| `inviteResident` | `resident.manage` | residentId | `NO_CONTACT` |
+| `completeOnboarding` | resident self | profile fields, document ids, rules ack | resumable: saves partial progress |
+| `requestUpload` | owner of the target record's perm | ownerType, ownerId, kind, fileName, contentType, size | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` |
+| `confirmUpload` | same | documentId | `UPLOAD_MISSING`, `UPLOAD_MISMATCH` |
+| `setVerificationStatus` | `resident.verify` | residentId, status, reason | — |
+
+### Allocation and check-in (F3, F6)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `holdBed` | `allocation.manage` | residentId, bedId, startDate, hours? | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE` |
+| `assignBed` ✱ | `allocation.manage` | residentId, bedId, startDate, monthlyRatePaise, depositPaise, billingCycle | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE`, `RESIDENT_HAS_STAY` |
+| `cancelAllocation` | `allocation.manage` | stayId, reason | `ALREADY_CHECKED_IN` |
+| `transferResident` ✱ | `allocation.manage` | stayId, toBedId, effectiveDate, reason, newRatePaise | `BED_UNAVAILABLE`, `EFFECTIVE_DATE_INVALID` |
+| `checkIn` ✱ | `allocation.checkin` | stayId, arrivalDate, rulesAck, keysIssued | `ALREADY_CHECKED_IN`, `BACKDATE_NOT_ALLOWED` |
+
+### Billing (F7)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `upsertChargeTemplate`, `setStayCharges` | `billing.configure` | … | — |
+| `startCycleRun` | `billing.run` | propertyId, periodStart | `RUN_EXISTS` (returns the existing run: idempotent) |
+| `issueAdhocInvoice` ✱ | `billing.invoice` | residentId, lines[] | — |
+| `createAdjustment` ✱ | `billing.adjust` | invoiceId, amountPaise (±), reason | `NEEDS_APPROVAL` above the threshold (A6) |
+| `voidInvoice` | `billing.adjust` | invoiceId, reason | `HAS_PAYMENTS` |
+
+### Payments and ledger (F8, F9)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `recordOfflinePayment` ✱ | `payment.record` | residentId, amountPaise, method, receivedAt, reference, proofDocumentId? | `AMOUNT_INVALID` |
+| `startOnlinePayment` ✱ | resident self or `payment.record` | invoiceIds[] or amountPaise | `NOTHING_DUE`, `PROVIDER_UNAVAILABLE` (offline path still available) |
+| `reviewPaymentProof` | `payment.record` | paymentId, decision, note | — |
+| `reversePayment` | `payment.reverse` | paymentId, reason | `ALREADY_REVERSED`; posts a reversing ledger entry |
+| `matchSettlement` | `reconciliation.manage` | settlementRowId, paymentId | `ALREADY_MATCHED` |
+
+### Checkout and settlement (F10)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `submitNotice` | resident self or `checkout.manage` | stayId, intendedExitDate, reason | `NOTICE_EXISTS` |
+| `withdrawNotice` | same | noticeId, reason | — |
+| `prepareSettlement` | `checkout.manage` | stayId, inspection, deductions[] | `DEDUCTIONS_EXCEED_DEPOSIT` |
+| `submitForApproval`, `approveSettlement`, `disputeSettlement` | `checkout.manage` / `settlement.approve` / resident self | settlementId, note | `SELF_APPROVAL_NOT_ALLOWED` (≥ threshold) |
+| `recordRefund` ✱ | `settlement.refund` | settlementId, amountPaise, method, reference | `REFUND_EXCEEDS_BALANCE`, `ALREADY_REFUNDED`, `NOT_APPROVED` |
+| `confirmExit` | `checkout.manage` | stayId, exitDate | `SETTLEMENT_PENDING` (configurable) |
+
+### Expenses, maintenance, tasks, communications (F11–F14)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `recordExpense` ✱ | `expense.manage` | propertyId, categoryId, vendor, amountPaise, spentOn, receiptDocumentId? | — |
+| `createTicket` | resident self or `ticket.manage` | category, title, description, priority, photoIds[] | — (emergency → immediate notification to admins/wardens) |
+| `assignTicket`, `updateTicketStatus` | `ticket.manage` / assignee | ticketId, assignee / status, note | `INVALID_TRANSITION` |
+| `confirmResolution`, `reopenTicket` | resident self (own ticket) | ticketId, note | `INVALID_TRANSITION` |
+| `createTask`, `updateTask` | `task.manage` / assignee | … | — |
+| `publishAnnouncement` | `announcement.publish` | propertyIds[], roles[], title, body, publishAt | — |
+| `setNotificationPreference` | self | kind, channel, enabled | `CANNOT_DISABLE_ESSENTIAL` |
+| `markNotificationsRead` | self | ids[] | — |
+
+### Imports, reports, subscriptions, support (F5, F11, F16, F17)
+| Action | Perm | Input | Specific errors |
+|---|---|---|---|
+| `createImportBatch` | `import.manage` | kind, documentId | `FILE_ALREADY_IMPORTED` (returns the existing batch) |
+| `setImportMapping`, `runDryRun`, `commitImport` | `import.manage` | batchId, mapping | `BATCH_NOT_VALIDATED`, `TOO_MANY_ROWS` |
+| `requestExport` | `report.export` (+ the report's own perm) | report, filters, format (csv/xlsx/pdf) | `TOO_MANY_ROWS` |
+| `changePlan`, `extendTrial`, `setSubscriptionStatus` | `platform.manage` | orgId, … | `PLAN_BELOW_USAGE` |
+| `openSupportCase`, `replySupportCase` | `support.case` / platform | … | — |
+| `grantSupportAccess`, `revokeSupportAccess` | `org.owner` | operatorEmail, hours (≤ 72), reason | — |
+| `requestOrgExport`, `requestClosure` | `org.owner` | — | — |
+
+Reads (lists, dashboards, detail pages) are server components calling the same services with
+the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 100, A5), `sort`
+(allow-list) and filters (allow-list); bad values → `VALIDATION_FAILED`.
+
+## 3.4 Route handlers (HTTP contract)
+
+| Method + path | Auth | Purpose | Responses |
+|---|---|---|---|
+| `GET /api/health` | none | Liveness, no dependencies | 200 `{"status":"ok"}` |
+| `GET /api/ready` | none | DB + storage reachable | 200 `{"status":"ready","checks":{…}}`, 503 with the failed check |
+| `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
+| `POST /api/webhooks/payments/:provider` | provider signature | Payment events | 200 (processed or duplicate), 400 (malformed), 401 (bad signature) |
+| `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` | Process jobs for ≤ 40 s | 200 `{"processed":n,"remaining":m}`, 401 |
+| `GET /api/files/:documentId` | session + `authorize()` | 302 to a 60 s presigned S3 URL (attachment) | 302, 404 |
+| `GET /api/exports/:exportId` | session + `authorize()` | 302 to a presigned URL when the export job is done | 302, 202 `{"status":"pending"}`, 404 |
+| `POST /api/simulated-provider/checkout/:orderId` | session (payer) | **[added] A4** Simulated hosted checkout: pay / fail / send-duplicate, then sends a signed webhook | 303 back to the portal |
+
+## 3.5 Permission matrix (Phase 1 roles, PRD §7) (ADR-005)
+
+`●` allowed within the user's property scope · `◐` own records / own assignments only · `—` denied.
+
+| Permission | owner | admin | warden | accountant | maintenance | resident |
+|---|---|---|---|---|---|---|
+| `org.owner` (support access, export, closure) | ● | — | — | — | — | — |
+| `staff.manage` | ● | ● (≤ admin) | — | — | — | — |
+| `property.manage` | ● | ● | — | — | — | — |
+| `inventory.manage` | ● | ● | — | — | — | — |
+| `inventory.condition` | ● | ● | ● | — | ● | — |
+| `resident.view` | ● | ● | ● | ● | — | ◐ |
+| `resident.manage` | ● | ● | ● | — | — | ◐ (own profile) |
+| `resident.verify` / `document.identity.view` | ● | ● | — | — | — | ◐ |
+| `allocation.manage`, `allocation.checkin` | ● | ● | ● | — | — | — |
+| `stay.backdate` | ● | ● | — | — | — | — |
+| `billing.configure`, `billing.run`, `billing.invoice` | ● | ● | — | ● | — | — |
+| `billing.adjust`, `payment.reverse` | ● | — | — | ● | — | — |
+| `payment.record` | ● | ● | — | ● | — | ◐ (pay own dues) |
+| `reconciliation.manage` | ● | — | — | ● | — | — |
+| `ledger.view` | ● | ● | — | ● | — | ◐ |
+| `checkout.manage` | ● | ● | ● | — | — | ◐ (own notice, dispute) |
+| `settlement.approve`, `settlement.refund` | ● | — | — | ● | — | — |
+| `expense.manage`, `report.finance` | ● | — | — | ● | — | — |
+| `report.operations`, `report.export` | ● | ● | ● (ops only) | ● | — | — |
+| `ticket.manage` | ● | ● | ● | — | ◐ (assigned) | ◐ (own) |
+| `task.manage` | ● | ● | ● | — | ◐ (assigned) | — |
+| `announcement.publish` | ● | ● | ● | — | — | — |
+| `import.manage` | ● | ● | — | ● (balances) | — | — |
+| `audit.view` (activity) | ● | ● | — | — | — | — |
+
+Platform roles are outside org scope: `platform_admin` → `platform.manage`, `support.case`;
+`support_operator` → `support.case`, plus org data **only** through an active, unexpired
+`support_access_grant` (read-only, audited, F17.3). Owners do **not** automatically see
+health or safeguarding data (PRD §7). Those modules are Phase 2, so the matrix leaves room
+for them.
+
+F14 AC: `maintenance` holds no `resident.view`, `document.identity.view`, `ledger.view` or
+`report.finance`, so financial and identity records are denied.
+
+## 3.6 Error model
+
+Route handlers return `{"error": "<message>", "code": "<ERROR_CODE>", "details"?: {...}}`.
+Server actions return the `Result` failure shape (§3.2). Both use the same codes:
+
+| Code | HTTP (routes) | When |
+|---|---|---|
+| `VALIDATION_FAILED` | 400 | Schema failure; `details`/`fieldErrors` per field |
+| `UNAUTHENTICATED` | 401 | No or expired session; bad webhook signature; bad job secret |
+| `FORBIDDEN` | 403 | Visible resource, missing permission |
+| `ORG_READ_ONLY` | 403 | Subscription in read-only (exports still allowed, F17.3) |
+| `NOT_FOUND` | 404 | Missing **or** in another org/property/outside own records (never 403) |
+| `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
+| `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
+| `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
+| `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |
+
+UI rules (N13): field errors appear inline next to their field; the form keeps its input; the
+submit button is disabled while pending, so there is no double submit; conflict errors explain
+what happened and what to do ("This bed was just assigned to someone else. Pick another bed.").

@@ -1,0 +1,324 @@
+# 4. High-Level Design
+
+Requirement ids → doc 01; numbers → doc 02; contract → doc 03; ADRs → doc 08.
+
+## 4.1 Topology (one application, Stage 0)
+
+```
+Browser (staff app / resident portal)
+   │ HTTPS
+   ▼
+Amplify Hosting edge (CloudFront, ACM TLS, AWS WAF rate rules)        ← ADR-012, ADR-015
+   │
+   ├─ static assets (CDN)
+   └─ Next.js SSR compute (Node.js 24, ap-south-1)                    ← ADR-001
+        proxy.ts ─ request id, coarse redirect when no session cookie (≤ 10 s budget)
+        pages / server actions / route handlers ─► services ─► data layer
+            │                │               │            │
+            ▼                ▼               ▼            ▼
+     PostgreSQL 16     Amazon S3        Amazon SES    Payment provider
+     (RDS, TLS)        (private docs)   (email)       (simulated | Razorpay test)
+            ▲
+EventBridge Scheduler ── every 5 min ─► POST /api/jobs/run (shared secret)   ← ADR-010
+```
+
+- All state lives in Postgres or S3; compute instances are stateless (SYSTEM-DESIGN A5).
+- Optional/Stage 1 components (SQS workers, RDS Proxy, private RDS + NAT) are in doc 06 §6.4.
+
+## 4.2 Data model
+
+Conventions:
+- `id uuid` primary keys (`gen_random_uuid()`).
+- Every tenant table has **`org_id`** (FK, NOT NULL); property-owned tables also have
+  `property_id`.
+- Money is `bigint` **paise**, with `CHECK` signs (ADR-006).
+- Timestamps are `timestamptz` (UTC); calendar dates (stays, billing periods, due dates) are
+  `date` in the property timezone.
+- Lifecycle columns are Postgres enums or `text` + `CHECK`.
+- Referenced business records are **archived, never deleted** (F1.3).
+
+### 4.2.1 Identity, tenancy, access (F1, F14, F17)
+| Table | Key columns | Constraints that encode invariants |
+|---|---|---|
+| `user`, `session`, `account`, `verification`, `two_factor` | Owned by Better Auth (ADR-004) | Session rows deleted on revoke |
+| `organizations` | name, `slug`, `is_demo`, `status` (active/grace/read_only/closed) | `UNIQUE(slug)` |
+| `memberships` | org_id, user_id, `role`, `all_properties` bool, `status` (active/revoked), revoked_at | `UNIQUE(org_id, user_id, role)`; resident role links to `residents.user_id` |
+| `membership_properties` | org_id, membership_id, property_id | PK(membership_id, property_id): explicit property scope; deny when empty and `all_properties = false` |
+| `platform_roles` | user_id, role (platform_admin/support_operator) | `UNIQUE(user_id, role)` |
+| `invitations` | org_id, email, role, property_ids, `token_hash`, expires_at, accepted_at, resident_id? | `UNIQUE(token_hash)`; single use (accepted_at set once) |
+| `support_access_grants` | org_id, operator_user_id, granted_by, reason, expires_at, revoked_at | `CHECK (expires_at > created_at)`; reason NOT NULL |
+
+### 4.2.2 Properties and inventory (F1, F2)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `properties` | org_id, `code`, name, address, `timezone`, `mode` (pg/hostel/coliving), `status` (active/archived); policies: `notice_days`, `billing_day`, `grace_days`, `late_fee_paise`, `hold_hours`, `checkout_retention_days` | `UNIQUE(org_id, code)`; policy `CHECK`s (≥ 0, billing_day 1–28) |
+| `blocks`, `floors` | property_id, name / label, level | `UNIQUE(property_id, name)` |
+| `room_types` | property_id, name, capacity, amenities[] | `UNIQUE(property_id, name)` |
+| `rate_cards` | room_type_id, `monthly_paise`, `deposit_paise`, `effective_from` | `UNIQUE(room_type_id, effective_from)`; amounts ≥ 0 (P33) |
+| `rooms` | property_id, block_id, floor_id, room_type_id, `number`, accessible, status | `UNIQUE(property_id, number)` |
+| `beds` | property_id, room_id, `code`, `condition` (ready/cleaning/maintenance/blocked), archived_at | `UNIQUE(property_id, code)` (F2.3) |
+
+**Bed state shown to users** is derived from two sources, each the single truth for its part:
+`blocked`/`maintenance`/`cleaning` come from `beds.condition`; `occupied`/`reserved` come
+from active `stays`; otherwise `vacant`. **Sellable** = `condition = 'ready'` and not archived;
+**physical capacity** = all non-archived beds (F2.4, F16.2).
+
+### 4.2.3 Residents and documents (F4)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `residents` | org_id, user_id?, full_name, `name_normalized`, `email` (lower), `phone_e164`, emergency contact (name, phone, relation), `id_doc_type`, `id_doc_last4`, `verification_status`, `onboarding_status`, `status` (prospect/active/notice/checked_out) | Indexes for duplicate review within the org (P2, P22). **No full ID numbers stored** (N6) |
+| `documents` | org_id, `owner_type`, owner_id, `kind` (id_proof/agreement/photo/receipt/payment_proof/evidence), `storage_key`, file_name, content_type, size_bytes, `status` (pending_upload/uploaded/verified/rejected) | `UNIQUE(storage_key)`; `CHECK(size_bytes ≤ 5 MB)`; type allow-list `CHECK` |
+
+### 4.2.4 Allocation and stays (F3, F6)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `stays` | org_id, property_id, resident_id, bed_id, `kind` (hold/stay), `status` (active/ended/cancelled/expired), `period daterange` `[start, end)`, `hold_expires_at`, `monthly_rate_paise`, `deposit_paise`, `billing_cycle` (monthly/quarterly/semester/annual), `checked_in_at`, rules_ack_at, keys_issued, `previous_stay_id`, transfer_reason, cancel_reason | **`EXCLUDE USING gist (bed_id WITH =, period WITH &&) WHERE (status = 'active')`**: no double allocation (F3.4, ADR-007). **`EXCLUDE USING gist (resident_id WITH =, period WITH &&) WHERE (status = 'active' AND kind = 'stay')`**: one bed per resident at a time. `CHECK (kind <> 'hold' OR hold_expires_at IS NOT NULL)` |
+
+States: a hold is `kind = hold`. An expected arrival is `kind = stay`, `checked_in_at IS NULL`
+(reserved, not occupied, F6.2). Occupancy is `kind = stay`, `checked_in_at IS NOT NULL`. The
+stay ends at physical exit (F10.3). A transfer ends one stay and starts another linked by
+`previous_stay_id` (F3.3). The agreed rate is a snapshot on the stay (P34).
+
+### 4.2.5 Billing (F7)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `charge_templates` | property_id, name, `kind` (fee/extra/discount/concession), amount_paise, recurring | discount/concession stored positive, applied negative |
+| `stay_charges` | stay_id, template_id?, kind, amount_paise, effective_from, effective_to | Resident-specific recurring extras/discounts (P33) |
+| `cycle_runs` | property_id, `period_start`, period_end, status (queued/running/completed/failed), progress, totals | `UNIQUE(property_id, period_start)` |
+| `invoice_sequences` | org_id, next_number | One row per org; `UPDATE … RETURNING` gives gap-free numbers |
+| `invoices` | org_id, property_id, resident_id, stay_id, `number`, `kind` (cycle/adhoc/deposit/settlement), period_start, period_end, issue_date, due_date, `status` (draft/issued/partially_paid/paid/void), `total_paise`, `snapshot jsonb`, late_fee_applied_at | `UNIQUE(org_id, number)`; **`UNIQUE(org_id, resident_id, period_start) WHERE kind = 'cycle' AND status <> 'void'`** (F7.3, ADR-008); total ≥ 0 |
+| `invoice_lines` | invoice_id, `kind` (rent/deposit/fee/extra/discount/concession/late_fee/proration/adjustment), description, quantity, unit_paise, amount_paise, period_from, period_to | Issued invoices are immutable (trigger); corrections are adjustment invoices (F7.4) |
+
+### 4.2.6 Payments, ledger, reconciliation (F8, F9)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `payments` | org_id, property_id, resident_id, `method` (cash/bank_transfer/upi_offline/online), `provider`, provider_order_id, provider_payment_id, `status` (pending/succeeded/failed/reversed), `amount_paise`, `fee_paise`, received_at, recorded_by, `idempotency_key`, proof_document_id, proof_status, `receipt_number` | `CHECK(amount_paise > 0)`; `UNIQUE(provider, provider_payment_id)`; `UNIQUE(org_id, idempotency_key)`; `UNIQUE(org_id, receipt_number)` |
+| `payment_allocations` | payment_id, invoice_id, amount_paise | `CHECK(amount_paise > 0)`; Σ per payment ≤ payment amount, Σ per invoice ≤ invoice total (checked in the transaction under row locks + invariant test) |
+| `payment_events` | provider, `event_id`, org_id?, payload, signature_valid, processed_at, error | **`UNIQUE(provider, event_id)`** (duplicate callbacks, F8 AC) |
+| `provider_settlements` | org_id, provider, settlement_ref, provider_payment_id, gross_paise, fee_paise, net_paise, settled_on, matched_payment_id? | `UNIQUE(provider, settlement_ref, provider_payment_id)` |
+| `ledger_entries` | org_id, resident_id, `account` (receivable/deposit_liability/revenue/refund_payable/write_off), `amount_paise` (signed), `entry_type`, `source_type`, source_id, `reverses_entry_id`, memo, created_by, created_at | **Append-only: trigger rejects UPDATE/DELETE** (F9.3, ADR-006); `UNIQUE(reverses_entry_id)` (reverse once) |
+
+Ledger sign convention (resident view): on `receivable`, **+ means the resident owes**
+(charge) and **− means paid or credited**. On `deposit_liability`, + means a deposit was
+collected and − means it was applied or refunded. The resident's dues = Σ receivable; the
+deposit held = Σ deposit_liability. Revenue reports read invoice lines by kind, so deposits
+never count as revenue (F11.3).
+
+### 4.2.7 Notice, checkout, settlement (F10)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `notices` | stay_id, resident_id, `submitted_at`, submitted_by, intended_exit_date, `computed_exit_date`, status (active/withdrawn/completed), `original jsonb` | Original preserved (F10.3); one active notice per stay (partial unique) |
+| `settlements` | stay_id, status (draft/pending_approval/approved/disputed/refunded/closed), inspection (checklist jsonb, notes, inspected_by, at), `deposit_held_paise`, `deductions_paise`, `dues_offset_paise`, `refundable_paise`, prepared_by, approved_by, approved_at | `UNIQUE(stay_id) WHERE status <> 'cancelled'`; `CHECK(approved_by IS NULL OR approved_by <> prepared_by OR refundable_paise < threshold)`, which is enforced in the service where the threshold is per org (A6) |
+| `settlement_deductions` | settlement_id, reason, amount_paise, evidence_document_id | `CHECK(amount_paise > 0)` |
+| `refunds` | settlement_id, amount_paise, method, reference, recorded_by, recorded_at | **`UNIQUE(settlement_id)`** (no duplicate refund); `CHECK(amount_paise > 0)`; amount ≤ refundable checked under lock (F10 AC) |
+
+### 4.2.8 Operations (F11, F12, F13, F14)
+| Table | Key columns | Constraints |
+|---|---|---|
+| `expense_categories`, `expenses` | property_id, category_id, vendor, amount_paise, spent_on, mode, receipt_document_id | amount > 0 |
+| `tickets` | property_id, room_id?, bed_id?, resident_id?, category, title, description, `priority` (low/normal/high/emergency), `status` (open/assigned/in_progress/resolved/closed/reopened), assignee_membership_id, team, resolved_at, closed_at | Transitions in one table (P32) |
+| `ticket_events` | ticket_id, type, from_status, to_status, note, actor_id | Append-only (trigger) (F12.2) |
+| `tasks` | property_id, title, assignee_membership_id, due_at, status, ticket_id? | Assignee must hold a membership with the property in scope |
+| `announcements` | property_ids[], audience_roles[], title, body, publish_at | — |
+| `notifications` | user_id, kind, title, body, link, read_at, `dedup_key` | **`UNIQUE(org_id, user_id, dedup_key)`** (one per intended event, F13 AC) |
+| `notification_preferences` | user_id, org_id, kind, channel, enabled | `UNIQUE(user_id, org_id, kind, channel)` |
+| `email_deliveries` | to (masked), template, status (queued/sent/failed/bounced), provider_message_id, error | Delivery failures visible (F13.2) |
+
+### 4.2.9 Jobs, imports, subscriptions, audit
+| Table | Key columns | Constraints |
+|---|---|---|
+| `jobs` | org_id?, `type`, payload, `dedup_key`, status (queued/running/succeeded/failed/dead), attempts, run_after, locked_until, last_error | `UNIQUE(dedup_key) WHERE dedup_key IS NOT NULL`; claimed with `FOR UPDATE SKIP LOCKED` (ADR-010) |
+| `import_batches` | kind (residents/beds/opening_balances), file_document_id, `file_sha256`, mapping, status (uploaded/validating/validated/committing/committed/failed), totals | **`UNIQUE(org_id, kind, file_sha256)`** (idempotent batch, F5.3) |
+| `import_rows` | batch_id, row_number, data, errors, action (create/skip/duplicate), target_id | `UNIQUE(batch_id, row_number)` |
+| `plans` | `code`, name, max_beds, max_properties, features | `UNIQUE(code)`; seeded (PRD §12 tiers) |
+| `subscriptions` | org_id, plan_id, status (trialing/active/grace/read_only/closed), trial_ends_at, current_period_end, grace_ends_at | `UNIQUE(org_id)` |
+| `support_cases`, `support_messages` | org_id, opened_by, subject, status / body, author | — |
+| `org_exports` | requested_by, status, document_id | Export stays available in read-only (F17.3) |
+| `audit_log` | `bigserial` id, org_id, actor_user_id, actor_role, action, entity_type, entity_id, property_id, reason, before, after, request_id, created_at | **Append-only (trigger)**; written in the same transaction as the change (P35) |
+
+### 4.2.10 Invariants (checked by constraints, services and `assertInvariants()` in tests)
+1. No two active stays overlap on one bed; a resident has at most one active stay at a time.
+2. A bed that is blocked, maintenance, cleaning or archived is never allocated.
+3. At most one non-void cycle invoice per resident per period; issued invoices never change.
+4. Σ allocations of a payment ≤ its amount; Σ allocations of an invoice ≤ its total; invoice
+   `status` matches its allocations.
+5. Ledger entries are never updated or deleted; resident dues = Σ receivable entries
+   = Σ issued invoice totals − Σ allocated payments ± adjustments.
+6. Refund ≤ refundable balance, at most one per settlement; refundable = deposit held −
+   deductions − dues offset ≥ 0.
+7. Every row read or written belongs to the caller's organisation and permitted properties.
+8. Every mutation writes exactly one audit row in the same transaction.
+9. Every external side effect (email, notification) is recorded in the transaction and
+   dispatched after commit.
+
+## 4.3 Indexes (rule: `org_id` → equality → sort → range)
+
+| Index | Serves |
+|---|---|
+| `beds(org_id, property_id, condition)` | Occupancy board, sellable counts |
+| `stays(org_id, bed_id)` + the gist exclusion index | Bed status, allocation checks |
+| `stays(org_id, property_id, status, kind)` | Arrivals (checked_in_at null), departures |
+| `stays(org_id, resident_id, period)` | Resident timeline |
+| `residents(org_id, status, name_normalized)` | Resident list + search |
+| `residents(org_id, phone_e164)`, `residents(org_id, email)` | Duplicate review (F4.4), import dedup (F5.2) |
+| `invoices(org_id, resident_id, period_start DESC, id)` | Resident invoices |
+| `invoices(org_id, property_id, due_date) WHERE status IN ('issued','partially_paid')` | Overdue dues, reminders (doc 02 §2.3) |
+| `payments(org_id, resident_id, received_at DESC, id)` | Receipts, ledger |
+| `payments(org_id, status, received_at) WHERE method = 'online'` | Reconciliation (unmatched) |
+| `ledger_entries(org_id, resident_id, created_at, id)` | Ledger view, balance |
+| `tickets(org_id, property_id, status, priority, created_at DESC)` | Ticket queue |
+| `tickets(org_id, assignee_membership_id, status)` | Maintenance staff work list (F14 AC) |
+| `notifications(org_id, user_id, read_at, created_at DESC)` | Inbox |
+| `jobs(status, run_after) WHERE status = 'queued'` | Job claiming (not tenant-scoped by design) |
+| `audit_log(org_id, entity_type, entity_id, created_at)`, `audit_log(org_id, created_at)` | History, activity view (F14.1) |
+| `expenses(org_id, property_id, spent_on)` | Finance reports |
+
+List ordering always has a unique tiebreak (`…, id`) included in the index (P21).
+
+## 4.4 Request pipeline
+
+0. **Edge** (CloudFront + WAF): TLS, buffering, per-IP rate rules.
+1. **`proxy.ts`**: sets or validates `X-Request-ID` (`^[A-Za-z0-9-]{1,64}$`, else generates
+   one); redirects to sign-in when an app route has no session cookie. It makes no DB calls.
+   This is a convenience only, not security.
+2. **Entry point** (page, server action or route handler):
+   `getCtx()` → session (Better Auth, DB lookup) → user → active organisation (from the URL
+   slug) → active membership and role → permitted property ids. No session → 401/redirect;
+   no membership in that org → **404**.
+3. **Validate**: a Zod schema parses the input; failure → `fieldErrors` / 400.
+4. **Authorise**: `authorize(ctx, permission, resource)`; failure on a foreign or unseen
+   resource → 404, on a visible resource without the permission → 403.
+5. **Entitlements** (writes only): subscription status and plan quotas (F17); read-only → 403
+   with a reason code.
+6. **Service**: one transaction holding the scoped queries + constraint checks + audit row +
+   outbox rows.
+7. **Result**: a typed `Result` for server actions, or the `{error}` envelope for routes (doc 03
+   §3.4); one structured log line with a reason code on rejection.
+
+## 4.5 Write flows (transaction boundaries)
+
+### Allocate a bed (hold → assign) (F3.1, F3.2)
+```
+validate input (resident, bed, start date, rate)       authorize(allocation.manage, property)
+BEGIN
+  SELECT bed … FOR UPDATE                    -- condition must be 'ready' and not archived, else 409 BED_NOT_SELLABLE
+  UPDATE stays SET status='expired' WHERE bed_id=? AND kind='hold' AND status='active' AND hold_expires_at <= now()
+  INSERT stays(kind, status='active', period=[start, NULL), rate snapshot, …)
+     └─ exclusion violation → ROLLBACK → 409 BED_UNAVAILABLE ("bed was just taken")   (one winner)
+  INSERT audit_log; INSERT notifications/outbox (resident invite if new)
+COMMIT
+```
+
+### Transfer (F3.3)
+```
+BEGIN
+  SELECT old stay … FOR UPDATE (must be active, checked in)
+  UPDATE old stay SET period = [start, effective_date), status='ended'
+  INSERT new stay [effective_date, NULL) on the new bed, previous_stay_id=old, new rate snapshot
+     └─ exclusion violation → ROLLBACK (old stay untouched) → 409
+  UPDATE old bed SET condition='cleaning'
+  audit
+COMMIT
+```
+Billing reads stay periods, so invoices before the effective date are unaffected and the next
+cycle prorates both stays (F3 AC).
+
+### Check-in (F6)
+```
+BEGIN
+  SELECT stay … FOR UPDATE   (kind='stay', active, checked_in_at IS NULL, else 409 ALREADY_CHECKED_IN)
+  backdating (date < today in property tz) requires permission stay.backdate, else 403
+  UPDATE stay SET checked_in_at, rules_ack_at, keys_issued, period start = arrival date
+  INSERT deposit invoice (kind='deposit') if deposit > 0 and none exists → ledger +deposit_liability on payment
+  audit; enqueue resident portal invite
+COMMIT
+```
+Billing starts at the check-in date (F6.1), so check-in can only happen once (F6 AC).
+
+### Billing cycle run (F7) as a chunked job
+```
+enqueue job(type='billing.cycle', dedup_key='cycle:<property>:<period>')   → cycle_runs row (queued)
+runner: claim job → for the next 500 active stays without an invoice for the period:
+  BEGIN
+    for each stay: compute lines (rent prorated by stay overlap with the period, stay_charges,
+                   discounts, concessions) → INSERT invoice (+ lines, snapshot) ON CONFLICT DO NOTHING
+                   → ledger +receivable → audit → notification + email outbox
+    UPDATE cycle_runs progress
+  COMMIT
+  if more remain and time used < JOB_BATCH_SECONDS: next chunk; else re-enqueue itself
+```
+Late fees are a separate daily job: open invoices past `due_date + grace_days` get one
+late-fee adjustment invoice line, guarded by `late_fee_applied_at`.
+
+### Record an offline payment (F8.1, F8.2)
+```
+BEGIN
+  INSERT payments(status='succeeded', idempotency_key)  ── unique violation → return the existing payment (retry-safe)
+  allocate oldest-due first: SELECT open invoices … FOR UPDATE; INSERT allocations; UPDATE invoice status
+  remainder → advance credit (ledger −receivable without an allocation)
+  ledger −receivable (amount); receipt_number from the sequence; audit; outbox (receipt email)
+COMMIT
+```
+
+### Online payment (F8.3)
+```
+resident: create order → provider.createOrder(amount = selected dues) → payments(status='pending', provider_order_id)
+provider → POST /api/webhooks/payments/:provider
+  verify signature (constant-time) ── invalid → 401, logged, nothing stored as processed
+  INSERT payment_events(provider, event_id) ON CONFLICT DO NOTHING ── duplicate → 200, no-op
+  BEGIN  SELECT payment by provider_order_id FOR UPDATE; transition pending→succeeded|failed (state machine);
+         on success: allocations + ledger + receipt as in the offline flow   COMMIT
+  200 quickly
+```
+A browser redirect back from the provider only *displays* status; it never marks a payment
+succeeded (F8.3).
+
+### Checkout and settlement (F10)
+```
+notice: INSERT notices(submitted_at=now, computed_exit_date = submitted_at + notice_days (property policy), original snapshot)
+prepare: settlement(draft) → inspection + deductions → refundable = deposit_held − deductions − dues_offset (≥ 0)
+submit → pending_approval; approve: approver ≠ preparer when refundable ≥ threshold (A6), else may be the same
+BEGIN (refund)
+  SELECT settlement … FOR UPDATE (must be approved)
+  INSERT refunds(settlement_id UNIQUE, amount ≤ refundable)  ── duplicate → 409 ALREADY_REFUNDED
+  ledger: −deposit_liability (deductions + dues offset + refund), −receivable (dues offset)
+COMMIT
+exit: confirm physical exit → stay.status='ended', period end = exit date → bed.condition='cleaning'
+```
+
+### File upload (F4.2, F11.1, F12.1)
+```
+request upload: validate type/size → authorize → INSERT documents(status='pending_upload', key=org/<org>/<uuid>)
+               → presigned PUT (5 min, content-type + content-length bound)
+browser PUTs to S3 → confirm: HEAD object (size/type match) → status='uploaded' → audit
+download: authorize(document) → presigned GET (60 s, attachment, nosniff)
+```
+An S3 object without a confirmed row is an orphan that the sweep job removes. A row is never
+`uploaded` without its object (durability rule, doc 06 §6.1).
+
+### Import commit (F5)
+```
+upload file (as above) → INSERT import_batches(file_sha256 UNIQUE) ── duplicate file → existing batch
+dry run job: parse → validate rows → import_rows(errors, action) → status='validated' (writes no domain rows)
+commit job (chunks of 1,000): BEGIN create residents/beds/opening-balance ledger entries
+                              (provenance memo) for valid rows not yet committed; audit COMMIT
+```
+
+## 4.6 Module layout
+
+See doc 09 §9.3 for the folder tree. Ownership:
+
+| Path | Owns |
+|---|---|
+| `src/app/**` | Routes, layouts, server actions, route handlers: parse → call one service → shape the result |
+| `src/server/db/schema/*` | Drizzle tables, enums, relations (one file per module) |
+| `src/server/db/scoped.ts` | Scoped query helpers that require a `Ctx` |
+| `src/server/auth/*` | Better Auth config; `getCtx()` |
+| `src/server/authz/*` | Role → permission matrix; `authorize()` |
+| `src/server/<module>/service.ts` | Business rules, transactions, audit, outbox |
+| `src/server/<module>/schemas.ts` | Zod input schemas (shared with forms) |
+| `src/server/adapters/*` | Storage, mail, payments, clock (interfaces + backends) |
+| `src/server/jobs/*` | Runner, job handlers |
+| `src/lib/*` | Pure helpers: money, dates, proration, formatting |
+| `src/components/ui/*` | Design-system primitives |
+| `src/components/<feature>/*` | Feature UI |
