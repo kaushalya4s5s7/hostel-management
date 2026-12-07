@@ -23,6 +23,11 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (S3 in production) with ID verification by owner and admin, a resumable invitation and
   three-step self-onboarding in the resident portal, and demo data (a property, 30 beds, 8
   residents) for the demo organisation.
+- **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
+  atomically on every property and bed write, a 14-day trial, a grace period and then read-only
+  mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
+  console (plans, trials, renewal, status), support cases, and time-limited, audited,
+  read-only support access granted by the owner.
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
 
@@ -111,6 +116,9 @@ never in the repository.
 | `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window (counted in the database) |
 | `STORAGE_BACKEND` | `local` | `s3` stores documents in the private bucket `S3_BUCKET`; `local` keeps them in `.storage/` (dev and test). Production refuses anything but `s3` (residents) |
 | `S3_BUCKET` / `AWS_REGION` | — / `ap-south-1` | The private documents bucket (required with `STORAGE_BACKEND=s3`) and its region |
+| `TRIAL_DAYS` | `14` | Length of the trial a new organisation starts on (Professional) (subscriptions-and-support) |
+| `GRACE_DAYS` | `7` | Days after a trial or paid period ends before the organisation becomes read-only |
+| `SUPPORT_ACCESS_MAX_HOURS` | `72` | Longest a support access grant may last |
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
 | `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds and 8 residents, once) |
 

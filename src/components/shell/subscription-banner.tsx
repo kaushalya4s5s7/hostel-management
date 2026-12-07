@@ -71,3 +71,27 @@ export function SubscriptionBanner({ orgSlug, status, endsAt, readOnlyFrom, now 
     </div>
   );
 }
+
+/**
+ * Shown to a platform operator acting under an owner's support access grant (F17.3): what they
+ * may do and until when. `role="status"`, text only.
+ */
+export function SupportAccessBanner({ until }: { until: Date }) {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 border-b bg-muted px-4 py-2 text-sm sm:px-6 md:px-8"
+    >
+      <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <p>
+        <strong className="font-semibold">Support access (read-only)</strong> until{" "}
+        {new Intl.DateTimeFormat("en-IN", {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: DEFAULT_TIME_ZONE,
+        }).format(until)}
+        . You can view pages; nothing can be changed and identity documents stay hidden.
+      </p>
+    </div>
+  );
+}

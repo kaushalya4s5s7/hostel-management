@@ -23,6 +23,14 @@ export default async function PlatformLayout({ children }: LayoutProps<"/platfor
                   Organisations
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/platform/support"
+                  className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline"
+                >
+                  Support cases
+                </Link>
+              </li>
             </ul>
           </nav>
           <p className="ml-auto text-sm text-muted-foreground">{ctx.email}</p>

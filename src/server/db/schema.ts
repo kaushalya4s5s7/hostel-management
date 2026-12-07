@@ -844,3 +844,93 @@ export const subscriptions = pgTable(
     ),
   ],
 );
+
+export const SUPPORT_CASE_STATUS_VALUES = ["open", "waiting_on_customer", "resolved"] as const;
+export const SUPPORT_AUTHOR_KIND_VALUES = ["customer", "platform"] as const;
+
+/** A support case an owner or admin opened with the platform team (F17.2). RLS: tenant table. */
+export const supportCases = pgTable(
+  "support_cases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    subject: text("subject").notNull(),
+    status: text("status", { enum: SUPPORT_CASE_STATUS_VALUES }).notNull().default("open"),
+    openedBy: text("opened_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("support_cases_id_org_key").on(table.id, table.orgId),
+    index("support_cases_org_updated_idx").on(table.orgId, table.updatedAt),
+    check("support_cases_status_valid", oneOf(table.status, SUPPORT_CASE_STATUS_VALUES)),
+    check("support_cases_subject_not_blank", sql`length(btrim(${table.subject})) > 0`),
+  ],
+);
+
+/** One message of a case: plain text, at most 5,000 characters; audited without its body. */
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    caseId: uuid("case_id").notNull(),
+    authorUserId: text("author_user_id")
+      .notNull()
+      .references(() => user.id),
+    authorKind: text("author_kind", { enum: SUPPORT_AUTHOR_KIND_VALUES }).notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "support_messages_case_fk",
+      columns: [table.caseId, table.orgId],
+      foreignColumns: [supportCases.id, supportCases.orgId],
+    }),
+    index("support_messages_case_idx").on(table.caseId, table.createdAt),
+    check("support_messages_author_valid", oneOf(table.authorKind, SUPPORT_AUTHOR_KIND_VALUES)),
+    check(
+      "support_messages_body_length",
+      sql`length(btrim(${table.body})) > 0 and length(${table.body}) <= 5000`,
+    ),
+  ],
+);
+
+/**
+ * The owner's time-limited, revocable grant of read-only access to a platform operator (F17.3).
+ * At most one unrevoked grant per operator per organisation. `lastAuditedAt` throttles the
+ * `support.accessed` audit row to once per hour.
+ */
+export const supportAccessGrants = pgTable(
+  "support_access_grants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    operatorUserId: text("operator_user_id")
+      .notNull()
+      .references(() => user.id),
+    grantedBy: text("granted_by")
+      .notNull()
+      .references(() => user.id),
+    reason: text("reason").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastAuditedAt: timestamp("last_audited_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("support_access_grants_active_key")
+      .on(table.orgId, table.operatorUserId)
+      .where(sql`${table.revokedAt} is null`),
+    index("support_access_grants_operator_idx").on(table.operatorUserId),
+  ],
+);

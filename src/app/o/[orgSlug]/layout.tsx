@@ -1,9 +1,10 @@
 import { ManagementFrame } from "@/components/shell/management-frame";
 import { managementNav } from "@/components/shell/nav-items";
-import { SubscriptionBanner } from "@/components/shell/subscription-banner";
+import { SubscriptionBanner, SupportAccessBanner } from "@/components/shell/subscription-banner";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { systemClock } from "@/server/adapters/clock";
-import { getPageCtx, getPageUser, roleAllows } from "@/server/identity";
+import { getPageCtx, getPageUser, roleAllows, SUPPORT_VIEW_PERMISSIONS } from "@/server/identity";
+import { recordSupportAccess } from "@/server/support";
 import { switchActiveRoleAction } from "./actions";
 
 /**
@@ -18,26 +19,39 @@ export default async function OrganizationLayout({
 }: LayoutProps<"/o/[orgSlug]">) {
   const ctx = await getPageCtx((await params).orgSlug);
   const user = await getPageUser();
+  // A platform operator under a support access grant: audited once an hour, read-only.
+  if (ctx.support) await recordSupportAccess(ctx);
+  const allows = (permission: Parameters<typeof roleAllows>[1]) =>
+    ctx.support ? SUPPORT_VIEW_PERMISSIONS.includes(permission) : roleAllows(ctx.role, permission);
   return (
     <ManagementFrame
       orgName={ctx.orgName}
       isDemo={ctx.isDemo}
-      roleLabel={ORG_ROLE_LABELS[ctx.role]}
-      items={managementNav(ctx.orgSlug, (permission) => roleAllows(ctx.role, permission))}
+      roleLabel={ctx.support ? "Support (read-only)" : ORG_ROLE_LABELS[ctx.role]}
+      items={managementNav(ctx.orgSlug, allows)}
       user={user}
-      menuLinks={
-        roleAllows(ctx.role, "support.open")
-          ? [{ label: "Plan and usage", href: `/o/${ctx.orgSlug}/plan` }]
-          : []
-      }
+      menuLinks={[
+        ...(!ctx.support && roleAllows(ctx.role, "support.open")
+          ? [
+              { label: "Plan and usage", href: `/o/${ctx.orgSlug}/plan` },
+              { label: "Help", href: `/o/${ctx.orgSlug}/support` },
+            ]
+          : []),
+        ...(!ctx.support && roleAllows(ctx.role, "org.owner")
+          ? [{ label: "Support access", href: `/o/${ctx.orgSlug}/support/access` }]
+          : []),
+      ]}
       banner={
-        <SubscriptionBanner
-          orgSlug={ctx.orgSlug}
-          status={ctx.subscriptionStatus}
-          endsAt={ctx.subscriptionEndsAt}
-          readOnlyFrom={ctx.subscriptionReadOnlyFrom}
-          now={systemClock.now()}
-        />
+        <>
+          {ctx.support ? <SupportAccessBanner until={ctx.support.until} /> : null}
+          <SubscriptionBanner
+            orgSlug={ctx.orgSlug}
+            status={ctx.subscriptionStatus}
+            endsAt={ctx.subscriptionEndsAt}
+            readOnlyFrom={ctx.subscriptionReadOnlyFrom}
+            now={systemClock.now()}
+          />
+        </>
       }
       roles={{
         orgSlug: ctx.orgSlug,

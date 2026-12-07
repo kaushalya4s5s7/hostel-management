@@ -1,9 +1,15 @@
 import "server-only";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { ORG_ROLES, type OrgRole } from "@/lib/roles";
 import type { Database } from "../db/client";
 import { systemClock, type Clock } from "../adapters/clock";
-import { memberships, organizations, subscriptions } from "../db/schema";
+import {
+  memberships,
+  organizations,
+  platformRoles,
+  subscriptions,
+  supportAccessGrants,
+} from "../db/schema";
 import { DEFAULT_GRACE_DAYS, effectiveStatus, type EffectiveStatus } from "../subscriptions/status";
 import { withUser } from "../db/tenant";
 import type { Auth } from "./auth";
@@ -40,6 +46,8 @@ export interface Ctx extends AuthzCtx {
   subscriptionEndsAt: Date | null;
   /** When writes stop, for the banner. */
   subscriptionReadOnlyFrom: Date | null;
+  /** Set while a platform operator acts under a support access grant (read-only, F17.3). */
+  support?: { until: Date; grantId: string };
   /** Every active role the user holds in this organisation, highest first (role switcher). */
   memberships: { membershipId: string; role: OrgRole }[];
 }
@@ -152,7 +160,8 @@ export async function resolveCtx(
         .where(eq(organizations.slug, orgSlug)),
     database,
   );
-  if (rows.length === 0) return NOT_FOUND;
+  if (rows.length === 0)
+    return (await resolveSupportCtx(database, session, orgSlug, deps)) ?? NOT_FOUND;
   // Membership first, so a non-member's answer stays the 404 of an unknown slug (AC8).
   if (!session.twoFactorEnabled && rows[0]!.mfaRequired) return { status: "mfa-required" };
 
@@ -172,6 +181,69 @@ export async function resolveCtx(
       role: active.role,
       propertyScope: active.allProperties ? "all" : active.propertyIds,
       memberships: rows.map((row) => ({ membershipId: row.membershipId, role: row.role })),
+    },
+  };
+}
+
+/**
+ * A platform operator with an active, unexpired, unrevoked grant from the organisation's owner
+ * (F17.3): a read-only support context. Anyone else (no platform role, no grant, expired,
+ * revoked) is a non-member: null, which the caller answers with the same 404.
+ */
+async function resolveSupportCtx(
+  database: Database,
+  session: SessionUser,
+  orgSlug: string,
+  deps: CtxDeps,
+): Promise<CtxResult | null> {
+  const now = (deps.clock ?? systemClock).now();
+  const [row] = await withUser(
+    session.userId,
+    (tx) =>
+      tx
+        .select({
+          orgId: organizations.id,
+          orgName: organizations.name,
+          isDemo: organizations.isDemo,
+          ...SUBSCRIPTION_COLUMNS,
+          grantId: supportAccessGrants.id,
+          until: supportAccessGrants.expiresAt,
+          hasPlatformRole: sql<boolean>`exists (select 1 from ${platformRoles}
+            where ${platformRoles.userId} = ${session.userId})`,
+        })
+        .from(organizations)
+        .innerJoin(
+          supportAccessGrants,
+          and(
+            eq(supportAccessGrants.orgId, organizations.id),
+            eq(supportAccessGrants.operatorUserId, session.userId),
+            isNull(supportAccessGrants.revokedAt),
+            gt(supportAccessGrants.expiresAt, now),
+          ),
+        )
+        .leftJoin(subscriptions, eq(subscriptions.orgId, organizations.id))
+        .where(eq(organizations.slug, orgSlug)),
+    database,
+  );
+  if (!row || !row.hasPlatformRole) return null;
+  if (!session.twoFactorEnabled) return { status: "mfa-required" };
+  return {
+    status: "ok",
+    ctx: {
+      sessionId: session.sessionId,
+      userId: session.userId,
+      orgId: row.orgId,
+      orgSlug,
+      orgName: row.orgName,
+      isDemo: row.isDemo,
+      ...subscriptionOf(row, deps),
+      // The permission matrix is never consulted for a support context: authorize() admits
+      // only SUPPORT_VIEW_PERMISSIONS. Admin gives "all properties" scope for reading.
+      membershipId: row.grantId,
+      role: "admin",
+      propertyScope: "all",
+      support: { until: row.until, grantId: row.grantId },
+      memberships: [],
     },
   };
 }

@@ -155,6 +155,19 @@ export const PERMISSION_KIND: Readonly<Record<Permission, PermissionKind>> = {
   "support.open": "read",
 };
 
+/**
+ * What a support operator may use inside an organisation that granted them access (F17.3):
+ * viewing only. Never `document.identity.view`, never exports, never any write.
+ */
+export const SUPPORT_VIEW_PERMISSIONS: readonly Permission[] = [
+  "property.view",
+  "resident.view",
+  "ledger.view",
+  "report.finance",
+  "report.operations",
+  "audit.view",
+];
+
 export function isWrite(permission: Permission): boolean {
   return PERMISSION_KIND[permission] === "write";
 }

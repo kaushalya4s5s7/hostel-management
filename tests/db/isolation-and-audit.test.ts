@@ -58,6 +58,15 @@ import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
 import { endSession } from "@/server/identity/sessions";
+import {
+  grantSupportAccess,
+  openCase,
+  platformReply,
+  recordSupportAccess,
+  replyToCase,
+  revokeSupportAccess,
+  setCaseStatus,
+} from "@/server/support";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
@@ -348,11 +357,40 @@ interface World {
     residentId: string;
     documentId: string;
     // --- end track A ---
+    // --- track B (subscriptions-and-support) ---
+    caseId: string;
+    grantId: string;
+    // --- end track B ---
   };
 }
 
 type IsolationCase =
   { foreignIds: (w: World) => Promise<unknown>; expected: string } | { noForeignId: string };
+
+const supportDeps = { database };
+const supportAccessDeps = { database, limits: { SUPPORT_ACCESS_MAX_HOURS: 72 } };
+
+/** A platform operator (user + platform role), inserted as the administrator. */
+async function sweepOperator(label: string): Promise<{ userId: string; email: string }> {
+  const userId = `${label}-${run}-${next()}`;
+  const email = `${userId}@platform.example`;
+  const admin = new Client({ connectionString: adminDatabaseUrl() });
+  await admin.connect();
+  try {
+    await admin.query(
+      `insert into "user" (id, name, email, email_verified, two_factor_enabled)
+       values ($1, $1, $2, true, true)`,
+      [userId, email],
+    );
+    await admin.query(
+      `insert into platform_roles (user_id, role) values ($1, 'support_operator')`,
+      [userId],
+    );
+  } finally {
+    await admin.end();
+  }
+  return { userId, email };
+}
 
 const MISSING_ORG = "00000000-0000-4000-8000-000000000000";
 const PLATFORM_ADMIN = {
@@ -375,6 +413,42 @@ const platformDeps = () => ({
  */
 const SERVER_ACTIONS: Record<string, IsolationCase> = {
   /* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
+  openCaseAction: {
+    noForeignId: "takes a subject and a message; the organisation is the caller's (getCtx)",
+  },
+  grantSupportAccessAction: {
+    noForeignId: "takes an operator email, hours and a reason; the organisation is the caller's",
+  },
+  replyToCaseAction: {
+    foreignIds: (w) =>
+      replyToCase(w.a.ownerCtx, { caseId: w.b.caseId, body: "Sweep" }, supportDeps),
+    expected: "NOT_FOUND",
+  },
+  revokeSupportAccessAction: {
+    foreignIds: (w) =>
+      revokeSupportAccess(w.a.ownerCtx, { grantId: w.b.grantId }, supportAccessDeps),
+    expected: "NOT_FOUND",
+  },
+  // A platform operator names the organisation too: B's case under A's organisation id is
+  // NOT_FOUND, because the case is read only inside the organisation it belongs to.
+  platformReplyAction: {
+    foreignIds: (w) =>
+      platformReply(
+        PLATFORM_ADMIN,
+        { orgId: w.a.orgId, caseId: w.b.caseId, body: "Sweep" },
+        supportDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  setCaseStatusAction: {
+    foreignIds: (w) =>
+      setCaseStatus(
+        PLATFORM_ADMIN,
+        { orgId: w.a.orgId, caseId: w.b.caseId, status: "resolved" },
+        supportDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   // The platform actions take an organisation id: one that doesn't exist (or isn't a UUID) is
   // NOT_FOUND for a platform admin, and an organisation owner without a platform role is
   // FORBIDDEN before anything else.
@@ -770,6 +844,19 @@ describe("tenant isolation of every server action (AC15)", () => {
     const aOwner = await ctxOf(a.ownerId, a.slug);
     const aResident = await acceptedResident(a, aOwner);
     // --- end track A ---
+    // --- track B (subscriptions-and-support) ---
+    const { caseId } = await openCase(
+      bOwner,
+      { subject: "Beta question", message: "Hello" },
+      supportDeps,
+    );
+    const sweepOp = await sweepOperator("grant-target");
+    const { grantId } = await grantSupportAccess(
+      bOwner,
+      { email: sweepOp.email, hours: 1, reason: "Sweep" },
+      supportAccessDeps,
+    );
+    // --- end track B ---
     world = {
       a: {
         ...a,
@@ -788,6 +875,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         invitationId,
         residentId,
         documentId,
+        caseId,
+        grantId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -1296,6 +1385,81 @@ const AUDIT_CASES: AuditCase[] = [
     action: "subscription.status_set",
     run: () => platformChange("subscription.status_set"),
   },
+  {
+    action: "support.case_opened",
+    run: async () => {
+      const org = await auditOrg();
+      const { caseId } = await openCase(
+        await ctxOf(org.ownerId, org.slug),
+        { subject: "Sweep", message: "Body" },
+        supportDeps,
+      );
+      return [ownerRow(org, "support_case", caseId)];
+    },
+  },
+  {
+    action: "support.message_posted",
+    run: async () => {
+      const { org, caseId, owner } = await caseOf();
+      await replyToCase(owner, { caseId, body: "Reply" }, supportDeps);
+      return [ownerRow(org, "support_case", caseId)];
+    },
+  },
+  {
+    action: "support.case_status_set",
+    run: async () => {
+      const { org, caseId } = await caseOf();
+      await setCaseStatus(
+        PLATFORM_ADMIN,
+        { orgId: org.orgId, caseId, status: "resolved" },
+        supportDeps,
+      );
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: PLATFORM_ADMIN.userId, role: "platform_admin" as unknown as Role },
+          entity: { type: "support_case", id: caseId },
+        },
+      ];
+    },
+  },
+  {
+    action: "support.access_granted",
+    run: async () => {
+      const org = await auditOrg();
+      const operator = await sweepOperator("granted");
+      const { grantId } = await grantSupportAccess(
+        await ctxOf(org.ownerId, org.slug),
+        { email: operator.email, hours: 1, reason: "Audit case" },
+        supportAccessDeps,
+      );
+      return [{ ...ownerRow(org, "support_access_grant", grantId), reason: "Audit case" }];
+    },
+  },
+  {
+    action: "support.access_revoked",
+    run: async () => {
+      const { org, grantId, owner } = await grantOf();
+      await revokeSupportAccess(owner, { grantId }, supportAccessDeps);
+      return [ownerRow(org, "support_access_grant", grantId)];
+    },
+  },
+  {
+    action: "support.accessed",
+    run: async () => {
+      const { org, grantId, operator } = await grantOf();
+      const supportCtx = await ctxOf(operator.userId, org.slug);
+      request.id = nextRequestId();
+      await recordSupportAccess(supportCtx, supportAccessDeps);
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: operator.userId, role: "support" as unknown as Role },
+          entity: { type: "support_access_grant", id: grantId },
+        },
+      ];
+    },
+  },
   // --- track A (residents) ---
   {
     action: "resident.created",
@@ -1520,6 +1684,29 @@ async function userLevel(action: "mfa.enabled" | "mfa.disabled" | "session.ended
     { orgId: home.orgId, actor: { userId: home.ownerId, role: "owner" as Role }, entity },
     { orgId: other.orgId, actor: { userId: home.ownerId, role: "warden" as Role }, entity },
   ];
+}
+
+/** An organisation with one open case, and a fresh request id for the mutation under test. */
+async function caseOf() {
+  const org = await auditOrg();
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const { caseId } = await openCase(owner, { subject: "Sweep", message: "Body" }, supportDeps);
+  request.id = nextRequestId();
+  return { org, caseId, owner };
+}
+
+/** An organisation with one active support access grant, and a fresh request id. */
+async function grantOf() {
+  const org = await auditOrg();
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const operator = await sweepOperator("grant");
+  const { grantId } = await grantSupportAccess(
+    owner,
+    { email: operator.email, hours: 1, reason: "Sweep" },
+    supportAccessDeps,
+  );
+  request.id = nextRequestId();
+  return { org, grantId, owner, operator };
 }
 
 /** A platform operator's change to an organisation's subscription: one row, in that organisation. */

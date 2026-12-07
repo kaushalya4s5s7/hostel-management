@@ -19,6 +19,10 @@ export const OWN_ROW_POLICIES: Record<string, string> = {
   subscriptions: `((app_current_org() IS NULL) AND (EXISTS ( SELECT 1
    FROM memberships m
   WHERE ((m.org_id = subscriptions.org_id) AND (m.user_id = app_current_user())))))`,
+  // track B: a platform operator reads their own support access grants, so getCtx can find an
+  // active one for the organisation in its membership query.
+  support_access_grants:
+    "((app_current_org() IS NULL) AND (operator_user_id = app_current_user()))",
 };
 
 /**

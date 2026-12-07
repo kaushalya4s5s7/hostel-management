@@ -1,7 +1,13 @@
 import type { OrgRole } from "@/lib/roles";
 import { AppError } from "../errors";
 import type { EffectiveStatus } from "../subscriptions/status";
-import { grantOf, isWrite, ownershipOf, type Permission } from "./permissions";
+import {
+  grantOf,
+  isWrite,
+  ownershipOf,
+  SUPPORT_VIEW_PERMISSIONS,
+  type Permission,
+} from "./permissions";
 
 /** `all_properties`, or the explicit list (empty: no property). */
 export type PropertyScope = "all" | readonly string[];
@@ -18,6 +24,11 @@ export interface AuthzCtx {
    * every write permission. Absent only in pure unit tests; a `Ctx` always carries it.
    */
   subscriptionStatus?: EffectiveStatus;
+  /**
+   * Set for a platform operator acting under an owner's support access grant (F17.3): only the
+   * view permissions of `SUPPORT_VIEW_PERMISSIONS`, never a write.
+   */
+  support?: { until: Date };
 }
 
 /**
@@ -78,6 +89,9 @@ function visible(ctx: AuthzCtx, resource: Resource): boolean {
  */
 export function authorize(ctx: AuthzCtx, permission: Permission, resource?: Resource): Access {
   if (resource && !visible(ctx, resource)) throw new AppError("NOT_FOUND", NOT_FOUND_MESSAGE);
+  if (ctx.support && !SUPPORT_VIEW_PERMISSIONS.includes(permission)) {
+    throw new AppError("FORBIDDEN", "Support access is read-only and limited to viewing.");
+  }
   if (
     (ctx.subscriptionStatus === "read_only" || ctx.subscriptionStatus === "closed") &&
     isWrite(permission)

@@ -2,7 +2,7 @@
 type: ticket
 id: subscriptions-and-support-05
 feature: subscriptions-and-support
-status: ready-for-agent
+status: resolved
 spec: docs/specs/subscriptions-and-support.md
 depends_on: [subscriptions-and-support-04]
 acs: [AC6, AC7, AC8]

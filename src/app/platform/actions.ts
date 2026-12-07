@@ -12,6 +12,12 @@ import {
   setSubscriptionStatus,
   setSubscriptionStatusSchema,
 } from "@/server/platform";
+import {
+  platformReply,
+  platformReplySchema,
+  setCaseStatus,
+  setCaseStatusSchema,
+} from "@/server/support";
 
 /*
  * The platform console's actions (doc 03 §3.3, `platform.manage`). Each resolves the operator's
@@ -52,4 +58,23 @@ export async function setSubscriptionStatusAction(
   input: unknown,
 ): Promise<Result<{ status: string }>> {
   return setStatus(input);
+}
+
+/* ===== support cases (F17.2, `support.case`) ===== */
+
+const platformReplyRun = action(platformReplySchema, async (input) =>
+  platformReply(await getPlatformCtx(), input),
+);
+const caseStatus = action(setCaseStatusSchema, async (input) =>
+  setCaseStatus(await getPlatformCtx(), input),
+);
+
+/** `platformReply`: errors `NOT_FOUND`, `FORBIDDEN`, `VALIDATION_FAILED`. */
+export async function platformReplyAction(input: unknown): Promise<Result<{ messageId: string }>> {
+  return platformReplyRun(input);
+}
+
+/** `setCaseStatus`: errors `NOT_FOUND`, `FORBIDDEN`. */
+export async function setCaseStatusAction(input: unknown): Promise<Result<{ status: string }>> {
+  return caseStatus(input);
 }
