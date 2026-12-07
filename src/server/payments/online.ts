@@ -171,10 +171,21 @@ export async function startOnlinePayment(
         }
 
         // One live online payment per resident (A113): a new key supersedes the old one.
-        await tx.execute(sql`
+        const { rows: superseded } = await tx.execute<{ id: string; property_id: string }>(sql`
           update payments set status = 'failed', failure_code = 'SUPERSEDED'
            where org_id = ${ctx.orgId} and resident_id = ${residentId}
-             and method = 'online' and status = 'pending'`);
+             and method = 'online' and status = 'pending'
+          returning id, property_id`);
+        for (const old of superseded) {
+          await recordAudit(tx, {
+            orgId: ctx.orgId,
+            actor: { userId: ctx.userId, role: ctx.role },
+            action: "payment.failed",
+            entity: { type: "payment", id: old.id },
+            propertyId: old.property_id,
+            after: { failureCode: "SUPERSEDED" },
+          });
+        }
 
         const paymentId = randomUUID();
         const propertyId = chosen[0]!.propertyId;
@@ -282,6 +293,27 @@ export async function startOnlinePayment(
 type Outcome = { outcome: "applied" | "no_change" } | { outcome: "error"; errorCode: string };
 
 /**
+ * Why a provider payment id can't confirm this payment, or null: it differs from the id the
+ * payment already carries, or another payment (of the organisation, under RLS; the unique index
+ * covers the rest) holds it.
+ */
+export async function providerIdConflict(
+  tx: Transaction,
+  payment: typeof payments.$inferSelect,
+  providerPaymentId: string | null,
+): Promise<string | null> {
+  if (!providerPaymentId) return null;
+  if (payment.providerPaymentId && payment.providerPaymentId !== providerPaymentId) {
+    return "That provider payment is not this payment's.";
+  }
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select id from payments
+     where provider = ${payment.provider} and provider_payment_id = ${providerPaymentId}
+       and id <> ${payment.id}`);
+  return rows.length > 0 ? "That provider payment already belongs to another payment." : null;
+}
+
+/**
  * Makes a pending or failed payment succeed (spec "State machine"): the requested invoices first,
  * then the oldest due; receipt, ledger, audit `payment.succeeded` as the system, a resident
  * notice. `confirmedBy` names what confirmed it (an event id or a settlement id) as the audit's
@@ -296,15 +328,10 @@ export async function succeedOnlinePayment(
     sql`select timezone from properties where id = ${payment.propertyId} and org_id = ${payment.orgId}`,
   );
   const receivedOn = propertyDate(confirmation.now, rows[0]!.timezone);
-  // The provider's payment id is unique per provider: one already on another payment of ours is
-  // not stored again (a confirmation must never fail on it, or the provider retries for ever).
-  let canStoreProviderPaymentId = false;
-  if (!payment.providerPaymentId && confirmation.providerPaymentId && payment.provider) {
-    const { rows: taken } = await tx.execute<{ id: string }>(sql`
-      select id from payments
-       where provider = ${payment.provider} and provider_payment_id = ${confirmation.providerPaymentId}`);
-    canStoreProviderPaymentId = taken.length === 0;
-  }
+  // One provider payment can never yield two receipts: its id may be on this payment only.
+  const conflict = await providerIdConflict(tx, payment, confirmation.providerPaymentId);
+  if (conflict) throw new AppError("CONFLICT", conflict);
+  const canStoreProviderPaymentId = !payment.providerPaymentId && !!confirmation.providerPaymentId;
   const settled = await settlePayment(
     tx,
     {
@@ -379,6 +406,9 @@ export async function applyProviderEvent(
     }
     if (event.amountPaise !== payment.amountPaise) {
       return { outcome: "error", errorCode: "AMOUNT_MISMATCH" };
+    }
+    if (await providerIdConflict(tx, payment, event.providerPaymentId)) {
+      return { outcome: "error", errorCode: "PROVIDER_PAYMENT_CONFLICT" };
     }
     await succeedOnlinePayment(tx, payment, {
       providerPaymentId: event.providerPaymentId,
