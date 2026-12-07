@@ -169,6 +169,20 @@
       "when": 1796615250492,
       "tag": "0023_subs_support_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796616721817,
+      "tag": "0024_allocation_stays",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796616726388,
+      "tag": "0025_allocation_stays_constraints",
+      "breakpoints": true
     }
   ]
 }
