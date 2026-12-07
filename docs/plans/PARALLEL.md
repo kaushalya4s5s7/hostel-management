@@ -105,3 +105,21 @@ Drizzle numbers migrations in order, so two tracks can't both create `0017`. Rul
   merges are "keep both".
 - **`.env.example`:** builders never touch it (a deny rule). A track lists its new keys in its
   final report; the coordinator adds them at merge.
+
+## Wave 4 tracks (started 2026-12-07; specs approved by the coordinator under the standing rules)
+
+| Track | Feature | Worktree / branch | Test database | Migrations | Debt ids | ADR placeholder |
+|---|---|---|---|---|---|---|
+| C | allocation-and-check-in (feature 4) | `wt-alloc` / `wt/alloc` | `hostel_wt_c_test` | 0024–0029 | TD60–69, KD60–69 | ADR-C1 |
+| M | maintenance (feature 8) | `wt-maint` / `wt/maint` | `hostel_wt_f_test` | 0030–0035 | TD70–79, KD70–79 | ADR-M1 |
+
+Decisions on the planners' open questions:
+- **C:** the per-property `hold_hours` replaces a `HOLD_HOURS` env key; `RESIDENT_HAS_HOLD` is
+  accepted [added]; a resident becomes `active` at check-in; rate changes without a move and
+  future-dated transfers are out of scope.
+- **M:** emergency mail goes out after commit until the outbox (feature 5), with KD70 for the
+  gap; `ticket.view` and `task.view` are new read permissions; tasks stay in scope; the defaults
+  are 3 photos, 7 reopen days, fixed categories, no accountant access; a read-only organisation's
+  resident cannot raise a complaint.
+
+Merge order: C first, then M. M's new env keys go into `.env.example` from the coordinator.
