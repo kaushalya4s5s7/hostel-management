@@ -2,7 +2,7 @@
 type: ticket
 id: residents-01
 feature: residents
-status: ready-for-agent
+status: resolved
 spec: docs/specs/residents.md
 depends_on: []
 acs: [AC1, AC2]

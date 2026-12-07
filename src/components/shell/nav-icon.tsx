@@ -3,6 +3,7 @@ import {
   Building2,
   House,
   LayoutDashboard,
+  Users,
   ShieldCheck,
   UserRound,
   UsersRound,
@@ -13,6 +14,7 @@ import type { NavIcon } from "./nav-items";
 const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   overview: LayoutDashboard,
   properties: Building2,
+  residents: Users,
   staff: UsersRound,
   activity: Activity,
   security: ShieldCheck,

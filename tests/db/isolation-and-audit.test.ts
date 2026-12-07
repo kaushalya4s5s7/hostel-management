@@ -45,6 +45,9 @@ import {
   upsertRoomType,
 } from "@/server/inventory/rooms";
 import { boardFor } from "@/server/inventory/board";
+// --- track A (residents) ---
+import { createResident, updateResident } from "@/server/residents/residents";
+// --- end track A ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
@@ -119,6 +122,9 @@ const memberDeps: MemberDeps = {
 };
 
 const inventoryDeps = { database, limits: { MAX_BEDS_PER_ROOM: 20 } };
+// --- track A (residents) ---
+const residentDeps = { database, limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100 } };
+// --- end track A ---
 const PROPERTY = {
   name: "Sweep House",
   code: "SWEEP-1",
@@ -236,6 +242,9 @@ interface World {
     bedId: string;
     invitationId: string;
     ownerSessionId: string;
+    // --- track A (residents) ---
+    residentId: string;
+    // --- end track A ---
   };
 }
 
@@ -399,6 +408,27 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   rememberPendingVerificationAction: { noForeignId: "stores an email in the caller's cookie" },
   rememberPendingResetAction: { noForeignId: "stores an email in the caller's cookie" },
   totpSetupAction: { noForeignId: "renders the caller's own otpauth URI; no id is taken" },
+  // --- track A (residents) ---
+  createResidentAction: {
+    // A preferred property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      createResident(
+        w.a.ownerCtx,
+        { fullName: "Sweep", phone: "9000000009", preferredPropertyId: w.b.propertyId },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  updateResidentAction: {
+    foreignIds: (w) =>
+      updateResident(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, fullName: "Sweep", phone: "9000000009" },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  // --- end track A ---
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -447,6 +477,18 @@ async function snapshotOf(w: World) {
         .orderBy(asc(schema.beds.id)),
       blocks: await tx.select().from(schema.blocks).where(eq(schema.blocks.orgId, orgId)),
       floors: await tx.select().from(schema.floors).where(eq(schema.floors.orgId, orgId)),
+      // --- track A (residents) ---
+      residents: await tx
+        .select()
+        .from(schema.residents)
+        .where(eq(schema.residents.orgId, orgId))
+        .orderBy(asc(schema.residents.id)),
+      documents: await tx
+        .select()
+        .from(schema.documents)
+        .where(eq(schema.documents.orgId, orgId))
+        .orderBy(asc(schema.documents.id)),
+      // --- end track A ---
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -490,6 +532,13 @@ describe("tenant isolation of every server action (AC15)", () => {
       { email: freshEmail("beta-invitee"), role: "accountant" },
       invitationDeps,
     );
+    // --- track A (residents) ---
+    const { residentId } = await createResident(
+      bOwner,
+      { fullName: "Beta Resident", phone: "9876543210", preferredPropertyId: propertyId },
+      residentDeps,
+    );
+    // --- end track A ---
     world = {
       a: { ...a, ownerCtx: await ctxOf(a.ownerId, a.slug, ownerSessionId), ownerSessionId },
       b: {
@@ -501,6 +550,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         roomId: room.roomId,
         bedId: room.bedIds[0]!,
         invitationId,
+        residentId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -982,6 +1032,39 @@ const AUDIT_CASES: AuditCase[] = [
     action: "session.ended",
     run: () => userLevel("session.ended"),
   },
+  // --- track A (residents) ---
+  {
+    action: "resident.created",
+    run: async () => {
+      const org = await auditOrg();
+      const { residentId } = await createResident(
+        await ctxOf(org.ownerId, org.slug),
+        { fullName: "Audit Resident", phone: "9000000010" },
+        residentDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  {
+    action: "resident.updated",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Resident", phone: "9000000010" },
+        residentDeps,
+      );
+      request.id = nextRequestId();
+      await updateResident(
+        owner,
+        { residentId, fullName: "Audit Renamed", phone: "9000000010" },
+        residentDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  // --- end track A ---
 ];
 
 /** Organisations for the audit cases (one each, so rows can't mix). */
