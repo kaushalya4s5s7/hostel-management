@@ -10,6 +10,7 @@ import { formatPaise } from "@/lib/money";
 import { BILLING_CYCLE_LABELS, formatDay } from "@/lib/stays";
 import { AppError } from "@/server/errors";
 import { getPortalCtx } from "@/server/identity";
+import { getOwnPayments } from "@/server/payments";
 import { getPortalHome, lastStayProperty, type PortalHome } from "@/server/residents";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -83,6 +84,7 @@ export default async function PortalHomePage() {
     throw error;
   });
   const { resident, stay, complaints, announcements } = home;
+  const dues = stay && !former ? await getOwnPayments(ctx).catch(() => null) : null;
   return (
     <>
       <PageHeader title="Home" />
@@ -112,6 +114,23 @@ export default async function PortalHomePage() {
             </div>
           </div>
         )}
+        {dues ? (
+          <section aria-labelledby="dues-card" className="rounded-panel border bg-card p-5">
+            <h2 id="dues-card" className="font-medium">
+              Dues
+            </h2>
+            <p className="mt-1 font-heading text-2xl font-semibold tabular-nums">
+              {formatPaise(dues.duesPaise)}
+            </p>
+            {dues.duesPaise > 0 ? (
+              <Link href="/portal/payments" className={linkClass}>
+                Pay now
+              </Link>
+            ) : (
+              <p className="text-sm text-muted-foreground">You&apos;re all paid up.</p>
+            )}
+          </section>
+        ) : null}
         {complaints.open > 0 || (!former && stay) ? (
           <section
             aria-labelledby="complaints-card"

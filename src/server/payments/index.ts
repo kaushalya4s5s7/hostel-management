@@ -27,6 +27,7 @@ export { residentStatement, statementSchema, type Statement, type StatementRow }
 export {
   getOwnPayment,
   getOwnPayments,
+  listOwnReceipts,
   getOwnStatement,
   type OwnPaymentDetail,
   type OwnPaymentSummary,
