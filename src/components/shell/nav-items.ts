@@ -2,7 +2,7 @@ import type { Permission } from "@/server/identity";
 
 /** Icon names, mapped to lucide icons by the client components (components can't cross). */
 export type NavIcon =
-  "overview" | "properties" | "staff" | "activity" | "security" | "home" | "profile";
+  "overview" | "properties" | "residents" | "staff" | "activity" | "security" | "home" | "profile";
 
 export interface NavItem {
   label: string;
@@ -35,6 +35,15 @@ const SECTIONS: readonly Section[] = [
     inOrg: true,
     permission: "property.view",
   },
+  // --- track A (residents) ---
+  {
+    label: "Residents",
+    icon: "residents",
+    path: "/residents",
+    inOrg: true,
+    permission: "resident.view",
+  },
+  // --- end track A ---
   { label: "Staff", icon: "staff", path: "/staff", inOrg: true, permission: "staff.manage" },
   {
     label: "Activity",

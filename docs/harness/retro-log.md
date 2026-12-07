@@ -525,3 +525,21 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** look at every downloaded image before crediting it in
   `docs/design/landing-credits.md`; drop any whose photographer cannot be matched to what it
   shows (that one was dropped).
+
+### R55: Docker went down mid-build and three tickets had to be split into commits (residents track)
+- **Problem:** the Docker engine died under three parallel full test runs (R52), so the
+  pre-commit hook could not run for tickets 01–03 while work continued. One working tree ended
+  up holding three tickets.
+- **Fix:** per-ticket versions of the shared files were staged with `git hash-object` +
+  `git update-index --cacheinfo`, then committed one by one. The hook checks the index, so each
+  commit was verified.
+- **Permanent fix:** builders commit each ticket before starting the next (PARALLEL.md), and the
+  worker cap (R52) plus the run lock (R53) keep the shared database up. (The same track's
+  missing-env commit is R53.)
+
+### R56: a demo seed would have broken an existing audit assertion (residents track)
+- **Problem:** `tests/db/demo.test.ts` asserts every demo-organisation audit row has a null
+  actor. Seeding demo residents through the services would have written rows by the demo owner.
+- **Permanent fix:** a seed that touches an organisation other tests assert on greps those
+  tests for the slug first. The demo residents use direct inserts under `withTenant`, covered by
+  `seedDemo`'s single `demo.seeded` audit row. The test was not changed.

@@ -1,0 +1,197 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { S3Client } from "@aws-sdk/client-s3";
+import { describe, expect, it } from "vitest";
+import { parseEnv } from "../env";
+import { getLocalStorage } from "./index";
+import { isStorageKey, newStorageKey } from "./keys";
+import { createLocalStorage } from "./local";
+import { matchesContentType } from "./magic";
+import { createS3Storage } from "./s3";
+
+/**
+ * File storage without a database or AWS (residents-03): AC9 (production needs s3 and a
+ * bucket, the dev routes are off in production, keys never carry a file name), the S3
+ * presigned POST and GET built with fake credentials (never sent), the local backend's signed
+ * tokens and the magic-number check.
+ */
+const ORG = "0a1b2c3d-1111-4222-8333-444455556666";
+const secret = "test-only-secret-0123456789abcdef-files";
+const valid = {
+  DATABASE_URL: "postgres://app_rw:pw@localhost:5432/hostel?sslmode=verify-full",
+  BETTER_AUTH_SECRET: secret,
+};
+
+describe("storage configuration (AC9)", () => {
+  const production = {
+    ...valid,
+    APP_ENV: "production",
+    BETTER_AUTH_URL: "https://hostel.example",
+    MAIL_BACKEND: "ses",
+    MAIL_FROM: "no-reply@hostel.example",
+  };
+
+  it("refuses to start in production unless STORAGE_BACKEND=s3 and S3_BUCKET are set", () => {
+    expect(() => parseEnv(production)).toThrow(
+      /STORAGE_BACKEND: must be s3 when APP_ENV=production/,
+    );
+    expect(() => parseEnv({ ...production, STORAGE_BACKEND: "s3" })).toThrow(
+      /S3_BUCKET: is required when STORAGE_BACKEND=s3/,
+    );
+    const ok = parseEnv({ ...production, STORAGE_BACKEND: "s3", S3_BUCKET: "hostel-docs-1" });
+    expect(ok).toMatchObject({
+      STORAGE_BACKEND: "s3",
+      AWS_REGION: "ap-south-1",
+      MAX_UPLOAD_BYTES: 5_242_880,
+    });
+  });
+
+  it("defaults to the local backend outside production", () => {
+    expect(parseEnv(valid).STORAGE_BACKEND).toBe("local");
+  });
+
+  it("serves the local dev routes only outside production", () => {
+    const base = { BETTER_AUTH_SECRET: secret, S3_BUCKET: undefined, AWS_REGION: "ap-south-1" };
+    expect(
+      getLocalStorage({ ...base, APP_ENV: "development", STORAGE_BACKEND: "local" }),
+    ).not.toBeNull();
+    expect(
+      getLocalStorage({ ...base, APP_ENV: "production", STORAGE_BACKEND: "local" }),
+    ).toBeNull();
+    expect(getLocalStorage({ ...base, APP_ENV: "development", STORAGE_BACKEND: "s3" })).toBeNull();
+  });
+
+  it("keys are org/<orgId>/<uuid> and never contain a file name", () => {
+    const key = newStorageKey(ORG);
+    expect(key).toMatch(/^org\/0a1b2c3d-1111-4222-8333-444455556666\/[0-9a-f-]{36}$/);
+    expect(isStorageKey(key)).toBe(true);
+    expect(isStorageKey("org/x/../../etc/passwd")).toBe(false);
+    expect(isStorageKey(`${key}.png`)).toBe(false);
+  });
+});
+
+describe("S3 presigned URLs (built with fake credentials, never sent)", () => {
+  const client = new S3Client({
+    region: "ap-south-1",
+    credentials: { accessKeyId: "AKIAFAKEFAKEFAKEFAKE", secretAccessKey: "fake-secret" },
+  });
+  const storage = createS3Storage({ bucket: "hostel-docs-1", region: "ap-south-1", client });
+  const key = newStorageKey(ORG);
+
+  it("limits the POST to the key, the type and the size range", async () => {
+    const post = await storage.presignUpload({
+      key,
+      contentType: "image/png",
+      maxBytes: 5_242_880,
+      expiresInSeconds: 900,
+    });
+    expect(post.url).toContain("hostel-docs-1");
+    const policy = JSON.parse(Buffer.from(post.fields.Policy!, "base64").toString()) as {
+      conditions: unknown[];
+    };
+    expect(policy.conditions).toContainEqual(["content-length-range", 1, 5_242_880]);
+    expect(policy.conditions).toContainEqual(["eq", "$Content-Type", "image/png"]);
+    expect(policy.conditions).toContainEqual({ bucket: "hostel-docs-1" });
+    expect(policy.conditions).toContainEqual({ key });
+    expect(post.fields.key).toBe(key);
+  });
+
+  it("makes a 60 second GET served as an attachment", async () => {
+    const url = new URL(
+      await storage.presignDownload({
+        key,
+        fileName: 'a"b\r\nc.pdf',
+        contentType: "application/pdf",
+        expiresInSeconds: 60,
+      }),
+    );
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
+    const disposition = url.searchParams.get("response-content-disposition")!;
+    expect(disposition.startsWith("attachment;")).toBe(true);
+    expect(disposition).not.toMatch(/[\r\n]/);
+    expect(url.searchParams.get("response-content-type")).toBe("application/pdf");
+    expect(url.pathname).toContain(key);
+  });
+});
+
+describe("local backend", () => {
+  it("accepts an upload only for the signed key, type and size, and expires tokens", async () => {
+    let now = 1_000_000;
+    const storage = createLocalStorage({
+      dir: await mkdtemp(join(tmpdir(), "hostel-")),
+      secret,
+      now: () => now,
+    });
+    const key = newStorageKey(ORG);
+    const { fields } = await storage.presignUpload({
+      key,
+      contentType: "image/png",
+      maxBytes: 10,
+      expiresInSeconds: 60,
+    });
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    expect(await storage.acceptUpload(`${fields.token}x`, "image/png", bytes)).toBeNull();
+    expect(await storage.acceptUpload(fields.token!, "text/html", bytes)).toBeNull();
+    expect(await storage.acceptUpload(fields.token!, "image/png", new Uint8Array(11))).toBeNull();
+    expect(await storage.acceptUpload(fields.token!, "image/png", new Uint8Array())).toBeNull();
+    expect(await storage.readHead(key, 8)).toEqual({ exists: false });
+
+    expect(await storage.acceptUpload(fields.token!, "image/png", bytes)).toEqual({ key });
+    expect(await storage.readHead(key, 8)).toMatchObject({ exists: true, sizeBytes: 8 });
+
+    now += 61_000;
+    expect(await storage.acceptUpload(fields.token!, "image/png", bytes)).toBeNull();
+  });
+
+  it("serves a download only with an unexpired download token, not an upload token", async () => {
+    let now = 1_000_000;
+    const storage = createLocalStorage({
+      dir: await mkdtemp(join(tmpdir(), "hostel-")),
+      secret,
+      now: () => now,
+    });
+    const key = newStorageKey(ORG);
+    const up = await storage.presignUpload({
+      key,
+      contentType: "application/pdf",
+      maxBytes: 100,
+      expiresInSeconds: 60,
+    });
+    await storage.acceptUpload(
+      up.fields.token!,
+      "application/pdf",
+      new TextEncoder().encode("%PDF-1.4 x"),
+    );
+    const url = await storage.presignDownload({
+      key,
+      fileName: "id.pdf",
+      contentType: "application/pdf",
+      expiresInSeconds: 60,
+    });
+    const token = new URL(url, "http://x").searchParams.get("token")!;
+    expect(await storage.serveDownload(up.fields.token!)).toBeNull();
+    expect(await storage.serveDownload(token)).toMatchObject({ fileName: "id.pdf" });
+    now += 61_000;
+    expect(await storage.serveDownload(token)).toBeNull();
+  });
+});
+
+describe("magic numbers", () => {
+  const bytes = (...values: number[]) => new Uint8Array(values);
+  it("matches each allowed type and refuses HTML declared as an image", () => {
+    expect(matchesContentType(new TextEncoder().encode("%PDF-1.7"), "application/pdf")).toBe(true);
+    expect(matchesContentType(bytes(0xff, 0xd8, 0xff, 0xe0), "image/jpeg")).toBe(true);
+    expect(
+      matchesContentType(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), "image/png"),
+    ).toBe(true);
+    expect(matchesContentType(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "), "image/webp")).toBe(
+      true,
+    );
+    const html = new TextEncoder().encode("<html><script>alert(1)</script>");
+    for (const type of ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const) {
+      expect(matchesContentType(html, type)).toBe(false);
+    }
+  });
+});

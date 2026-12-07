@@ -34,7 +34,7 @@ describe("plans and the sign-up trial (AC1)", () => {
   });
 
   it("the seed statement is idempotent (ON CONFLICT DO NOTHING)", async () => {
-    const migration = readFileSync("drizzle/0018_subs_plans_seed_and_rls.sql", "utf8");
+    const migration = readFileSync("drizzle/0021_subs_plans_seed_and_rls.sql", "utf8");
     const insert = migration.slice(
       migration.indexOf("INSERT INTO plans"),
       migration.indexOf("ON CONFLICT (code) DO NOTHING;") + "ON CONFLICT (code) DO NOTHING;".length,

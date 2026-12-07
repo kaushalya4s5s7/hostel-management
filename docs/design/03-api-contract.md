@@ -79,12 +79,12 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 ### Residents and documents (F4)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `createResident` ✱ | `resident.manage` | name, phone, email, emergency contact, idDocType, idLast4 | `POSSIBLE_DUPLICATE` (returns candidate ids in the org only; confirm to continue) |
+| `createResident` ✱ | `resident.manage` | name, phone, email, emergency contact, idDocType, idNumber (only the last 4 are kept), confirmDuplicate | `POSSIBLE_DUPLICATE` (409; candidates id, name, masked phone, status, this organisation only; resend with `confirmDuplicate`, then one `resident.duplicate_confirmed` audit row replaces `resident.created`) |
 | `updateResident` | `resident.manage` or self (limited fields) | … | — |
-| `inviteResident` | `resident.manage` | residentId | `NO_CONTACT` |
-| `completeOnboarding` | resident self | profile fields, document ids, rules ack | resumable: saves partial progress |
+| `inviteResident` | `resident.manage` | residentId | `NO_CONTACT`, `ALREADY_MEMBER`, `CONFLICT` (another pending invitation uses the email) |
+| `completeOnboarding` | resident self | step 1 details · step 2 ID type/number (ID proof and agreement uploaded first) · step 3 rules ack | resumable: each step saves (`onboarding_status` invited → in_progress → submitted); `INVALID_TRANSITION` to skip a step or after submission |
 | `requestUpload` | owner of the target record's perm | ownerType, ownerId, kind, fileName, contentType, size | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` |
-| `confirmUpload` | same | documentId | `UPLOAD_MISSING`, `UPLOAD_MISMATCH` |
+| `confirmUpload` | same | documentId | `UPLOAD_MISSING`, `UPLOAD_MISMATCH` (422; first bytes don't match the type); idempotent; a new ID proof after a rejection returns the verification to `pending` |
 | `setVerificationStatus` | `resident.verify` | residentId, status, reason | — |
 
 ### Allocation and check-in (F3, F6)
@@ -160,7 +160,8 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
 | `POST /api/webhooks/payments/:provider` | provider signature | Payment events | 200 (processed or duplicate), 400 (malformed), 401 (bad signature) |
 | `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` | Process jobs for ≤ 40 s | 200 `{"processed":n,"remaining":m}`, 401 |
-| `GET /api/files/:documentId` | session + `authorize()` | 302 to a 60 s presigned S3 URL (attachment) | 302, 404 |
+| `GET /api/documents/:documentId?org=<slug>` | session + `authorize()` (ID proofs need `document.identity.view`) | 302 to a 60 s presigned S3 URL (attachment); the organisation comes from `org` because a person may belong to several; viewing an ID proof is audited `document.viewed` | 302; 404 for anything unauthorised, another organisation's, signed out or without `org` |
+| `POST /api/dev-storage/upload`, `GET /api/dev-storage/download` | signed expiring token | **[added]** The local storage backend's stand-in for presigned POST/GET (development and test) | 204 / file; 404 in production |
 | `GET /api/exports/:exportId` | session + `authorize()` | 302 to a presigned URL when the export job is done | 302, 202 `{"status":"pending"}`, 404 |
 | `POST /api/simulated-provider/checkout/:orderId` | session (payer) | **[added] A4** Simulated hosted checkout: pay / fail / send-duplicate, then sends a signed webhook | 303 back to the portal |
 
@@ -221,6 +222,9 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `NOT_FOUND` | 404 | Missing **or** in another org/property/outside own records (never 403) |
 | `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
 | `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
+| `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` | 400 | Upload type outside PDF/JPEG/PNG/WebP, or over `MAX_UPLOAD_BYTES` (residents) |
+| `UPLOAD_MISSING`, `NO_CONTACT` | 409 | The uploaded object isn't in storage; a resident has no email to invite |
+| `UPLOAD_MISMATCH` | 422 | The file's first bytes don't match its declared type |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
 | `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |

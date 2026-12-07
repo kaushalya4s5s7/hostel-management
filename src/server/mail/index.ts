@@ -7,7 +7,12 @@ import type { MailMessage, Mailer } from "./message";
 import { createSesMailer } from "./ses";
 
 export type { MailContent, MailKind, MailMessage, Mailer } from "./message";
-export { resetCodeMail, staffInvitationMail, verificationCodeMail } from "./templates";
+export {
+  residentInvitationMail,
+  resetCodeMail,
+  staffInvitationMail,
+  verificationCodeMail,
+} from "./templates";
 export type { CapturedMail } from "./capture";
 
 export type MailDelivery = (message: MailMessage) => Promise<boolean>;

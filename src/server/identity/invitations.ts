@@ -1,12 +1,20 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MFA_REQUIRED_ORG_ROLES, ORG_ROLES, type OrgRole } from "@/lib/roles";
 import { systemClock, type Clock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
 import { db, type Database } from "../db/client";
-import { account, invitations, memberships, organizations, session, user } from "../db/schema";
+import {
+  account,
+  invitations,
+  memberships,
+  organizations,
+  residents,
+  session,
+  user,
+} from "../db/schema";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env, type Env } from "../env";
 import { AppError } from "../errors";
@@ -440,6 +448,8 @@ export async function listStaff(
             eq(invitations.orgId, ctx.orgId),
             isNull(invitations.acceptedAt),
             isNull(invitations.revokedAt),
+            // A resident's invitation belongs to the resident (residents module), not to Staff.
+            ne(invitations.role, "resident"),
           ),
         )
         .orderBy(desc(invitations.createdAt), invitations.email)
@@ -479,6 +489,8 @@ interface Claimable {
   email: string;
   role: OrgRole;
   allProperties: boolean;
+  /** Set on a resident invitation: the resident record the acceptance links to the account. */
+  residentId: string | null;
   orgName: string;
   orgSlug: string;
   isDemo: boolean;
@@ -520,6 +532,7 @@ async function pendingByToken(
       email: invitations.email,
       role: invitations.role,
       allProperties: invitations.allProperties,
+      residentId: invitations.residentId,
       acceptedAt: invitations.acceptedAt,
       revokedAt: invitations.revokedAt,
       expiresAt: invitations.expiresAt,
@@ -615,7 +628,7 @@ export async function acceptInvitation(
   rawInput: AcceptInvitationInput,
   who: { userId: string | null; client: string },
   deps: InvitationDeps = {},
-): Promise<{ orgSlug: string; newAccount: boolean }> {
+): Promise<{ orgSlug: string; newAccount: boolean; portal?: true }> {
   const input = acceptInvitationSchema.parse(rawInput);
   const { database, clock, limits, auth } = resolve(deps);
   const now = clock.now();
@@ -737,14 +750,40 @@ export async function acceptInvitation(
             set: { status: "active", revokedAt: null, allProperties: invitation.allProperties },
           })
           .returning({ id: memberships.id });
+        // A resident invitation also links the account to the resident record (residents
+        // module, F4.3). A record already linked to another account refuses, and the claim
+        // above rolls back with everything else.
+        if (invitation.residentId) {
+          const [linked] = await tx
+            .update(residents)
+            .set({ userId, updatedAt: now })
+            .where(
+              and(
+                eq(residents.id, invitation.residentId),
+                eq(residents.orgId, invitation.orgId),
+                or(isNull(residents.userId), eq(residents.userId, userId)),
+              ),
+            )
+            .returning({ id: residents.id });
+          if (!linked) fail("INVITE_USED");
+        }
         await recordAudit(tx, {
           orgId: invitation.orgId,
           actor: { userId, role: invitation.role },
           action: "invitation.accepted",
           entity: { type: "invitation", id: invitation.id },
-          after: { role: invitation.role, membershipId: membership!.id, newAccount: !!created },
+          after: {
+            role: invitation.role,
+            membershipId: membership!.id,
+            newAccount: !!created,
+            ...(invitation.residentId ? { residentId: invitation.residentId } : {}),
+          },
         });
-        return { orgSlug: invitation.orgSlug, newAccount: Boolean(created) };
+        return {
+          orgSlug: invitation.orgSlug,
+          newAccount: Boolean(created),
+          ...(invitation.role === "resident" ? { portal: true as const } : {}),
+        };
       },
       database,
     );
@@ -752,6 +791,10 @@ export async function acceptInvitation(
     // Two new-account acceptances for one email through different invitations.
     const cause = (error as { cause?: { code?: string; constraint?: string } } | null)?.cause;
     if (cause?.code === "23505" && cause.constraint === "user_email_unique") fail("EMAIL_TAKEN");
+    // The account already has another resident record in this organisation.
+    if (cause?.code === "23505" && cause.constraint === "residents_org_user_key") {
+      fail("ALREADY_MEMBER");
+    }
     throw error;
   }
 }

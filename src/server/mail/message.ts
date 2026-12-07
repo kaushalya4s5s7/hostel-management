@@ -1,5 +1,12 @@
 /** The messages this product sends (spec identity-and-access, Email). */
-export const MAIL_KINDS = ["verification_code", "reset_code", "staff_invitation"] as const;
+export const MAIL_KINDS = [
+  "verification_code",
+  "reset_code",
+  "staff_invitation",
+  // --- track A (residents) ---
+  "resident_invitation",
+  // --- end track A ---
+] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 
 /** What a template produces: everything but the recipient. */

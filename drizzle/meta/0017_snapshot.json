@@ -1,6 +1,6 @@
 {
-  "id": "ca95f0a6-e7f5-4737-b58f-2ddd13ba0603",
-  "prevId": "67a3cf1f-c044-4609-b9be-f912dbdcaf4e",
+  "id": "98ba38f0-8344-44ec-9548-2899dd7e7348",
+  "prevId": "fdd18bb3-104f-4292-b7a6-343de9f5c180",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -682,6 +682,188 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.documents": {
+      "name": "documents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_type": {
+          "name": "owner_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending_upload'"
+        },
+        "uploaded_by": {
+          "name": "uploaded_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "documents_org_owner_idx": {
+          "name": "documents_org_owner_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "documents_org_id_organizations_id_fk": {
+          "name": "documents_org_id_organizations_id_fk",
+          "tableFrom": "documents",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "documents_uploaded_by_user_id_fk": {
+          "name": "documents_uploaded_by_user_id_fk",
+          "tableFrom": "documents",
+          "tableTo": "user",
+          "columnsFrom": [
+            "uploaded_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "documents_storage_key_key": {
+          "name": "documents_storage_key_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "storage_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "documents_owner_type_valid": {
+          "name": "documents_owner_type_valid",
+          "value": "\"documents\".\"owner_type\" in ('resident')"
+        },
+        "documents_kind_valid": {
+          "name": "documents_kind_valid",
+          "value": "\"documents\".\"kind\" in ('id_proof', 'agreement', 'photo', 'receipt', 'payment_proof', 'evidence')"
+        },
+        "documents_status_valid": {
+          "name": "documents_status_valid",
+          "value": "\"documents\".\"status\" in ('pending_upload', 'uploaded', 'verified', 'rejected')"
+        },
+        "documents_content_type_valid": {
+          "name": "documents_content_type_valid",
+          "value": "\"documents\".\"content_type\" in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')"
+        },
+        "documents_size_valid": {
+          "name": "documents_size_valid",
+          "value": "\"documents\".\"size_bytes\" between 1 and 5242880"
+        },
+        "documents_storage_key_shape": {
+          "name": "documents_storage_key_shape",
+          "value": "\"documents\".\"storage_key\" ~ '^org/[0-9a-f-]{36}/[0-9a-f-]{36}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.floors": {
       "name": "floors",
       "schema": "",
@@ -833,6 +1015,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "resident_id": {
+          "name": "resident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "invited_by": {
           "name": "invited_by",
           "type": "text",
@@ -923,6 +1111,19 @@
           "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitations_resident_id_residents_id_fk": {
+          "name": "invitations_resident_id_residents_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "residents",
+          "columnsFrom": [
+            "resident_id"
           ],
           "columnsTo": [
             "id"
@@ -1239,79 +1440,6 @@
         "organizations_name_not_blank": {
           "name": "organizations_name_not_blank",
           "value": "length(btrim(\"organizations\".\"name\")) > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.plans": {
-      "name": "plans",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "max_beds": {
-          "name": "max_beds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "max_properties": {
-          "name": "max_properties",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "indicative_price_paise": {
-          "name": "indicative_price_paise",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "plans_code_unique": {
-          "name": "plans_code_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "plans_limits_valid": {
-          "name": "plans_limits_valid",
-          "value": "\"plans\".\"max_beds\" > 0 and \"plans\".\"max_properties\" > 0"
-        },
-        "plans_price_valid": {
-          "name": "plans_price_valid",
-          "value": "\"plans\".\"indicative_price_paise\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1722,6 +1850,316 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.residents": {
+      "name": "residents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_normalized": {
+          "name": "name_normalized",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phone_e164": {
+          "name": "phone_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "emergency_name": {
+          "name": "emergency_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emergency_phone_e164": {
+          "name": "emergency_phone_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emergency_relation": {
+          "name": "emergency_relation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_doc_type": {
+          "name": "id_doc_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
+        "id_doc_last4": {
+          "name": "id_doc_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preferred_property_id": {
+          "name": "preferred_property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'prospect'"
+        },
+        "onboarding_status": {
+          "name": "onboarding_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'not_invited'"
+        },
+        "onboarding_step": {
+          "name": "onboarding_step",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "rules_ack_at": {
+          "name": "rules_ack_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification_status": {
+          "name": "verification_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "verification_reason": {
+          "name": "verification_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "residents_org_user_key": {
+          "name": "residents_org_user_key",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"residents\".\"user_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "residents_org_created_idx": {
+          "name": "residents_org_created_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "residents_org_property_idx": {
+          "name": "residents_org_property_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "preferred_property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "residents_org_id_organizations_id_fk": {
+          "name": "residents_org_id_organizations_id_fk",
+          "tableFrom": "residents",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "residents_user_id_user_id_fk": {
+          "name": "residents_user_id_user_id_fk",
+          "tableFrom": "residents",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "residents_preferred_property_fk": {
+          "name": "residents_preferred_property_fk",
+          "tableFrom": "residents",
+          "tableTo": "properties",
+          "columnsFrom": [
+            "preferred_property_id",
+            "org_id"
+          ],
+          "columnsTo": [
+            "id",
+            "org_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "residents_id_org_key": {
+          "name": "residents_id_org_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "org_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "residents_name_not_blank": {
+          "name": "residents_name_not_blank",
+          "value": "length(btrim(\"residents\".\"full_name\")) > 0"
+        },
+        "residents_phone_e164": {
+          "name": "residents_phone_e164",
+          "value": "\"residents\".\"phone_e164\" ~ '^[+][1-9][0-9]{7,14}$'"
+        },
+        "residents_emergency_phone_e164": {
+          "name": "residents_emergency_phone_e164",
+          "value": "\"residents\".\"emergency_phone_e164\" is null or \"residents\".\"emergency_phone_e164\" ~ '^[+][1-9][0-9]{7,14}$'"
+        },
+        "residents_email_normalized": {
+          "name": "residents_email_normalized",
+          "value": "\"residents\".\"email\" is null or \"residents\".\"email\" = lower(btrim(\"residents\".\"email\"))"
+        },
+        "residents_id_last4_length": {
+          "name": "residents_id_last4_length",
+          "value": "length(\"residents\".\"id_doc_last4\") <= 4"
+        },
+        "residents_id_doc_type_valid": {
+          "name": "residents_id_doc_type_valid",
+          "value": "\"residents\".\"id_doc_type\" in ('none', 'passport', 'driving_licence', 'voter_id', 'pan', 'other')"
+        },
+        "residents_status_valid": {
+          "name": "residents_status_valid",
+          "value": "\"residents\".\"status\" in ('prospect', 'active', 'notice', 'checked_out')"
+        },
+        "residents_onboarding_status_valid": {
+          "name": "residents_onboarding_status_valid",
+          "value": "\"residents\".\"onboarding_status\" in ('not_invited', 'invited', 'in_progress', 'submitted')"
+        },
+        "residents_onboarding_step_valid": {
+          "name": "residents_onboarding_step_valid",
+          "value": "\"residents\".\"onboarding_step\" between 0 and 3"
+        },
+        "residents_verification_status_valid": {
+          "name": "residents_verification_status_valid",
+          "value": "\"residents\".\"verification_status\" in ('pending', 'verified', 'rejected')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.room_types": {
       "name": "room_types",
       "schema": "",
@@ -2120,114 +2558,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.subscriptions": {
-      "name": "subscriptions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "plan_id": {
-          "name": "plan_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trial_ends_at": {
-          "name": "trial_ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "current_period_end": {
-          "name": "current_period_end",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "subscriptions_org_id_organizations_id_fk": {
-          "name": "subscriptions_org_id_organizations_id_fk",
-          "tableFrom": "subscriptions",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "subscriptions_plan_id_plans_id_fk": {
-          "name": "subscriptions_plan_id_plans_id_fk",
-          "tableFrom": "subscriptions",
-          "tableTo": "plans",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "subscriptions_org_key": {
-          "name": "subscriptions_org_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "org_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "subscriptions_status_valid": {
-          "name": "subscriptions_status_valid",
-          "value": "\"subscriptions\".\"status\" in ('trialing', 'active', 'read_only', 'closed')"
-        },
-        "subscriptions_trial_has_end": {
-          "name": "subscriptions_trial_has_end",
-          "value": "\"subscriptions\".\"status\" <> 'trialing' or \"subscriptions\".\"trial_ends_at\" is not null"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.two_factor": {

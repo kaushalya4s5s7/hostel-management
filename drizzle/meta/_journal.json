@@ -124,15 +124,36 @@
     {
       "idx": 17,
       "version": "7",
-      "when": 1796611992806,
-      "tag": "0017_plans_and_subscriptions",
+      "when": 1796611983600,
+      "tag": "0017_residents",
       "breakpoints": true
     },
     {
       "idx": 18,
       "version": "7",
-      "when": 1796611993191,
-      "tag": "0018_subs_plans_seed_and_rls",
+      "when": 1796611984006,
+      "tag": "0018_residents_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796612874064,
+      "tag": "0019_residents_duplicate_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796614933252,
+      "tag": "0020_plans_and_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796614936716,
+      "tag": "0021_subs_plans_seed_and_rls",
       "breakpoints": true
     }
   ]

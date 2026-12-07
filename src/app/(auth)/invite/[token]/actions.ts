@@ -27,6 +27,6 @@ const accept = action(acceptInvitationSchema, async (input) => {
  */
 export async function acceptInvitationAction(
   input: unknown,
-): Promise<Result<{ orgSlug: string; newAccount: boolean }>> {
+): Promise<Result<{ orgSlug: string; newAccount: boolean; portal?: true }>> {
   return accept(input);
 }

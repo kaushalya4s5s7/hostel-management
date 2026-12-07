@@ -27,6 +27,17 @@ export const AUDIT_ACTIONS = {
   "bed.added": "Beds added",
   "bed.archived": "Bed archived",
   "bed.condition_changed": "Bed condition changed",
+  // --- track A (residents) ---
+  "resident.created": "Resident added",
+  "resident.updated": "Resident updated",
+  "resident.invited": "Resident invited",
+  "resident.onboarding_saved": "Onboarding step saved",
+  "resident.onboarding_submitted": "Onboarding submitted",
+  "resident.verification_changed": "Verification changed",
+  "document.uploaded": "Document uploaded",
+  "document.viewed": "Identity document viewed",
+  "resident.duplicate_confirmed": "Resident added after a duplicate warning",
+  // --- end track A ---
   "mfa.enabled": "MFA turned on",
   "mfa.disabled": "MFA turned off",
   "session.ended": "Sessions ended",
