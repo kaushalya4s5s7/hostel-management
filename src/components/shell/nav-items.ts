@@ -19,7 +19,10 @@ export type NavIcon =
   | "announcements"
   | "inbox"
   // payments
-  | "payments";
+  | "payments"
+  // dashboard-and-reports
+  | "reports"
+  | "expenses";
 
 export interface NavItem {
   label: string;
@@ -102,6 +105,21 @@ const SECTIONS: readonly Section[] = [
     permission: "announcement.view",
   },
   { label: "Inbox", icon: "inbox", path: "/inbox", inOrg: true, permission: null },
+  // dashboard-and-reports
+  {
+    label: "Reports",
+    icon: "reports",
+    path: "/reports",
+    inOrg: true,
+    permission: "report.operations",
+  },
+  {
+    label: "Expenses",
+    icon: "expenses",
+    path: "/expenses",
+    inOrg: true,
+    permission: "report.finance",
+  },
   {
     label: "Account security",
     icon: "security",
@@ -142,4 +160,15 @@ export const PORTAL_NAV: readonly NavItem[] = [
 export function isCurrent(item: NavItem, pathname: string): boolean {
   if (pathname === item.href) return true;
   return !item.exact && pathname.startsWith(`${item.href}/`);
+}
+
+/**
+ * Whether a support context's navigation shows a section: its view permissions, minus finance
+ * (human decision 2026-12-07: support never sees expenses or finance reports, so no dead link).
+ */
+export function supportNavAllows(
+  permission: Permission,
+  supportViewPermissions: readonly Permission[],
+): boolean {
+  return permission !== "report.finance" && supportViewPermissions.includes(permission);
 }

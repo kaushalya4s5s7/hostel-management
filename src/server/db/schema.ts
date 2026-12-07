@@ -778,10 +778,13 @@ export const documents = pgTable(
   (table) => [
     unique("documents_storage_key_key").on(table.storageKey),
     index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
-    // feature 8 (maintenance): ticket photos are documents owned by a ticket.
+    // dashboard-and-reports: target of expenses' composite foreign key to its receipt.
+    unique("documents_id_org_key").on(table.id, table.orgId),
+    // feature 8 (maintenance): ticket photos are documents owned by a ticket; payments: proofs
+    // and receipts; dashboard-and-reports: an expense's receipt is owned by the expense.
     check(
       "documents_owner_type_valid",
-      sql`${table.ownerType} in ('resident', 'ticket', 'payment')`,
+      sql`${table.ownerType} in ('resident', 'ticket', 'payment', 'expense')`,
     ),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
@@ -2509,3 +2512,148 @@ export const providerSettlements = pgTable(
   ],
 );
 /* ===== end payments-and-ledger ===== */
+
+/* ===== dashboard-and-reports (appended; see docs/plans/PARALLEL.md) ===== */
+// dashboard-and-reports
+
+export const EXPENSE_CATEGORY_VALUES = [
+  "utilities",
+  "repairs",
+  "salaries",
+  "food",
+  "supplies",
+  "rent_and_lease",
+  "internet_and_phone",
+  "other",
+] as const;
+export const EXPENSE_MODE_VALUES = ["cash", "bank_transfer", "upi", "card", "other"] as const;
+
+/**
+ * Money the organisation spent for a property (F11.1, A134, A135). Append-only: a database trigger
+ * (custom migration `expenses_rls`) refuses DELETE and any UPDATE except setting the void fields
+ * once, `receipt_document_id` once and purge's placeholder for `vendor` and `description`. A
+ * correction is a void plus a new expense. Not a ledger posting (ADR-006 accounts are per
+ * resident). `receipt_document_id` is a `documents` row owned by the expense.
+ */
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    category: text("category", { enum: EXPENSE_CATEGORY_VALUES }).notNull(),
+    vendor: text("vendor").notNull(),
+    description: text("description"),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    spentOn: date("spent_on", { mode: "string" }).notNull(),
+    mode: text("mode", { enum: EXPENSE_MODE_VALUES }).notNull(),
+    receiptDocumentId: uuid("receipt_document_id"),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: text("voided_by").references(() => user.id),
+    voidReason: text("void_reason"),
+    idempotencyKey: text("idempotency_key").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "expenses_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "expenses_receipt_fk",
+      columns: [table.receiptDocumentId, table.orgId],
+      foreignColumns: [documents.id, documents.orgId],
+    }),
+    unique("expenses_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("expenses_org_property_spent_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.spentOn.desc(),
+      table.id,
+    ),
+    check("expenses_category_valid", oneOf(table.category, EXPENSE_CATEGORY_VALUES)),
+    check("expenses_mode_valid", oneOf(table.mode, EXPENSE_MODE_VALUES)),
+    check("expenses_amount_valid", sql`${table.amountPaise} between 1 and 1000000000000`),
+    check("expenses_spent_on_valid", sql`${table.spentOn} >= date '2000-01-01'`),
+    check("expenses_vendor_length", sql`length(btrim(${table.vendor})) between 1 and 120`),
+    check(
+      "expenses_description_length",
+      sql`${table.description} is null or length(${table.description}) <= 500`,
+    ),
+    check(
+      "expenses_void_fields",
+      sql`(${table.voidedAt} is null) = (${table.voidedBy} is null) and (${table.voidedAt} is null) = (${table.voidReason} is null)`,
+    ),
+    check(
+      "expenses_void_reason_length",
+      sql`${table.voidReason} is null or length(btrim(${table.voidReason})) between 1 and 500`,
+    ),
+  ],
+);
+
+export const REPORT_EXPORT_REPORT_VALUES = [
+  "occupancy",
+  "vacancy",
+  "arrivals",
+  "overdue",
+  "tickets",
+  "expenses",
+] as const;
+export const REPORT_EXPORT_FORMAT_VALUES = ["csv", "xlsx", "pdf"] as const;
+export const REPORT_EXPORT_STATUS_VALUES = ["queued", "running", "ready", "failed"] as const;
+
+/**
+ * One generated file of one report (F16.1, A136): who asked, the allow-listed filters (values and
+ * ids only, plus the property `scope` the file covers), the instant it is pinned to, how the job
+ * went and where the file is. `storage_key` is internal and never exported. Only the requester
+ * downloads it, for `EXPORT_KEEP_DAYS`. RLS lives in the custom migration `report_exports_rls`.
+ */
+export const reportExports = pgTable(
+  "report_exports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    report: text("report", { enum: REPORT_EXPORT_REPORT_VALUES }).notNull(),
+    format: text("format", { enum: REPORT_EXPORT_FORMAT_VALUES }).notNull(),
+    filters: jsonb("filters").notNull().default({}),
+    asOf: timestamp("as_of", { withTimezone: true }).notNull(),
+    status: text("status", { enum: REPORT_EXPORT_STATUS_VALUES }).notNull().default("queued"),
+    // A reason code (`forbidden`, `timeout`, `storage`, `internal`), never a message with data.
+    failureReason: text("failure_reason"),
+    rowCount: integer("row_count"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    storageKey: text("storage_key"),
+    jobId: uuid("job_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: createdAt(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("report_exports_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("report_exports_org_requester_idx").on(
+      table.orgId,
+      table.requestedBy,
+      table.createdAt.desc(),
+      table.id,
+    ),
+    check("report_exports_report_valid", oneOf(table.report, REPORT_EXPORT_REPORT_VALUES)),
+    check("report_exports_format_valid", oneOf(table.format, REPORT_EXPORT_FORMAT_VALUES)),
+    check("report_exports_status_valid", oneOf(table.status, REPORT_EXPORT_STATUS_VALUES)),
+    check(
+      "report_exports_ready_has_object",
+      sql`${table.status} <> 'ready' or (${table.storageKey} is not null and ${table.sizeBytes} is not null and ${table.rowCount} is not null and ${table.readyAt} is not null)`,
+    ),
+  ],
+);
+/* ===== end dashboard-and-reports ===== */

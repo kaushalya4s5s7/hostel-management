@@ -2,6 +2,7 @@ import { ALLOCATION_EXPORT } from "../allocation/export";
 import { AUDIT_EXPORT } from "../audit/export";
 import { BILLING_EXPORT, BILLING_EXPORT_EXCLUDED } from "../billing/export";
 import { COMMUNICATIONS_EXPORT } from "../communications/export";
+import { EXPENSES_EXPORT } from "../expenses/export";
 import { IDENTITY_EXPORT } from "../identity/export";
 import { INVENTORY_EXPORT } from "../inventory/export";
 import { LEDGER_EXPORT } from "../ledger/export";
@@ -33,6 +34,7 @@ export const EXPORT_REGISTRY: readonly ExportEntry[] = [
   ...LEDGER_EXPORT,
   ...COMMUNICATIONS_EXPORT,
   ...PAYMENTS_EXPORT,
+  ...EXPENSES_EXPORT,
   // Append your module's line at the end (one line per module).
 ];
 
@@ -42,5 +44,8 @@ export const EXPORT_EXCLUDED: ExportExcluded = {
     "The export's own bookkeeping and storage keys: it describes archives, not the organisation's records.",
   ...BILLING_EXPORT_EXCLUDED,
   ...PAYMENTS_EXPORT_EXCLUDED,
+  // dashboard-and-reports
+  report_exports:
+    "Generated files about the organisation's records, not records: the export's bookkeeping and storage key.",
   // Append your table at the end.
 };

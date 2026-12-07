@@ -10,6 +10,7 @@ import {
   memberships,
   orgExports,
   organizations,
+  reportExports,
   subscriptions,
 } from "../db/schema";
 import { withTenant } from "../db/tenant";
@@ -99,7 +100,14 @@ export async function purgeOrganisation(
         .select({ key: orgExports.storageKey })
         .from(orgExports)
         .where(and(eq(orgExports.orgId, orgId), ne(orgExports.status, "purged")));
-      return [...docKeys, ...exportKeys].flatMap((row) => (row.key ? [row.key] : []));
+      // dashboard-and-reports: generated report files
+      const reportKeys = await tx
+        .select({ key: reportExports.storageKey })
+        .from(reportExports)
+        .where(eq(reportExports.orgId, orgId));
+      return [...docKeys, ...exportKeys, ...reportKeys].flatMap((row) =>
+        row.key ? [row.key] : [],
+      );
     },
     database,
   );
@@ -113,7 +121,7 @@ export async function purgeOrganisation(
     { orgId },
     async (tx) => {
       // Transaction-local flag: only the purge may write placeholders into text the database
-      // otherwise keeps immutable (scheduled announcements).
+      // otherwise keeps immutable (scheduled announcements, expenses).
       await tx.execute(sql`select set_config('app.purging', 'on', true)`);
       const locked = await subscriptionFor(tx, orgId, "update");
       if (!locked) throw new AppError("NOT_FOUND", NOT_FOUND);

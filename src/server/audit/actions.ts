@@ -110,6 +110,12 @@ export const AUDIT_ACTIONS = {
   "announcement.scheduled": "Announcement scheduled",
   "announcement.schedule_cancelled": "Scheduled announcement cancelled",
   "announcement.schedule_failed": "Scheduled announcement not published",
+  // dashboard-and-reports
+  "expense.recorded": "Expense recorded",
+  "expense.voided": "Expense voided",
+  "expense.receipt_attached": "Expense receipt attached",
+  "report_export.requested": "Report export requested",
+  "report_export.downloaded": "Report export downloaded",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

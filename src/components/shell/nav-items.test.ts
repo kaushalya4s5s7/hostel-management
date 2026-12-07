@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ORG_ROLES, type OrgRole } from "@/lib/roles";
-import { roleAllows } from "@/server/identity";
-import { isCurrent, managementNav, PORTAL_NAV } from "./nav-items";
+import { roleAllows, SUPPORT_VIEW_PERMISSIONS } from "@/server/identity";
+import { isCurrent, managementNav, PORTAL_NAV, supportNavAllows } from "./nav-items";
 
 const labels = (role: OrgRole) =>
   managementNav("sunrise-pg", (permission) => roleAllows(role, permission)).map((i) => i.label);
 
 describe("management navigation (AC16)", () => {
   // AC16: owner/admin see Overview, Properties, Staff, Activity, Account security.
-  it.each(["owner", "admin"] as const)("%s sees every built section", (role) => {
-    expect(labels(role)).toEqual([
+  it("owner sees every built section", () => {
+    expect(labels("owner")).toEqual([
       "Overview",
       "Properties",
       "Residents",
@@ -20,6 +20,26 @@ describe("management navigation (AC16)", () => {
       "Payments",
       "Announcements",
       "Inbox",
+      "Reports",
+      "Expenses",
+      "Account security",
+    ]);
+  });
+
+  // dashboard-and-reports: an admin sees Reports (report.operations) but not Expenses
+  // (report.finance is for owner and accountant).
+  it("admin sees every built section except Expenses", () => {
+    expect(labels("admin")).toEqual([
+      "Overview",
+      "Properties",
+      "Residents",
+      "Staff",
+      "Activity",
+      "Maintenance",
+      "Billing",
+      "Announcements",
+      "Inbox",
+      "Reports",
       "Account security",
     ]);
   });
@@ -34,6 +54,7 @@ describe("management navigation (AC16)", () => {
       "Maintenance",
       "Announcements",
       "Inbox",
+      "Reports",
       "Account security",
     ]);
   });
@@ -47,6 +68,8 @@ describe("management navigation (AC16)", () => {
       "Billing",
       "Payments",
       "Inbox",
+      "Reports",
+      "Expenses",
       "Account security",
     ]);
   });
@@ -75,6 +98,8 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/payments",
       "/o/sunrise-pg/announcements",
       "/o/sunrise-pg/inbox",
+      "/o/sunrise-pg/reports",
+      "/o/sunrise-pg/expenses",
       "/account/security",
     ]);
   });
@@ -99,5 +124,15 @@ describe("resident portal navigation (AC16)", () => {
       ["Inbox", "/portal/inbox"],
       ["Profile", "/portal/profile"],
     ]);
+  });
+});
+
+describe("a support context's navigation (human decision 2026-12-07)", () => {
+  it("shows Reports but no Expenses link, so no dead link", () => {
+    const items = managementNav("sunrise-pg", (permission) =>
+      supportNavAllows(permission, SUPPORT_VIEW_PERMISSIONS),
+    ).map((item) => item.label);
+    expect(items).toContain("Reports");
+    expect(items).not.toContain("Expenses");
   });
 });

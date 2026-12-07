@@ -222,7 +222,8 @@ Notes on the definitions:
     the same 404 for signed out, no `org`, another organisation, outside the scope, a role
     without `report.finance`, a pending upload, an unknown id. `/api/documents/:id` and
     `/api/ticket-photos/:id` never serve an expense receipt, and this route serves nothing else.
-- **List** (`report.finance`; owner, accountant, support operator):
+- **List** (`report.finance`; owner, accountant; never a support operator, human decision
+  2026-12-07):
   - filters: property, category, mode, `from`/`to` (spent-on dates, `from ≤ to`), `voided`
     (`exclude` default, `include`, `only`); 20 per page, `spent_on` desc then id;
   - a total line: count and Σ amount of the filtered non-void rows (a voided row is never in
@@ -305,8 +306,10 @@ Notes on the definitions:
 - `expense.manage` is a write: a read-only organisation gets `ORG_READ_ONLY` on record, void and
   both receipt actions. Reports, lists, receipt download and exports keep working.
 - A support operator with an active grant sees the metrics their view permissions allow
-  (`report.operations`, `ledger.view`, `report.finance`, …), never tickets, never exports, never
-  an expense write.
+  (`report.operations`, `ledger.view`, …), never tickets, never exports, never an expense write
+  and **never expenses or any finance report** (human decision 2026-12-07): the Expenses pages
+  stay a 403 for a support context (`authorize()` is unchanged: a support context acts as an
+  admin, whose matrix row has no `report.finance`) and the Expenses nav link is hidden there.
 
 ### Audit (one row per write, in its transaction)
 New `AUDIT_ACTIONS`: `expense.recorded`, `expense.voided`, `expense.receipt_attached`,
@@ -395,8 +398,10 @@ names, descriptions or file names.
   `NOT_FOUND`.
 - AC10: (F11.1 void, immutability) `voidExpense` sets the void fields and writes
   `expense.voided`; voiding again → `INVALID_TRANSITION`. As `app_rw`, a `DELETE` of an expense,
-  an `UPDATE` of its amount, vendor or date, a second change of the void fields or of
-  `receipt_document_id` all fail in the database.
+  an `UPDATE` of its amount, vendor, description or date, a second change of the void fields or
+  of `receipt_document_id` all fail in the database. Vendor and description never change, except
+  that purge (and only purge, flagged by `app.purging`) anonymises them (human decision
+  2026-12-07): the same `Removed` / NULL written by an ordinary tenant session is refused.
 - AC11: (F11.1 receipt, ADR-011) Request + upload + confirm attaches a JPEG, PNG, WebP or PDF
   receipt and writes `expense.receipt_attached` once (a second confirm returns the same result
   with no new audit). A GIF → `FILE_TYPE_NOT_ALLOWED`; above `MAX_UPLOAD_BYTES` →
@@ -430,8 +435,9 @@ names, descriptions or file names.
 - AC16: (read-only, support) In a `read_only` organisation: the command centre, every list, the
   receipt download, `requestExport`, the job and the download all work; `recordExpense`,
   `voidExpense` and both receipt actions → `ORG_READ_ONLY` with nothing written. A support
-  operator with an active grant sees the permitted metrics and lists and gets `FORBIDDEN` on
-  `requestExport` and every expense write.
+  operator with an active grant sees the permitted metrics and lists, gets `FORBIDDEN` on
+  `requestExport`, on the expense list and on every expense write, and the Expenses link is not
+  in their navigation (human decision 2026-12-07).
 - AC17: (invariants 5, 6; isolation, audit, ADR-024)
   - every new action with another organisation's ids → `NOT_FOUND` and nothing changes; the
     cross-tenant sweep (`SERVER_ACTIONS`, `AUDIT_CASES`) lists every new action and audit case;

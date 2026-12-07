@@ -69,6 +69,8 @@ async function counts(org: Org) {
           (select count(*)::int from payment_events) as payment_events,
           (select count(*)::int from receipt_sequences) as receipt_sequences,
           (select count(*)::int from provider_settlements) as provider_settlements,
+          (select count(*)::int from expenses) as expenses,
+          (select count(*)::int from report_exports) as report_exports,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,

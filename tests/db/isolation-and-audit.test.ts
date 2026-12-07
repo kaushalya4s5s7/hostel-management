@@ -182,6 +182,15 @@ import { newStaff } from "../support/inventory";
 // communications part 2
 import { addResident, insertInvoice } from "../support/communications";
 import { setSubscription } from "../support/inventory";
+// dashboard-and-reports
+import {
+  confirmExpenseReceiptUpload,
+  recordExpense,
+  requestExpenseReceiptUpload,
+  voidExpense,
+} from "@/server/expenses";
+import { authorizeExpenseReceiptDownload } from "@/server/expenses";
+import { authorizeExportDownload, requestExport } from "@/server/reports";
 
 /**
  * The isolation and audit sweep of identity-and-access (ticket 11).
@@ -619,6 +628,71 @@ const platformDeps = () => ({
   database,
   limits: { GRACE_DAYS: 7, PAGE_SIZE: 20, MAX_PAGE_SIZE: 100 },
 });
+
+// dashboard-and-reports: deps, and org B's expense, receipt upload and export for the sweep
+const reportSweepLimits = {
+  PAGE_SIZE: 20,
+  MAX_PAGE_SIZE: 100,
+  DASHBOARD_WINDOW_DAYS: 7,
+  JOB_MAX_ATTEMPTS: 5,
+  JOB_BATCH_SECONDS: 40,
+  JOB_KICK_SECONDS: 10,
+  EXPORT_MAX_ROWS: 1000,
+  EXPORT_PDF_MAX_ROWS: 100,
+  EXPORT_KEEP_DAYS: 7,
+  MAX_UPLOAD_BYTES: 1_000_000,
+};
+const reportSweepDeps = () => ({
+  database,
+  clock,
+  storage,
+  limits: reportSweepLimits,
+  services: { storage, exportLimits: reportSweepLimits },
+});
+const SWEEP_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+const expenseInput = (propertyId: string) => ({
+  propertyId,
+  category: "repairs" as const,
+  vendor: "Sweep Vendor",
+  amountPaise: 10_000,
+  spentOn: "2026-01-05",
+  mode: "cash" as const,
+  idempotencyKey: randomUUID(),
+});
+let foreignReports:
+  | { expenseId: string; receiptDocumentId: string; pendingDocumentId: string; exportId: string }
+  | undefined;
+async function foreignReportsOf(b: { ownerId: string; slug: string; propertyId: string }) {
+  if (foreignReports) return foreignReports;
+  const owner = await ctxOf(b.ownerId, b.slug);
+  const deps = reportSweepDeps();
+  const { expenseId } = await recordExpense(owner, expenseInput(b.propertyId), deps);
+  const upload = await requestExpenseReceiptUpload(
+    owner,
+    { expenseId, fileName: "r.png", contentType: "image/png", sizeBytes: SWEEP_PNG.length },
+    deps,
+  );
+  await storage.acceptUpload(upload.upload.fields.token!, "image/png", SWEEP_PNG);
+  await confirmExpenseReceiptUpload(owner, { documentId: upload.documentId }, deps);
+  const { expenseId: second } = await recordExpense(owner, expenseInput(b.propertyId), deps);
+  const pending = await requestExpenseReceiptUpload(
+    owner,
+    { expenseId: second, fileName: "p.png", contentType: "image/png", sizeBytes: 10 },
+    deps,
+  );
+  const { exportId } = await requestExport(
+    owner,
+    { report: "expenses", format: "csv", filters: {}, idempotencyKey: randomUUID() },
+    deps,
+  );
+  foreignReports = {
+    expenseId,
+    receiptDocumentId: upload.documentId,
+    pendingDocumentId: pending.documentId,
+    exportId,
+  };
+  return foreignReports;
+}
 
 /**
  * Every exported server action under `src/app`, keyed by its exported name. Each either takes
@@ -1465,6 +1539,62 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     foreignIds: (w) => retryReminderEmails(w.a.ownerCtx, { invoiceId: w.b.invoiceId }, commsDeps),
     expected: "NOT_FOUND",
   },
+  // dashboard-and-reports
+  recordExpenseAction: {
+    foreignIds: (w) => recordExpense(w.a.ownerCtx, expenseInput(w.b.propertyId), reportSweepDeps()),
+    expected: "NOT_FOUND",
+  },
+  voidExpenseAction: {
+    foreignIds: async (w) =>
+      voidExpense(
+        w.a.ownerCtx,
+        { expenseId: (await foreignReportsOf(w.b)).expenseId, reason: "Sweep" },
+        reportSweepDeps(),
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestExpenseReceiptUploadAction: {
+    foreignIds: async (w) =>
+      requestExpenseReceiptUpload(
+        w.a.ownerCtx,
+        {
+          expenseId: (await foreignReportsOf(w.b)).expenseId,
+          fileName: "r.png",
+          contentType: "image/png",
+          sizeBytes: 10,
+        },
+        reportSweepDeps(),
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmExpenseReceiptUploadAction: {
+    foreignIds: async (w) =>
+      confirmExpenseReceiptUpload(
+        w.a.ownerCtx,
+        { documentId: (await foreignReportsOf(w.b)).pendingDocumentId },
+        reportSweepDeps(),
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestExportAction: {
+    // A property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      requestExport(
+        w.a.ownerCtx,
+        {
+          report: "occupancy",
+          format: "csv",
+          filters: { propertyId: w.b.propertyId },
+          idempotencyKey: randomUUID(),
+        },
+        reportSweepDeps(),
+      ),
+    expected: "NOT_FOUND",
+  },
+  continueReportExportsAction: {
+    noForeignId:
+      "takes no id: it kicks the caller's own queued exports (getCtx); another member's or organisation's export is never read",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1624,6 +1754,17 @@ async function snapshotOf(w: World) {
         .select()
         .from(schema.subscriptions)
         .where(eq(schema.subscriptions.orgId, orgId)),
+      // dashboard-and-reports
+      expenses: await tx
+        .select()
+        .from(schema.expenses)
+        .where(eq(schema.expenses.orgId, orgId))
+        .orderBy(asc(schema.expenses.id)),
+      reportExports: await tx
+        .select()
+        .from(schema.reportExports)
+        .where(eq(schema.reportExports.orgId, orgId))
+        .orderBy(asc(schema.reportExports.id)),
       orgExports: await tx
         .select()
         .from(schema.orgExports)
@@ -1839,6 +1980,8 @@ describe("tenant isolation of every server action (AC15)", () => {
     };
     // feature 4 (allocation): an expected arrival in org B, the target of the stay actions
     await foreignStayOf(world.b);
+    // dashboard-and-reports: an expense, its receipt and an export in org B
+    await foreignReportsOf(world.b);
   });
 
   // AC15: the list below is complete, so a new action can't skip the sweep.
@@ -1885,6 +2028,104 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(await snapshotOf(world)).toEqual(before);
   });
   // --- end track A ---
+
+  // dashboard-and-reports: the two new routes are not server actions either
+  it("GET /api/expense-receipts/:id and GET /api/exports/:id with org B's ids are NOT_FOUND for org A's owner", async () => {
+    const before = await snapshotOf(world);
+    const foreign = await foreignReportsOf(world.b);
+    expect(
+      await codeOf(
+        authorizeExpenseReceiptDownload(
+          world.a.ownerCtx,
+          foreign.receiptDocumentId,
+          reportSweepDeps(),
+        ),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(authorizeExportDownload(world.a.ownerCtx, foreign.exportId, reportSweepDeps())),
+    ).toBe("NOT_FOUND");
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // dashboard-and-reports: tenant isolation, layer 2, for the two tables
+  it("expenses and report_exports have RLS enabled and forced with tenant_isolation", async () => {
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const { rows } = await admin.query<{
+        name: string;
+        enabled: boolean;
+        forced: boolean;
+        policies: string[];
+      }>(
+        `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}') as policies
+           from pg_class c left join pg_policy p on p.polrelid = c.oid
+          where c.relname in ('expenses', 'report_exports') and c.relkind = 'r' group by c.relname, c.relrowsecurity,
+                c.relforcerowsecurity order by c.relname`,
+      );
+      expect(rows).toEqual([
+        { name: "expenses", enabled: true, forced: true, policies: ["tenant_isolation"] },
+        { name: "report_exports", enabled: true, forced: true, policies: ["tenant_isolation"] },
+      ]);
+    } finally {
+      await admin.end();
+    }
+  });
+
+  // dashboard-and-reports: org A can't read, insert for or update org B's rows
+  it("org A's tenant can't read, insert for or update org B's expenses and report exports", async () => {
+    const foreign = await foreignReportsOf(world.b);
+    const asA = <T>(fn: (tx: Parameters<Parameters<typeof withTenant>[1]>[0]) => Promise<T>) =>
+      withTenant({ orgId: world.a.orgId }, fn, database);
+    const seen = await asA(async (tx) => ({
+      expenses: (await tx.execute(sql`select id from expenses where id = ${foreign.expenseId}`))
+        .rows,
+      exports: (await tx.execute(sql`select id from report_exports where id = ${foreign.exportId}`))
+        .rows,
+    }));
+    expect(seen).toEqual({ expenses: [], exports: [] });
+    await expect(
+      asA((tx) =>
+        tx.execute(sql`insert into expenses (org_id, property_id, category, vendor, amount_paise,
+                                              spent_on, mode, recorded_by, idempotency_key)
+                       values (${world.b.orgId}, ${world.b.propertyId}, 'other', 'x', 1,
+                               '2026-01-01', 'cash', ${world.a.ownerId}, ${randomUUID()})`),
+      ),
+    ).rejects.toThrow();
+    const updated = await asA((tx) =>
+      tx.execute(sql`update report_exports set status = 'failed' where id = ${foreign.exportId}`),
+    );
+    expect(updated.rowCount).toBe(0);
+    // org A's session can't update org B's expense either: no row matches, B is unchanged.
+    const readExpense = () =>
+      withTenant(
+        { orgId: world.b.orgId },
+        async (tx) =>
+          (
+            await tx.execute(
+              sql`select row_to_json(e)::text as j from expenses e where id = ${foreign.expenseId}`,
+            )
+          ).rows,
+        database,
+      );
+    const beforeExpense = await readExpense();
+    expect(beforeExpense).toHaveLength(1);
+    const touched = await asA((tx) =>
+      tx.execute(
+        sql`update expenses set voided_at = now(), voided_by = ${world.a.ownerId},
+                                void_reason = 'cross-tenant' where id = ${foreign.expenseId}`,
+      ),
+    );
+    expect(touched.rowCount).toBe(0);
+    await expect(
+      asA((tx) =>
+        tx.execute(sql`update expenses set amount_paise = 1 where id = ${foreign.expenseId}`),
+      ),
+    ).resolves.toMatchObject({ rowCount: 0 });
+    expect(await readExpense()).toEqual(beforeExpense);
+  });
 
   // subscriptions part 2: GET /api/org-exports/:id is not a server action either
   it("GET /api/org-exports/:id (exportDownload) with org B's export is NOT_FOUND, even for org A's owner", async () => {
@@ -4076,6 +4317,74 @@ const AUDIT_CASES: AuditCase[] = [
       const owner = await ctxOf(org.ownerId, org.slug);
       await retryReminderEmails(owner, {}, commsDeps);
       return [ownerRow(org, "organization", org.orgId)];
+    },
+  },
+  // dashboard-and-reports
+  {
+    action: "expense.recorded",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { expenseId } = await recordExpense(owner, expenseInput(propertyId), reportSweepDeps());
+      return [ownerRow(org, "expense", expenseId)];
+    },
+  },
+  {
+    action: "expense.voided",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { expenseId } = await recordExpense(owner, expenseInput(propertyId), reportSweepDeps());
+      request.id = nextRequestId();
+      await voidExpense(owner, { expenseId, reason: "Entered twice" }, reportSweepDeps());
+      return [{ ...ownerRow(org, "expense", expenseId), reason: "Entered twice" }];
+    },
+  },
+  {
+    action: "expense.receipt_attached",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const deps = reportSweepDeps();
+      const { expenseId } = await recordExpense(owner, expenseInput(propertyId), deps);
+      const upload = await requestExpenseReceiptUpload(
+        owner,
+        { expenseId, fileName: "r.png", contentType: "image/png", sizeBytes: SWEEP_PNG.length },
+        deps,
+      );
+      await storage.acceptUpload(upload.upload.fields.token!, "image/png", SWEEP_PNG);
+      request.id = nextRequestId();
+      await confirmExpenseReceiptUpload(owner, { documentId: upload.documentId }, deps);
+      return [ownerRow(org, "expense", expenseId)];
+    },
+  },
+  {
+    action: "report_export.requested",
+    run: async () => {
+      const { org } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { exportId } = await requestExport(
+        owner,
+        { report: "occupancy", format: "csv", filters: {}, idempotencyKey: randomUUID() },
+        reportSweepDeps(),
+      );
+      return [ownerRow(org, "report_export", exportId)];
+    },
+  },
+  {
+    action: "report_export.downloaded",
+    run: async () => {
+      const { org } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const deps = reportSweepDeps();
+      const { exportId } = await requestExport(
+        owner,
+        { report: "occupancy", format: "csv", filters: {}, idempotencyKey: randomUUID() },
+        deps,
+      );
+      request.id = nextRequestId();
+      await authorizeExportDownload(owner, exportId, deps);
+      return [ownerRow(org, "report_export", exportId)];
     },
   },
 ];

@@ -102,8 +102,10 @@ describe("committed migrations on an empty database", () => {
       "provider_settlements",
       "receipt_sequences",
     ];
+    // dashboard-and-reports
+    const dashboardTables = ["expenses", "report_exports"];
     expect(rows.map((row) => row.table_name)).toEqual(
-      [...existing, ...billingTables, ...paymentsTables].sort(),
+      [...existing, ...billingTables, ...paymentsTables, ...dashboardTables].sort(),
     );
   });
 

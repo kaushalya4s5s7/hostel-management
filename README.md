@@ -33,6 +33,7 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (emergency first) with assignment and responsible team, a status timeline with close and
   reopen, append-only history, JPEG/PNG/WebP photos, emergency email to the property's managers,
   staff tasks with "My work" for maintenance, and demo tickets and tasks.
+- **Dashboard and reports, part 1** (dashboard-and-reports): the Overview's command centre (occupancy, sellable vacancy, arrivals, overdue dues, open tickets; per-role, one snapshot), a drill-down list per metric under Reports, expenses with receipts, and CSV, Excel and PDF report exports as jobs (Your exports); departures and the finance report are part 2.
 - **Billing** (billing): a job runner and outbox (`POST /api/jobs/run`, a bounded kick after a
   request, `pnpm jobs:run`), the cycle run for a property and period (monthly, quarterly,
   semester and annual stays; proration to the paisa; deposit invoices; chunked, resumable and
@@ -172,6 +173,10 @@ never in the repository.
 | `JOB_RUNNER_SECRET` | — (32+ characters; required in production) | Bearer secret of `POST /api/jobs/run`, the scheduler's call; unset makes the route 404 (billing) |
 | `JOB_BATCH_SECONDS` | `40` | Longest one runner call works, 5–50 seconds; a claimed job is leased for twice this |
 | `JOB_KICK_SECONDS` | `10` | Longest the in-request kick works after a commit that enqueued jobs, 1–20 seconds |
+| `DASHBOARD_WINDOW_DAYS` | `7` (1–31) | Days ahead the arrivals metric looks, today included (dashboard-and-reports) |
+| `EXPORT_MAX_ROWS` | `250000` | Most rows in one report export; above it the request is refused (`TOO_MANY_ROWS`) |
+| `EXPORT_PDF_MAX_ROWS` | `2000` (1–10,000) | Most rows in a PDF report export; above it, use CSV or Excel |
+| `EXPORT_KEEP_DAYS` | `7` (1–30) | Days a ready report export can be downloaded |
 | `APPROVAL_THRESHOLD_PAISE` | `2500000` | An adjustment or void at or above this amount (₹25,000) needs a second approver; 0 sends every correction to approval (billing) |
 | `BILLING_CHUNK_SIZE` | `500` | Residents billed per transaction in a cycle run, 1–2000 (billing) |
 | `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |

@@ -7,6 +7,8 @@ import { EMAIL_DISPATCH_JOB, handleEmailDispatch } from "../communications/dispa
 import { handlePublishScheduled, PUBLISH_SCHEDULED_JOB } from "../communications/scheduled";
 import { DUES_REMINDERS_JOB, handleDuesReminders } from "../communications/reminders";
 import { env } from "../env";
+import { REPORT_EXPORT_JOB } from "../reports/exports/constants";
+import { failExportOfDeadJob, handleReportExport } from "../reports/exports/job";
 import { handleEmergencyMail } from "../maintenance/emergency-job";
 import { PAYMENT_EXPIRE_JOB, handleExpireOnline } from "../payments/online";
 
@@ -26,3 +28,5 @@ registerJob(DUES_REMINDERS_JOB, handleDuesReminders, {
   daily: { hourUtc: (limits) => limits.DUES_REMINDER_HOUR_UTC ?? env().DUES_REMINDER_HOUR_UTC },
 });
 registerJob(PUBLISH_SCHEDULED_JOB, handlePublishScheduled);
+// dashboard-and-reports
+registerJob(REPORT_EXPORT_JOB, handleReportExport, { onDead: failExportOfDeadJob });

@@ -47,6 +47,12 @@ import { recordOfflinePayment } from "@/server/payments/record";
 import { reversePayment } from "@/server/payments/reverse";
 import { matchProviderSettlement, syncProviderSettlements } from "@/server/payments/settlements";
 import { billDeps, clockOn, placeStay, runCycle } from "./billing";
+import {
+  confirmExpenseReceiptUpload,
+  recordExpense,
+  requestExpenseReceiptUpload,
+  voidExpense,
+} from "@/server/expenses";
 import { database, deps, newOrg, newStaff, roomDeps, setSubscription, type Org } from "./inventory";
 
 /**
@@ -83,7 +89,16 @@ export interface WriteFixtures {
     /** payments: a cash payment recorded while writes still worked. */
     paymentId: string;
   };
+  /** dashboard-and-reports: an expense and a receipt upload not yet confirmed. */
+  expense: { expenseId: string; pendingDocumentId: string };
 }
+
+/** dashboard-and-reports: the deps of the expense services in the sweeps. */
+const expenseDeps = {
+  database,
+  storage: residentDeps.storage,
+  limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100, MAX_UPLOAD_BYTES: 1000 },
+};
 
 async function bedsOf(org: Org): Promise<string[]> {
   return withTenant(
@@ -184,6 +199,25 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
     billDeps(),
   );
   if (waiting.status !== "pending_approval") throw new Error("expected pending");
+  // dashboard-and-reports: an expense, and a receipt upload that is requested but not confirmed.
+  const { expenseId } = await recordExpense(
+    org.ownerCtx,
+    {
+      propertyId,
+      category: "repairs",
+      vendor: "Lapse Vendor",
+      amountPaise: 10_000,
+      spentOn: "2026-01-05",
+      mode: "cash",
+      idempotencyKey: "lapse-expense-0001",
+    },
+    expenseDeps,
+  );
+  const pending = await requestExpenseReceiptUpload(
+    org.ownerCtx,
+    { expenseId, fileName: "r.png", contentType: "image/png", sizeBytes: 10 },
+    expenseDeps,
+  );
   return {
     org,
     propertyId,
@@ -204,6 +238,7 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
       residentId: person.residentId,
       paymentId: recorded.paymentId,
     },
+    expense: { expenseId, pendingDocumentId: pending.documentId },
   };
 }
 
@@ -366,6 +401,36 @@ function billingWrites(ctx: Ctx, f: WriteFixtures): Record<string, () => Promise
     approveCorrection: () => approveCorrection(ctx, { correctionId: billed.correctionId }, lapse),
     rejectCorrection: () =>
       rejectCorrection(ctx, { correctionId: billed.correctionId, reason: "Late" }, lapse),
+    // dashboard-and-reports
+    recordExpense: () =>
+      recordExpense(
+        ctx,
+        {
+          propertyId,
+          category: "repairs",
+          vendor: "Late Vendor",
+          amountPaise: 100,
+          spentOn: "2026-01-06",
+          mode: "cash",
+          idempotencyKey: "lapse-expense-0002",
+        },
+        expenseDeps,
+      ),
+    voidExpense: () =>
+      voidExpense(ctx, { expenseId: f.expense.expenseId, reason: "Late" }, expenseDeps),
+    requestExpenseReceiptUpload: () =>
+      requestExpenseReceiptUpload(
+        ctx,
+        {
+          expenseId: f.expense.expenseId,
+          fileName: "r.png",
+          contentType: "image/png",
+          sizeBytes: 10,
+        },
+        expenseDeps,
+      ),
+    confirmExpenseReceiptUpload: () =>
+      confirmExpenseReceiptUpload(ctx, { documentId: f.expense.pendingDocumentId }, expenseDeps),
   };
 }
 

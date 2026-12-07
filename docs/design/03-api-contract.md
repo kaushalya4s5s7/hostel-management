@@ -136,7 +136,10 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 ### Expenses, maintenance, tasks, communications (F11–F14)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `recordExpense` ✱ | `expense.manage` | propertyId, categoryId, vendor, amountPaise, spentOn, receiptDocumentId? | — |
+| `recordExpense` ✱ | `expense.manage` | **[A134, A135]** propertyId, category (fixed list), vendor, amountPaise, spentOn, mode, description?, idempotencyKey | `VALIDATION_FAILED`, `NOT_FOUND`, `INVALID_TRANSITION` (archived property) |
+| `voidExpense` | `expense.manage` | **[A135]** expenseId, reason | `INVALID_TRANSITION` (already void), `NOT_FOUND` |
+| `requestExpenseReceiptUpload` / `confirmExpenseReceiptUpload` | `expense.manage` | **[A135]** expenseId, fileName, contentType, sizeBytes / documentId | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `UPLOAD_MISSING`, `UPLOAD_MISMATCH`, `INVALID_TRANSITION` (a receipt exists, or void) |
+| `continueReportExports` | `report.export` | **[A136]** — (kicks the member's queued report exports) | — |
 | `createTicket` ✱ | resident self or `ticket.manage` (maintenance: self-assigned) | propertyId, roomId?, bedId?, residentId?, category, priority, title, description, locationNote?, `idempotencyKey` (maintenance feature: `photoIds[]` is replaced by the two-step photo flow below, because a file needs its ticket as owner; a resident's property is their profile's) | `RESIDENT_NO_PROPERTY` (409, "Ask the office to add your property first."), `VALIDATION_FAILED` (room not of the property, bed not of the room), `INVALID_TRANSITION` (archived property), `ORG_READ_ONLY` (also for a resident); emergency → `emergency_routed` event in the transaction, one mail (`ticket_emergency`) per distinct owner/admin/warden of the property plus the assignee after commit |
 | `assignTicket` | `ticket.manage` (triage roles) | ticketId, assigneeMembershipId, fromStatus | `ASSIGNEE_NOT_ELIGIBLE` (409; an active maintenance or warden member whose scope covers the property), `INVALID_TRANSITION` (stale `fromStatus`: "This ticket changed meanwhile") |
 | `setTicketPriority` | `ticket.manage` (triage roles) | ticketId, priority | `INVALID_TRANSITION` (closed); raising to `emergency` routes it |
@@ -163,7 +166,7 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 |---|---|---|---|
 | `createImportBatch` | `import.manage` | kind, documentId | `FILE_ALREADY_IMPORTED` (returns the existing batch) |
 | `setImportMapping`, `runDryRun`, `commitImport` | `import.manage` | batchId, mapping | `BATCH_NOT_VALIDATED`, `TOO_MANY_ROWS` |
-| `requestExport` | `report.export` (+ the report's own perm) | report, filters, format (csv/xlsx/pdf) | `TOO_MANY_ROWS` |
+| `requestExport` ✱ | `report.export` (+ the report's own perm) | report (occupancy, vacancy, arrivals, overdue, tickets, expenses), filters (the list's own), format (csv/xlsx/pdf), idempotencyKey **[A136]** | `TOO_MANY_ROWS` (also a PDF above `EXPORT_PDF_MAX_ROWS`), `NOT_FOUND`, `FORBIDDEN` (a support context too) |
 | `changePlan` | `platform.manage` | orgId, planCode | `PLAN_BELOW_USAGE` (usage above the new plan's quota), unknown plan → `VALIDATION_FAILED`, `INVALID_TRANSITION` (a closed account) |
 | `extendTrial` | `platform.manage` | orgId, days (1 to 30) | `INVALID_TRANSITION` (an active or closed subscription has no trial) |
 | `recordRenewal` | `platform.manage` | orgId, periodEnd (a future date) | `INVALID_TRANSITION` (closed) |
@@ -199,7 +202,8 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `GET /api/documents/:documentId?org=<slug>` | session + `authorize()` (ID proofs need `document.identity.view`) | 302 to a 60 s presigned S3 URL (attachment); the organisation comes from `org` because a person may belong to several; viewing an ID proof is audited `document.viewed` | 302; 404 for anything unauthorised, another organisation's, signed out or without `org` |
 | `POST /api/dev-storage/upload`, `GET /api/dev-storage/download` | signed expiring token | **[added]** The local storage backend's stand-in for presigned POST/GET (development and test) | 204 / file; 404 in production |
 | `GET /api/org-exports/:exportId?org=<slug>` | session + `authorize(org.export)` (owner) | **[added] A100** 302 to a 60 s presigned URL (attachment, `application/zip`, nosniff) of a ready organisation export no older than `ORG_EXPORT_KEEP_DAYS`; audited `org_export.downloaded` | 302; the same 404 for signed out, without `org`, a non-owner member, a support operator, another organisation's export, a running or failed export, an expired one and a purged organisation |
-| `GET /api/exports/:exportId` | session + `authorize()` | 302 to a presigned URL when the export job is done | 302, 202 `{"status":"pending"}`, 404 |
+| `GET /api/exports/:exportId?org=<slug>` | session + `authorize()` on the report's permissions | **[A136]** only the requester; 302 to a 60 s presigned attachment of a ready export within `EXPORT_KEEP_DAYS` (audited `report_export.downloaded`) | 302, 202 `{"status":"pending"}`, the same 404 for everything else |
+| `GET /api/expense-receipts/:documentId?org=<slug>` | session + `authorize(report.finance)` on the expense's property | **[A135]** 302 to a 60 s presigned attachment of an expense receipt | 302; the same 404 for signed out, no `org`, another organisation, outside the scope, a role without `report.finance`, a pending upload, an unknown id |
 | `POST /api/simulated-provider/checkout/:orderId` | session (payer) | **[added] A4** Simulated hosted checkout: pay / fail / send-duplicate, then sends a signed webhook | 303 back to the portal |
 
 ## 3.5 Permission matrix (Phase 1 roles, PRD §7) (ADR-005)
