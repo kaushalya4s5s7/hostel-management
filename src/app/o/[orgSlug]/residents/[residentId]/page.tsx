@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BedPanel } from "@/components/allocation/bed-panel";
 import { ResidentBilling } from "@/components/billing/resident-billing";
+import { ResidentPayments } from "@/components/payments/resident-payments";
 import { StayHistory } from "@/components/allocation/stay-history";
 import { InviteResident } from "@/components/residents/invite-resident";
 import { DocumentsPanel } from "@/components/residents/documents-panel";
@@ -141,6 +142,10 @@ export default async function ResidentPage({
 
       {roleAllows(ctx.role, "ledger.view") ? (
         <ResidentBilling orgSlug={ctx.orgSlug} residentId={resident.id} />
+      ) : null}
+
+      {roleAllows(ctx.role, "ledger.view") ? (
+        <ResidentPayments orgSlug={ctx.orgSlug} residentId={resident.id} />
       ) : null}
 
       <section aria-labelledby="profile" className="mt-8">

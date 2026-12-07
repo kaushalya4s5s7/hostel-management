@@ -17,7 +17,9 @@ export type NavIcon =
   | "billing"
   // communications
   | "announcements"
-  | "inbox";
+  | "inbox"
+  // payments
+  | "payments";
 
 export interface NavItem {
   label: string;
@@ -80,6 +82,14 @@ const SECTIONS: readonly Section[] = [
     label: "Billing",
     icon: "billing",
     path: "/billing",
+    inOrg: true,
+    permission: "ledger.view",
+  },
+  // payments
+  {
+    label: "Payments",
+    icon: "payments",
+    path: "/payments",
     inOrg: true,
     permission: "ledger.view",
   },

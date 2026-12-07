@@ -72,6 +72,13 @@ const ERROR_STATUS = {
   CANNOT_DISABLE_ESSENTIAL: 409,
   // subscriptions part 2: an organisation export above ORG_EXPORT_MAX_ROWS
   TOO_MANY_ROWS: 409,
+  // payments-and-ledger
+  NOTHING_DUE: 409,
+  PROVIDER_UNAVAILABLE: 503,
+  ALREADY_REVERSED: 409,
+  ALREADY_MATCHED: 409,
+  SETTLEMENT_AMOUNT_MISMATCH: 409,
+  TOO_MANY_CLAIMS: 409,
   INTERNAL: 500,
 } as const;
 

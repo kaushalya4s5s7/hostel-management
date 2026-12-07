@@ -344,6 +344,20 @@
       "when": 1796624400665,
       "tag": "0048_subs2_purge",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796629983937,
+      "tag": "0049_payments_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796629992524,
+      "tag": "0050_payments_core_constraints",
+      "breakpoints": true
     }
   ]
 }

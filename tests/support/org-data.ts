@@ -12,6 +12,7 @@ import { sendAnnouncementEmails } from "@/server/communications/deliveries";
 import { setNotificationPreference } from "@/server/communications/preferences";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
+import { recordOfflinePayment } from "@/server/payments/record";
 import { billDeps, clockOn, runCycle } from "./billing";
 import { commsDeps } from "./communications";
 import { database, newOrg, newStaff, next, setSubscription, type Org } from "./inventory";
@@ -324,6 +325,19 @@ async function seedBillingAndCommunications(
   // cycle_runs, invoices, invoice_lines, ledger_transactions, ledger_entries, invoice_sequences, jobs
   await runCycle(org, ctx, ids.propertyId, "2026-12-01", deps.clock);
   const invoice = await firstId(org, "invoices where kind = 'cycle'");
+  // payments-and-ledger: payments, payment_allocations, receipt_sequences
+  await recordOfflinePayment(
+    ctx,
+    {
+      residentId: ids.residentId,
+      propertyId: ids.propertyId,
+      amountPaise: 100_000,
+      method: "cash",
+      receivedOn: "2026-12-07",
+      idempotencyKey: randomUUID(),
+    },
+    deps,
+  );
   // Above the approval threshold, so the correction stays pending: invoice_corrections.
   await createAdjustment(
     ctx,

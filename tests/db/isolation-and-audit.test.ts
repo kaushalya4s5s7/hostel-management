@@ -115,6 +115,9 @@ import {
 } from "@/server/support";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
+import { previewAllocation } from "@/server/payments/queries";
+import { recordOfflinePayment } from "@/server/payments/record";
+import { adhoc, pay, payResident, paySite } from "../support/payments";
 // subscriptions part 2
 import { exportDownload, requestOrgExport } from "@/server/export/service";
 import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
@@ -1299,6 +1302,32 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
           database,
           storage,
         },
+      ),
+    expected: "NOT_FOUND",
+  },
+  /* ===== payments-and-ledger (appended; see docs/plans/PARALLEL.md) ===== */
+  recordOfflinePaymentAction: {
+    foreignIds: (w) =>
+      recordOfflinePayment(
+        w.a.ownerCtx,
+        {
+          residentId: w.b.residentId,
+          propertyId: w.b.propertyId,
+          amountPaise: 100,
+          method: "cash",
+          receivedOn: "2026-12-07",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  previewAllocationAction: {
+    foreignIds: (w) =>
+      previewAllocation(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, propertyId: w.b.propertyId },
+        billingDeps,
       ),
     expected: "NOT_FOUND",
   },
@@ -3362,6 +3391,24 @@ const AUDIT_CASES: AuditCase[] = [
           orgId: org.orgId,
           actor: { userId: `platform-sweep-${run}`, role: "platform_admin" as unknown as Role },
           entity: { type: "organization", id: org.orgId },
+        },
+      ];
+    },
+  },
+  // payments-and-ledger
+  {
+    action: "payment.recorded",
+    run: async () => {
+      const site = await paySite("audit-pay", 1);
+      const resident = await payResident(site, 0);
+      await adhoc(site, resident.residentId, 500, "2026-12-31", "2026-12-07");
+      request.id = nextRequestId();
+      const paid = await pay(site, resident.residentId, 500, {}, "2026-12-07");
+      return [
+        {
+          orgId: site.org.orgId,
+          actor: { userId: site.accountantId, role: "accountant" as Role },
+          entity: { type: "payment", id: paid.paymentId },
         },
       ];
     },

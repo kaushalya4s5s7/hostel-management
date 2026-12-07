@@ -17,6 +17,8 @@ import { formatPaise } from "@/lib/money";
 import { formatDay } from "@/lib/stays";
 import { env } from "@/server/env";
 import { getInvoice } from "@/server/billing";
+import { InvoiceAllocations } from "@/components/payments/invoice-allocations";
+import { invoiceAllocations } from "@/server/payments";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { orNotFound } from "../../../properties/page-guard";
 import { createAdjustmentAction, voidInvoiceAction } from "../../actions";
@@ -25,7 +27,8 @@ async function load(orgSlug: string, invoiceId: string) {
   const ctx = await getPageCtx(orgSlug);
   if (!roleAllows(ctx.role, "ledger.view")) forbidden();
   const invoice = await orNotFound(getInvoice(ctx, { invoiceId }));
-  return { ctx, invoice };
+  const allocations = await orNotFound(invoiceAllocations(ctx, { invoiceId }));
+  return { ctx, invoice, allocations };
 }
 
 export async function generateMetadata({
@@ -44,7 +47,7 @@ export default async function InvoicePage({
   params,
 }: PageProps<"/o/[orgSlug]/billing/invoices/[invoiceId]">) {
   const { orgSlug, invoiceId } = await params;
-  const { ctx, invoice } = await load(orgSlug, invoiceId);
+  const { ctx, invoice, allocations } = await load(orgSlug, invoiceId);
   const base = `/o/${ctx.orgSlug}/billing`;
   return (
     <div className="flex max-w-4xl flex-col gap-8">
@@ -208,6 +211,8 @@ export default async function InvoicePage({
           </table>
         </div>
       </section>
+
+      <InvoiceAllocations orgSlug={ctx.orgSlug} allocations={allocations} />
 
       {invoice.adjustments.length > 0 ? (
         <section aria-labelledby="adjustments">
