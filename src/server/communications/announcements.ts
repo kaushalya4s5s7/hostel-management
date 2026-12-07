@@ -6,13 +6,14 @@ import type { OrgRole } from "@/lib/roles";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { announcementProperties, announcements } from "../db/schema";
-import { queueAnnouncementEmails } from "./deliveries";
+import { queueAnnouncementEmails } from "./queue";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { loadAnnouncement, visibleTo } from "./access";
-import { audienceSchema, audienceSql, countAudience, loadAudienceProperties } from "./audience";
+import { audienceSchema, loadAudienceProperties } from "./audience";
+import { audienceSql, countAudience } from "./audience-sql";
 import {
   clockOf,
   idempotencyKeyField,

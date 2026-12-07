@@ -80,6 +80,26 @@ import {
   setTicketPriority,
   updateTicketStatus,
 } from "@/server/maintenance/workflow";
+// communications
+import {
+  getAnnouncement,
+  listAnnouncements,
+  publishAnnouncement,
+} from "@/server/communications/announcements";
+import { previewAudience } from "@/server/communications/audience";
+import {
+  deliverySummary,
+  listFailures,
+  retryFailedEmails,
+  sendAnnouncementEmails,
+} from "@/server/communications/deliveries";
+import {
+  getNotification,
+  listInbox,
+  markNotificationsRead,
+  unreadCount,
+} from "@/server/communications/inbox";
+import { setNotificationPreference } from "@/server/communications/preferences";
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
@@ -291,6 +311,22 @@ async function uploadedTicketPhoto(ctx: Ctx, ticketId: string): Promise<string> 
   await confirmTicketPhotoUpload(ctx, { documentId: upload.documentId }, maintenanceDeps);
   return upload.documentId;
 }
+// communications
+const commsDeps = {
+  database,
+  clock,
+  limits: {
+    PAGE_SIZE: 20,
+    MAX_PAGE_SIZE: 100,
+    ANNOUNCEMENT_MAX_RECIPIENTS: 20000,
+    ANNOUNCEMENTS_PER_DAY: 20,
+    ANNOUNCEMENT_EMAIL_BATCH: 30,
+    MAIL_MAX_PER_SECOND: 1000,
+    MAIL_MAX_ATTEMPTS: 5,
+    BETTER_AUTH_URL: "http://127.0.0.1:3000",
+  },
+};
+
 const PROPERTY = {
   name: "Sweep House",
   code: "SWEEP-1",
@@ -426,6 +462,9 @@ interface World {
     ticketId: string;
     ticketPhotoId: string;
     taskId: string;
+    // communications
+    announcementId: string;
+    notificationId: string;
   };
 }
 
@@ -993,6 +1032,59 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       confirmTicketPhotoUpload(w.a.residentCtx, { documentId: w.b.ticketPhotoId }, maintenanceDeps),
     expected: "NOT_FOUND",
   },
+  // communications
+  publishAnnouncementAction: {
+    // A property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      publishAnnouncement(
+        w.a.ownerCtx,
+        {
+          propertyIds: [w.b.propertyId],
+          roles: ["warden"],
+          title: "Sweep",
+          body: "Sweep",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+        },
+        commsDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  previewAudienceAction: {
+    foreignIds: (w) =>
+      previewAudience(
+        w.a.ownerCtx,
+        { propertyIds: [w.b.propertyId], roles: ["warden"] },
+        commsDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  sendAnnouncementEmailsAction: {
+    foreignIds: (w) =>
+      sendAnnouncementEmails(w.a.ownerCtx, { announcementId: w.b.announcementId }, commsDeps),
+    expected: "NOT_FOUND",
+  },
+  retryFailedEmailsAction: {
+    foreignIds: (w) =>
+      retryFailedEmails(w.a.ownerCtx, { announcementId: w.b.announcementId }, commsDeps),
+    expected: "NOT_FOUND",
+  },
+  markNotificationsReadAction: {
+    foreignIds: (w) =>
+      markNotificationsRead(w.a.ownerCtx, { ids: [w.b.notificationId] }, commsDeps),
+    expected: "NOT_FOUND",
+  },
+  markPortalNotificationsReadAction: {
+    foreignIds: (w) =>
+      markNotificationsRead(w.a.residentCtx, { ids: [w.b.notificationId] }, commsDeps),
+    expected: "NOT_FOUND",
+  },
+  setNotificationPreferenceAction: {
+    noForeignId: "takes a kind, a channel and a flag; the user and organisation are the caller's",
+  },
+  setPortalNotificationPreferenceAction: {
+    noForeignId: "takes a kind, a channel and a flag; the user and organisation are the caller's",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1069,6 +1161,27 @@ async function snapshotOf(w: World) {
         .from(schema.tasks)
         .where(eq(schema.tasks.orgId, orgId))
         .orderBy(asc(schema.tasks.id)),
+      // communications
+      announcements: await tx
+        .select()
+        .from(schema.announcements)
+        .where(eq(schema.announcements.orgId, orgId))
+        .orderBy(asc(schema.announcements.id)),
+      notifications: await tx
+        .select()
+        .from(schema.notifications)
+        .where(eq(schema.notifications.orgId, orgId))
+        .orderBy(asc(schema.notifications.id)),
+      emailDeliveries: await tx
+        .select()
+        .from(schema.emailDeliveries)
+        .where(eq(schema.emailDeliveries.orgId, orgId))
+        .orderBy(asc(schema.emailDeliveries.id)),
+      notificationPreferences: await tx
+        .select()
+        .from(schema.notificationPreferences)
+        .where(eq(schema.notificationPreferences.orgId, orgId))
+        .orderBy(asc(schema.notificationPreferences.userId)),
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -1153,6 +1266,29 @@ describe("tenant isolation of every server action (AC15)", () => {
       },
       maintenanceDeps,
     );
+    // communications: an announcement to org B's wardens, and the notification it wrote
+    const published = await publishAnnouncement(
+      bOwner,
+      {
+        propertyIds: [propertyId],
+        roles: ["warden"],
+        title: "Beta notice",
+        body: "Beta only",
+        urgent: false,
+        idempotencyKey: randomUUID(),
+      },
+      commsDeps,
+    );
+    const [notification] = (
+      await withTenant(
+        { orgId: b.orgId },
+        (tx) =>
+          tx.execute<{ id: string }>(
+            sql`select id from notifications where announcement_id = ${published.announcementId}::uuid`,
+          ),
+        database,
+      )
+    ).rows;
     world = {
       a: {
         ...a,
@@ -1176,6 +1312,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         ticketId,
         ticketPhotoId,
         taskId,
+        announcementId: published.announcementId,
+        notificationId: notification!.id,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -1286,6 +1424,121 @@ describe("tenant isolation of every server action (AC15)", () => {
       );
     } finally {
       await admin.end();
+    }
+  });
+
+  // communications
+  // The reads behind the pages take ids too, and the lists never show another organisation's.
+  it("the communications reads with org B's ids are NOT_FOUND, and never list org B's rows", async () => {
+    const a = world;
+    const before = await snapshotOf(a);
+    const owner = a.a.ownerCtx;
+    for (const call of [
+      () => getAnnouncement(owner, { announcementId: a.b.announcementId }, commsDeps),
+      () => deliverySummary(owner, { announcementId: a.b.announcementId }, commsDeps),
+      () => listFailures(owner, { announcementId: a.b.announcementId }, commsDeps),
+      () => getNotification(owner, { notificationId: a.b.notificationId }, commsDeps),
+    ]) {
+      expect(await codeOf(call())).toBe("NOT_FOUND");
+    }
+    const list = await listAnnouncements(owner, {}, commsDeps);
+    expect(list.announcements.map((x) => x.id)).not.toContain(a.b.announcementId);
+    const inbox = await listInbox(owner, {}, commsDeps);
+    expect(inbox.items.map((x) => x.id)).not.toContain(a.b.notificationId);
+    expect(await unreadCount(owner, commsDeps)).toBe(0);
+    expect(await snapshotOf(a)).toEqual(before);
+  });
+
+  it("the five communications tables have RLS enabled and forced with tenant_isolation", async () => {
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const tables = [
+        "announcement_properties",
+        "announcements",
+        "email_deliveries",
+        "notification_preferences",
+        "notifications",
+      ];
+      const { rows } = await admin.query<{
+        name: string;
+        enabled: boolean;
+        forced: boolean;
+        policies: string[];
+      }>(
+        `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}') as policies
+           from pg_class c
+           left join pg_policy p on p.polrelid = c.oid
+          where c.relname = any($1) and c.relkind = 'r'
+          group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+          order by c.relname`,
+        [tables],
+      );
+      expect(rows).toEqual(
+        tables.map((name) => ({
+          name,
+          enabled: true,
+          forced: true,
+          policies: ["tenant_isolation"],
+        })),
+      );
+    } finally {
+      await admin.end();
+    }
+  });
+
+  // As app_rw: nothing is deleted, an announcement is never updated, and a notification only
+  // changes its read_at.
+  it("refuses DELETE on every communications table and UPDATE where the spec forbids it, as app_rw", async () => {
+    const orgId = world.b.orgId;
+    const denied = async (statement: ReturnType<typeof sql>) => {
+      const error = await withTenant({ orgId }, (tx) => tx.execute(statement), database).then(
+        () => null,
+        (e: unknown) => e as { cause?: { code?: string } },
+      );
+      return error?.cause?.code ?? "allowed";
+    };
+    for (const table of [
+      "announcements",
+      "announcement_properties",
+      "notifications",
+      "email_deliveries",
+      "notification_preferences",
+    ]) {
+      expect([
+        table,
+        await denied(sql`delete from ${sql.raw(table)} where org_id = ${orgId}`),
+      ]).toEqual([table, "42501"]);
+    }
+    for (const column of ["title", "body", "urgent", "audience_roles", "recipient_count"]) {
+      const value =
+        column === "urgent"
+          ? sql`true`
+          : column === "recipient_count"
+            ? sql`1`
+            : column === "audience_roles"
+              ? sql`array['owner']::text[]`
+              : sql`'x'`;
+      expect([
+        column,
+        await denied(
+          sql`update announcements set ${sql.raw(column)} = ${value} where org_id = ${orgId}`,
+        ),
+      ]).toEqual([column, "42501"]);
+    }
+    expect(
+      await denied(
+        sql`update announcement_properties set property_id = property_id where org_id = ${orgId}`,
+      ),
+    ).toBe("42501");
+    for (const column of ["title", "body", "link", "kind", "user_id", "dedup_key"]) {
+      expect([
+        column,
+        await denied(
+          sql`update notifications set ${sql.raw(column)} = ${sql.raw(column)} where org_id = ${orgId}`,
+        ),
+      ]).toEqual([column, "42501"]);
     }
   });
 });
@@ -2180,6 +2433,65 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await updateTask(owner, { taskId, action: "done" }, maintenanceDeps);
       return [ownerRow(org, "task", taskId)];
+    },
+  },
+  // communications
+  {
+    action: "announcement.published",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await addMembership(org.orgId, await newPerson("audit-notice-warden"), "warden");
+      request.id = nextRequestId();
+      const { announcementId } = await publishAnnouncement(
+        owner,
+        {
+          propertyIds: [propertyId],
+          roles: ["warden"],
+          title: "Audit notice",
+          body: "Audit body",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+        },
+        commsDeps,
+      );
+      return [ownerRow(org, "announcement", announcementId)];
+    },
+  },
+  {
+    action: "announcement.emails_retried",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await addMembership(org.orgId, await newPerson("audit-retry-warden"), "warden");
+      const { announcementId } = await publishAnnouncement(
+        owner,
+        {
+          propertyIds: [propertyId],
+          roles: ["warden"],
+          title: "Audit retry",
+          body: "Audit body",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+        },
+        commsDeps,
+      );
+      request.id = nextRequestId();
+      await retryFailedEmails(owner, { announcementId }, commsDeps);
+      return [ownerRow(org, "announcement", announcementId)];
+    },
+  },
+  {
+    action: "notification.preference_changed",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await setNotificationPreference(
+        owner,
+        { kind: "announcement", channel: "email", enabled: false },
+        commsDeps,
+      );
+      return [ownerRow(org, "notification_preference", org.ownerId)];
     },
   },
 ];

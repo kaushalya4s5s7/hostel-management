@@ -140,6 +140,14 @@ refundable. _Avoid_: final bill, F&F
 
 **Notification**: An in-app message to one user, deduplicated per intended event. _Avoid_: alert, message
 
+**Inbox**: A user's list of notifications in one organisation, newest first, with an unread count. _Avoid_: mailbox (that's `/dev/mailbox`), feed
+
+**Email delivery**: One email to one user, with its status (queued, sending, sent, failed, skipped, bounced) and a masked address. _Avoid_: message, send log
+
+**Notification preference**: A user's choice, per organisation, kind and channel (in-app or email), whether to receive it. Every change is audited as the record of consent. _Avoid_: setting, subscription
+
+**Essential (notification)**: A kind and channel that is always on and can't be turned off: the inbox itself and urgent announcements. _Avoid_: mandatory, forced
+
 **Reminder**: A scheduled dues notification for an open invoice (before, on, after the due date). _Avoid_: nudge, follow-up
 
 ## Platform

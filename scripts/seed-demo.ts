@@ -10,6 +10,7 @@
 import { db, pool } from "../src/server/db/client.ts";
 import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identity/demo.ts";
 import { seedDemoStays } from "../src/server/allocation/demo.ts";
+import { seedDemoCommunications } from "../src/server/communications/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
@@ -51,6 +52,12 @@ try {
     });
     console.log(`  ${work.ticketsCreated} tickets and ${work.tasksCreated} tasks added`);
   }
+  // communications: three announcements, notifications and the delivery log, once.
+  const announcements = await seedDemoCommunications(db(), {
+    orgId: result.orgId,
+    accounts: result.accounts,
+  });
+  console.log(`  ${announcements.announcementsCreated} announcements added`);
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
   code = 1;

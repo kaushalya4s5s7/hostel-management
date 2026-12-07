@@ -130,7 +130,11 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `BILLING_CHUNK_SIZE` | `500` | Residents per billing transaction (doc 02 §2.4) | 5 |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) | 0 |
 | `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; client abandons a hung query 1 s later, freeing the pool slot (doc 06 §6.3) | 0 |
-| `MAIL_MAX_PER_SECOND` | `10` | Outbox email dispatch rate (doc 02 §2.7) | 11 |
+| `MAIL_MAX_PER_SECOND` | `10` | Pacing of delivery-log email (doc 02 §2.7); built in communications part 1 | 11 |
+| `ANNOUNCEMENT_MAX_RECIPIENTS` | `20000` | Most recipients of one announcement (above the 17,000-resident largest organisation, doc 02 §2.7) | 11 |
+| `ANNOUNCEMENTS_PER_DAY` | `20` | New announcements per organisation per rolling 24 hours (counted in the database) | 11 |
+| `ANNOUNCEMENT_EMAIL_BATCH` | `30` | Emails sent per send request (about 3 s at `MAIL_MAX_PER_SECOND`) | 11 |
+| `MAIL_MAX_ATTEMPTS` | `5` | Send attempts before a delivery is given up (doc 05 §5.6) | 11 |
 | ~~`HOLD_HOURS`~~ | — | No environment variable: the default bed-hold expiry is the per-property `hold_hours` policy (default 48, feature 2, doc 02 §2.8), overridable per hold (1–720 h) (allocation-and-check-in) | 4 |
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |
 | `IMPORT_MAX_ROWS` / `IMPORT_CHUNK_SIZE` | `25000` / `1000` | Import cap / rows per commit transaction (doc 02 §2.9) | 12 |
