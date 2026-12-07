@@ -148,11 +148,20 @@ const schema = z
     // HMAC secret of the provider webhooks (and of the simulated checkout's own events).
     PAYMENT_WEBHOOK_SECRET: z
       .string()
-      .min(32, { error: "must be at least 32 characters" })
+      .regex(/^\S{32,}$/, { error: "must be at least 32 characters, without spaces" })
       .optional(),
     // Razorpay test mode only: the key id must start with rzp_test_.
-    RAZORPAY_KEY_ID: z.string().min(1).optional(),
-    RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+    // A field rule, so it is reported even when another variable is invalid too.
+    RAZORPAY_KEY_ID: z
+      .string()
+      .regex(/^rzp_test_[A-Za-z0-9]+$/, {
+        error: "must be a test key (rzp_test_…): live payments are not enabled",
+      })
+      .optional(),
+    RAZORPAY_KEY_SECRET: z
+      .string()
+      .regex(/^\S+$/, { error: "must be the key secret, without spaces" })
+      .optional(),
     ONLINE_PAYMENT_EXPIRY_MINUTES: boundedInt(15, 1440).default(30),
     PAYMENT_CLAIMS_MAX_PENDING: boundedInt(1, 20).default(3),
     SETTLEMENT_EXPECTED_DAYS: boundedInt(1, 30).default(3),
@@ -270,14 +279,7 @@ const schema = z
   .refine((env) => env.PAYMENT_PROVIDER !== "razorpay" || env.RAZORPAY_KEY_SECRET !== undefined, {
     path: ["RAZORPAY_KEY_SECRET"],
     error: "is required when PAYMENT_PROVIDER=razorpay",
-  })
-  .refine(
-    (env) => env.RAZORPAY_KEY_ID === undefined || env.RAZORPAY_KEY_ID.startsWith("rzp_test_"),
-    {
-      path: ["RAZORPAY_KEY_ID"],
-      error: "must be a test key (rzp_test_…): live payments are not enabled",
-    },
-  );
+  });
 
 export type Env = z.infer<typeof schema>;
 

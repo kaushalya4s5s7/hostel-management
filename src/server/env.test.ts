@@ -15,6 +15,8 @@ const productionExtras = {
   S3_BUCKET: "hostel-docs-test",
   // billing: the scheduler's bearer secret is required in production (ADR-023).
   JOB_RUNNER_SECRET: "test-only-job-runner-secret-0123456789abcdef",
+  // payments: the webhook secret is required in production (AC17).
+  PAYMENT_WEBHOOK_SECRET: "test-only-payment-webhook-secret-0123456789",
 };
 const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
@@ -115,6 +117,28 @@ describe("parseEnv", () => {
       ORG_EXPORT_MAX_PER_DAY: 5,
       ORG_EXPORT_KEEP_DAYS: 7,
       CLOSURE_RETENTION_DAYS: 30,
+      // payments-and-ledger
+      PAYMENT_PROVIDER: "simulated",
+      ONLINE_PAYMENT_EXPIRY_MINUTES: 30,
+      PAYMENT_CLAIMS_MAX_PENDING: 3,
+      SETTLEMENT_EXPECTED_DAYS: 3,
+      // communications part 2
+      MAIL_DISPATCH_BATCH: 30,
+      DUES_REMINDER_OFFSETS: [-3, 0, 3],
+      DUES_REMINDER_HOUR_UTC: 4,
+      DUES_REMINDER_CATCH_UP_DAYS: 2,
+      DUES_REMINDER_CHUNK: 500,
+      ANNOUNCEMENT_SCHEDULE_MAX_DAYS: 30,
+      // dashboard-and-reports
+      DASHBOARD_WINDOW_DAYS: 7,
+      EXPORT_MAX_ROWS: 250000,
+      EXPORT_PDF_MAX_ROWS: 2000,
+      EXPORT_KEEP_DAYS: 7,
+      // bulk-import
+      IMPORT_MAX_ROWS: 25000,
+      IMPORT_MAX_BYTES: 5242880,
+      IMPORT_MAX_UNCOMPRESSED_BYTES: 52428800,
+      IMPORT_CHUNK_ROWS: 1000,
     });
   });
 
