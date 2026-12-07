@@ -85,6 +85,9 @@ export function roleMayImport(role: AuthzCtx["role"], kind: ImportKind): boolean
  * is `FORBIDDEN`; a read-only organisation `ORG_READ_ONLY`.
  */
 export function authorizeImportWrite(ctx: AuthzCtx, kind: ImportKind, propertyId: string): void {
+  // The role first, without the record: a role that holds no `import.manage` (a resident, a
+  // warden) is `FORBIDDEN`, never `NOT_FOUND`.
+  authorize(ctx, "import.manage");
   if (!UUID.test(propertyId)) throw notFound();
   const resource = { orgId: ctx.orgId, propertyId };
   authorize(ctx, "import.manage", resource);
@@ -103,7 +106,9 @@ export function authorizeImportRead(
   ctx: AuthzCtx,
   resource?: { orgId: string; propertyId?: string | null },
 ): void {
-  authorize({ ...ctx, subscriptionStatus: undefined }, "import.manage", resource);
+  const reading = { ...ctx, subscriptionStatus: undefined };
+  authorize(reading, "import.manage");
+  if (resource) authorize(reading, "import.manage", resource);
 }
 
 /**

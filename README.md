@@ -59,6 +59,13 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   reopen it within 30 days; afterwards a platform admin purges it (files deleted, personal data
   anonymised, audit trail kept). Every tenant table is classified for export and purge in a registry
   a test keeps complete.
+- **Bulk import** (bulk-import, part 1): an owner or admin uploads a CSV or Excel file of rooms and
+  beds or of residents (an accountant: opening balances only), maps the columns, sees every row
+  checked in a dry run that writes nothing, decides each possible duplicate, and commits in chunks
+  through the job runner. The same file never imports twice, bad rows are isolated and listed in a
+  downloadable report, and opening dues carry their source and must match the totals the person
+  confirms from the old system. Templates per kind (CSV and Excel). The demo has one committed
+  residents batch and one validated rooms batch.
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
 
@@ -163,8 +170,12 @@ never in the repository.
 | `JOB_KICK_SECONDS` | `10` | Longest the in-request kick works after a commit that enqueued jobs, 1–20 seconds |
 | `APPROVAL_THRESHOLD_PAISE` | `2500000` | An adjustment or void at or above this amount (₹25,000) needs a second approver; 0 sends every correction to approval (billing) |
 | `BILLING_CHUNK_SIZE` | `500` | Residents billed per transaction in a cycle run, 1–2000 (billing) |
+| `IMPORT_MAX_ROWS` | `25000` | Most data rows in one import file, 1–100000; more fails the batch `TOO_MANY_ROWS` (bulk-import) |
+| `IMPORT_MAX_BYTES` | `5242880` | Largest import file (5 MB), 1024–52428800 (bulk-import) |
+| `IMPORT_MAX_UNCOMPRESSED_BYTES` | `52428800` | Largest an `.xlsx` may uncompress to (50 MB); a bigger one is refused before parsing (bulk-import) |
+| `IMPORT_CHUNK_ROWS` | `1000` | Import rows staged, validated or committed per transaction, 1–5000 (bulk-import) |
 | `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |
-| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once; and three billing runs with deposits, a prorated first invoice, the transfer's credit, one adjustment, one correction waiting for approval and one late fee) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once; and three billing runs with deposits, a prorated first invoice, the transfer's credit, one adjustment, one correction waiting for approval and one late fee; and, once, a committed residents import with its report and a validated rooms import waiting to be committed) |
 | `ANNOUNCEMENT_MAX_RECIPIENTS` | `20000` | Most recipients of one announcement; above it the publish is refused `AUDIENCE_TOO_LARGE` (communications) |
 | `ANNOUNCEMENTS_PER_DAY` | `20` | New announcements per organisation per rolling 24 hours; the next is `RATE_LIMITED` (communications) |
 | `ANNOUNCEMENT_EMAIL_BATCH` | `30` | Emails sent per send request, claimed with a lease (about 3 s at the rate below) (communications) |

@@ -101,7 +101,7 @@ export async function work(
     budgetMs,
     only: [jobId],
     orgId,
-    database,
+    database: deps.database,
     limits: deps.limits,
     services: { limits: deps.limits, storage: deps.storage },
   });

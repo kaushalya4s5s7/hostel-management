@@ -12,6 +12,7 @@ import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identi
 import { seedDemoStays } from "../src/server/allocation/demo.ts";
 import { seedDemoBilling } from "../src/server/billing/demo.ts";
 import { seedDemoCommunications } from "../src/server/communications/demo.ts";
+import { seedDemoImports } from "../src/server/imports/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
@@ -65,6 +66,9 @@ try {
     accounts: result.accounts,
   });
   console.log(`  ${announcements.announcementsCreated} announcements added`);
+  // bulk-import: a committed residents batch and a validated inventory batch, once.
+  const imports = await seedDemoImports(db(), { orgId: result.orgId });
+  console.log(`  ${imports.batchesCreated} import batches added`);
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
   code = 1;

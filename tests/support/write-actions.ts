@@ -41,7 +41,18 @@ import {
   upsertChargeTemplate,
   voidInvoice,
 } from "@/server/billing";
+import {
+  cancelImport,
+  commitImport,
+  confirmImportUpload,
+  continueImport,
+  requestImportUpload,
+  runDryRun,
+  setImportMapping,
+  setRowResolutions,
+} from "@/server/imports";
 import { billDeps, clockOn, placeStay, runCycle } from "./billing";
+import { csv, importDeps, RESIDENT_HEADER, validatedBatch } from "./imports";
 import { database, deps, newOrg, newStaff, roomDeps, setSubscription, type Org } from "./inventory";
 
 /**
@@ -76,6 +87,8 @@ export interface WriteFixtures {
     runId: string;
     residentId: string;
   };
+  /** bulk-import: a validated residents batch. */
+  importBatchId: string;
 }
 
 async function bedsOf(org: Org): Promise<string[]> {
@@ -164,6 +177,12 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
     billDeps(),
   );
   if (waiting.status !== "pending_approval") throw new Error("expected pending");
+  // bulk-import: a validated batch, made while writes still work.
+  const importBatchId = await validatedBatch(org.ownerCtx, await importDeps(), {
+    kind: "residents",
+    propertyId,
+    bytes: csv(RESIDENT_HEADER, [["Lapse Import", "9876500077", "", "", ""]]),
+  });
   return {
     org,
     propertyId,
@@ -183,6 +202,7 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
       runId: run.runId,
       residentId: person.residentId,
     },
+    importBatchId,
   };
 }
 
@@ -344,5 +364,23 @@ function billingWrites(ctx: Ctx, f: WriteFixtures): Record<string, () => Promise
     approveCorrection: () => approveCorrection(ctx, { correctionId: billed.correctionId }, lapse),
     rejectCorrection: () =>
       rejectCorrection(ctx, { correctionId: billed.correctionId, reason: "Late" }, lapse),
+    // bulk-import
+    requestImportUpload: async () =>
+      requestImportUpload(
+        ctx,
+        { kind: "residents", propertyId, fileName: "a.csv", contentType: "text/csv", sizeBytes: 5 },
+        await importDeps(),
+      ),
+    confirmImportUpload: async () =>
+      confirmImportUpload(ctx, { batchId: f.importBatchId }, await importDeps()),
+    setImportMapping: async () =>
+      setImportMapping(ctx, { batchId: f.importBatchId, mapping: {} }, await importDeps()),
+    runDryRun: async () => runDryRun(ctx, { batchId: f.importBatchId }, await importDeps()),
+    setRowResolutions: async () =>
+      setRowResolutions(ctx, { batchId: f.importBatchId, all: "skip" }, await importDeps()),
+    commitImport: async () => commitImport(ctx, { batchId: f.importBatchId }, await importDeps()),
+    cancelImport: async () => cancelImport(ctx, { batchId: f.importBatchId }, await importDeps()),
+    continueImport: async () =>
+      continueImport(ctx, { batchId: f.importBatchId }, await importDeps()),
   };
 }

@@ -176,6 +176,10 @@ read_only, closed. _Avoid_: license
 
 **Import batch**: One uploaded spreadsheet with its mapping, dry-run results and commit status. _Avoid_: upload, migration (as a record)
 
+**Import row**: One data row of an import batch's file, with its values, errors, resolution and the record it created. _Avoid_: line, entry
+
+**Cutover date**: The date the old system's figures are as of; opening balances (and, in part 2, occupancy) are counted from it. _Avoid_: go-live date, migration date
+
 **Dry run**: Validation of an import batch that writes no domain rows. _Avoid_: preview (that's the UI), test import
 
 **Opening balance**: A resident's dues carried over from a previous system, with provenance. _Avoid_: initial balance, migration balance

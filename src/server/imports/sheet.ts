@@ -21,8 +21,10 @@ export interface Sheet {
 
 /** A file that cannot be read as a sheet; `code` is stored as the batch's last error. */
 export class SheetError extends Error {
-  constructor(readonly code: string) {
+  readonly code: string;
+  constructor(code: string) {
     super(code);
+    this.code = code;
   }
 }
 

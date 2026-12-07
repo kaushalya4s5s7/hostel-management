@@ -12,7 +12,7 @@ import type { OrgRole, PlatformRole } from "@/lib/roles";
  * Qualifiers in the doc that are not a grant of their own are enforced where they apply:
  * `staff.manage` "≤ admin" by `assignableRoles` (invitations, role changes); warden's
  * `report.export` "ops only" because finance reports also need `report.finance`; accountant's
- * `import.manage` "balances" by the import feature.
+ * `import.manage` "balances" by `src/server/imports/` (`roleMayImport`).
  */
 export type Grant = "all" | "own" | "none";
 
