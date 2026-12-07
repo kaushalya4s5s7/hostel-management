@@ -18,7 +18,7 @@ function Panel({
   return (
     <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
       <div>
-        <h3 className="text-3xl leading-tight font-normal tracking-[-0.025em] sm:text-4xl">
+        <h3 className="font-heading text-3xl leading-tight font-semibold tracking-[-0.025em] sm:text-4xl">
           {title}
         </h3>
         <p className="mt-4 max-w-[34rem] text-lg leading-relaxed text-[var(--ld-muted)]">{text}</p>
@@ -45,9 +45,7 @@ function Sample({ title, rows }: { title: string; rows: readonly (readonly [stri
     <figure className="rounded-[28px] bg-[var(--ld-mint)] p-6 text-[var(--ld-mint-fg)] sm:p-8">
       <figcaption className="flex items-baseline justify-between gap-4">
         <span className="text-lg font-medium">{title}</span>
-        <span className="text-[13px] tracking-[0.08em] text-[var(--ld-mint-muted)] uppercase">
-          Example
-        </span>
+        <span className="text-[13px] text-[var(--ld-mint-muted)]">Example</span>
       </figcaption>
       <dl className="mt-5 divide-y divide-[var(--ld-mint-muted)]/25">
         {rows.map(([term, detail]) => (
@@ -230,10 +228,9 @@ export function Showcase() {
         <SectionLabel>Everything under one roof</SectionLabel>
         <h2
           id="features-heading"
-          className="mt-4 max-w-[20ch] text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-normal tracking-[-0.03em] text-balance"
+          className="mt-4 max-w-[20ch] font-heading text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance"
         >
-          Every part of running a property,{" "}
-          <span className="ld-serif">without the spreadsheet.</span>
+          Every part of running a property, without the spreadsheet.
         </h2>
       </div>
       <div data-reveal className="mt-10">

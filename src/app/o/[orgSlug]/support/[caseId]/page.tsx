@@ -9,6 +9,7 @@ import { AppError } from "@/server/errors";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { getCase } from "@/server/support";
 import { replyToCaseAction } from "../actions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export const metadata: Metadata = { title: "Support case" };
 
@@ -37,13 +38,17 @@ export default async function CasePage({ params }: PageProps<"/o/[orgSlug]/suppo
           All cases
         </Link>
       </p>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">{item.subject}</h1>
-      <p className="mt-2">
-        <Badge variant="secondary">{CASE_STATUS_LABELS[item.status]}</Badge>
-      </p>
+      <PageHeader
+        title={item.subject}
+        subtitle={
+          <>
+            <Badge variant="secondary">{CASE_STATUS_LABELS[item.status]}</Badge>
+          </>
+        }
+      />
       <ol className="mt-8 flex flex-col gap-4" aria-label="Messages">
         {item.messages.map((message) => (
-          <li key={message.id} className="rounded-lg border bg-card p-4">
+          <li key={message.id} className="rounded-panel border bg-card p-4">
             <p className="text-sm text-muted-foreground">
               {message.authorKind === "platform" ? "Platform team" : message.authorName},{" "}
               {date.format(message.createdAt)}

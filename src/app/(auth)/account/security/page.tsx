@@ -13,6 +13,7 @@ import {
   userMfaStatus,
 } from "@/server/identity";
 import { endSessionAction } from "./actions";
+import { AuthHeading, AuthPlain } from "@/components/auth/auth-heading";
 
 export const metadata: Metadata = { title: "Account security" };
 
@@ -42,8 +43,8 @@ export default async function AccountSecurityPage() {
 
   return (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Account security</h1>
-      <p className="mt-2 text-muted-foreground">Signed in as {current.user.email}.</p>
+      <AuthPlain />
+      <AuthHeading title="Account security">Signed in as {current.user.email}.</AuthHeading>
 
       <section aria-labelledby="mfa-heading" className="mt-8 flex flex-col gap-4">
         <h2 id="mfa-heading" className="font-heading text-xl font-semibold">
@@ -89,7 +90,7 @@ export default async function AccountSecurityPage() {
             return (
               <li
                 key={session.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-panel border bg-card p-4"
               >
                 <div className="flex flex-col gap-1">
                   <p className="font-medium">
@@ -99,7 +100,7 @@ export default async function AccountSecurityPage() {
                     ) : null}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    Last active {when.format(session.lastSeenAt)} · signed in{" "}
+                    Last active {when.format(session.lastSeenAt)}, signed in{" "}
                     {when.format(session.createdAt)}
                   </p>
                 </div>

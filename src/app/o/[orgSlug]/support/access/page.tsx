@@ -5,6 +5,7 @@ import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listActiveGrants, supportAccessMaxHours } from "@/server/support";
 import { grantSupportAccessAction, revokeSupportAccessAction } from "../actions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export const metadata: Metadata = { title: "Support access" };
 
@@ -26,12 +27,16 @@ export default async function SupportAccessPage({
   const grants = await listActiveGrants(ctx);
   return (
     <div className="max-w-3xl">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Support access</h1>
-      <p className="mt-2 text-muted-foreground">
-        Give a member of the platform team read-only access to {ctx.orgName} for a limited time.
-        They can view pages but change nothing and never see identity documents. You can revoke it
-        at any time, and every visit is recorded in Activity.
-      </p>
+      <PageHeader
+        title="Support access"
+        subtitle={
+          <>
+            Give a member of the platform team read-only access to {ctx.orgName} for a limited time.
+            They can view pages but change nothing and never see identity documents. You can revoke
+            it at any time, and every visit is recorded in Activity.
+          </>
+        }
+      />
 
       <section aria-labelledby="active-heading" className="mt-8">
         <h2 id="active-heading" className="font-heading text-xl font-semibold">
@@ -40,7 +45,7 @@ export default async function SupportAccessPage({
         {grants.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">No one has access right now.</p>
         ) : (
-          <ul className="mt-3 divide-y rounded-lg border">
+          <ul className="mt-3 divide-y rounded-panel border">
             {grants.map((grant) => (
               <li
                 key={grant.id}

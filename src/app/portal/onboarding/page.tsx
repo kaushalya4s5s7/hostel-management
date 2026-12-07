@@ -9,6 +9,7 @@ import {
   requestOwnUploadAction,
   saveOnboardingStepAction,
 } from "./actions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -29,11 +30,15 @@ export default async function OnboardingPage() {
     if (error instanceof AppError && error.code === "NOT_FOUND") {
       return (
         <>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">Registration</h1>
-          <p className="mt-3 text-muted-foreground">
-            {ctx.orgName} hasn&apos;t set up your profile yet. Ask the warden to send you an
-            invitation.
-          </p>
+          <PageHeader
+            title="Registration"
+            subtitle={
+              <>
+                {ctx.orgName} hasn&apos;t set up your profile yet. Ask the warden to send you an
+                invitation.
+              </>
+            }
+          />
         </>
       );
     }
@@ -43,11 +48,15 @@ export default async function OnboardingPage() {
   if (resident.onboardingStatus === "submitted") {
     return (
       <>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">Thank you</h1>
-        <p className="mt-3 text-muted-foreground">
-          Your registration is with {ctx.orgName}. They will verify your documents; you will see the
-          result on your profile.
-        </p>
+        <PageHeader
+          title="Thank you"
+          subtitle={
+            <>
+              Your registration is with {ctx.orgName}. They will verify your documents; you will see
+              the result on your profile.
+            </>
+          }
+        />
         <p className="mt-6">
           <Link
             href="/portal/profile"
@@ -62,10 +71,11 @@ export default async function OnboardingPage() {
 
   return (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Finish registration</h1>
-      <p className="mt-2 mb-6 text-muted-foreground">
-        Your progress is saved at each step, so you can stop and come back to this page.
-      </p>
+      <PageHeader
+        title="Finish registration"
+        subtitle="Your progress is saved at each step, so you can stop and come back to this page."
+        className="mb-6"
+      />
       <OnboardingWizard
         residentId={resident.id}
         startStep={resident.nextStep}

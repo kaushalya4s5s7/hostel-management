@@ -8,6 +8,9 @@ import { ORG_ROLE_LABELS, ORG_ROLES, type OrgRole } from "@/lib/roles";
 import { AUDIT_ACTIONS } from "@/server/audit/actions";
 import { loadActivity, type ActivityEntry } from "@/server/audit/activity";
 import { getPageCtx, roleAllows } from "@/server/identity";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/layout/page-header";
+import { tableClasses } from "@/components/layout/table-classes";
 
 /** Behind the same check as the page (retro R15). */
 export async function generateMetadata({
@@ -21,7 +24,7 @@ export async function generateMetadata({
 type SearchParams = Record<string, string | string[] | undefined>;
 
 const SELECT_CLASS =
-  "h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring md:text-sm dark:bg-input/30";
+  "h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3.5 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 md:text-sm";
 const LINK_CLASS =
   "inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline";
 
@@ -119,54 +122,58 @@ function Entries({ entries }: { entries: ActivityEntry[] }) {
   return (
     <>
       {/* 768 px and up: a table. */}
-      <table className="mt-8 hidden w-full table-fixed border-collapse text-sm md:table">
-        <caption className="sr-only">Activity entries, newest first</caption>
-        <thead>
-          <tr className="border-b text-left text-muted-foreground">
-            <th scope="col" className="w-[17%] py-2 pr-3 font-medium">
-              Time
-            </th>
-            <th scope="col" className="w-[19%] py-2 pr-3 font-medium">
-              Action
-            </th>
-            <th scope="col" className="w-[20%] py-2 pr-3 font-medium">
-              Person
-            </th>
-            <th scope="col" className="w-[17%] py-2 pr-3 font-medium">
-              Entity
-            </th>
-            <th scope="col" className="w-[13%] py-2 pr-3 font-medium">
-              Reason
-            </th>
-            <th scope="col" className="w-[14%] py-2 font-medium">
-              Request ID
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry) => (
-            <tr key={entry.id} className="border-b align-top">
-              <td className="py-3 pr-3">
-                <Time entry={entry} />
-              </td>
-              <td className="py-3 pr-3">
-                <span className="font-medium">{entry.actionLabel}</span>
-                <Changes entry={entry} />
-              </td>
-              <td className="py-3 pr-3">
-                <Person entry={entry} />
-              </td>
-              <td className="py-3 pr-3">
-                <Entity entry={entry} />
-              </td>
-              <td className="py-3 pr-3 break-words">{entry.reason ?? "None"}</td>
-              <td className="py-3">
-                <RequestId entry={entry} />
-              </td>
+      <div className={cn(tableClasses.panel, "mt-8 hidden md:block")}>
+        <table className={cn(tableClasses.table, "table-fixed")}>
+          <caption className="sr-only">Activity entries, newest first</caption>
+          <thead className={tableClasses.head}>
+            <tr>
+              <th scope="col" className={cn(tableClasses.th, "w-[17%]")}>
+                Time
+              </th>
+              <th scope="col" className={cn(tableClasses.th, "w-[19%]")}>
+                Action
+              </th>
+              <th scope="col" className={cn(tableClasses.th, "w-[20%]")}>
+                Person
+              </th>
+              <th scope="col" className={cn(tableClasses.th, "w-[17%]")}>
+                Entity
+              </th>
+              <th scope="col" className={cn(tableClasses.th, "w-[13%]")}>
+                Reason
+              </th>
+              <th scope="col" className={cn(tableClasses.th, "w-[14%]")}>
+                Request ID
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {entries.map((entry) => (
+              <tr key={entry.id} className={tableClasses.row}>
+                <td className={cn(tableClasses.cell, "align-top")}>
+                  <Time entry={entry} />
+                </td>
+                <td className={cn(tableClasses.cell, "align-top")}>
+                  <span className="font-medium">{entry.actionLabel}</span>
+                  <Changes entry={entry} />
+                </td>
+                <td className={cn(tableClasses.cell, "align-top")}>
+                  <Person entry={entry} />
+                </td>
+                <td className={cn(tableClasses.cell, "align-top")}>
+                  <Entity entry={entry} />
+                </td>
+                <td className={cn(tableClasses.cell, "align-top break-words")}>
+                  {entry.reason ?? "None"}
+                </td>
+                <td className={cn(tableClasses.cell, "align-top")}>
+                  <RequestId entry={entry} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {/* Below 768 px: one card per entry. */}
       <ol
@@ -174,7 +181,7 @@ function Entries({ entries }: { entries: ActivityEntry[] }) {
         aria-label="Activity entries, newest first"
       >
         {entries.map((entry) => (
-          <li key={entry.id} className="rounded-lg border bg-card p-4 text-sm">
+          <li key={entry.id} className="rounded-panel border bg-card p-4 text-sm">
             <h2 className="font-semibold">{entry.actionLabel}</h2>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
               <dt className="text-muted-foreground">Time</dt>
@@ -221,10 +228,12 @@ export default async function ActivityPage({
 
   const intro = (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Activity</h1>
-      <p className="mt-2 max-w-3xl text-muted-foreground">
-        Who changed what in {ctx.orgName}, newest first. Times are India Standard Time (IST).
-      </p>
+      <PageHeader
+        title="Activity"
+        subtitle={
+          <>Who changed what in {ctx.orgName}, newest first. Times are India Standard Time (IST).</>
+        }
+      />
     </>
   );
 
@@ -235,7 +244,7 @@ export default async function ActivityPage({
         {intro}
         <section
           aria-labelledby="activity-error"
-          className="mt-8 max-w-3xl rounded-lg border border-destructive/40 bg-destructive/10 p-4"
+          className="mt-8 max-w-3xl rounded-panel border border-destructive/40 bg-destructive/10 p-4"
         >
           <h2 id="activity-error" className="font-semibold">
             These filters can&apos;t be used
@@ -300,7 +309,7 @@ export default async function ActivityPage({
       </form>
 
       {entries.length === 0 ? (
-        <div className="mt-8 max-w-3xl rounded-lg border border-dashed p-6">
+        <div className="mt-8 max-w-3xl rounded-panel border border-dashed p-6">
           <h2 className="font-semibold">
             {page > 1
               ? "No entries on this page"

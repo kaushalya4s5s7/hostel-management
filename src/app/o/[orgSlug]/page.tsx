@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPageCtx, roleAllows } from "@/server/identity";
+import { Building2, ChevronRight } from "lucide-react";
+import { EmptyState } from "@/components/layout/empty-state";
+import { StatTile } from "@/components/layout/stat-tile";
+import { WelcomeBanner } from "@/components/layout/welcome-banner";
+import { Button } from "@/components/ui/button";
+import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { getPageCtx, getPageUser, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
 
 /**
@@ -12,16 +18,29 @@ export async function generateMetadata({ params }: PageProps<"/o/[orgSlug]">): P
   return { title: ctx.orgName };
 }
 
+/** "Good morning" / "Good afternoon" / "Good evening" by the hour in the organisation's zone. */
+function greetingFor(now: Date, timeZone: string): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).format(now),
+  );
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
 /**
- * An organisation's Overview: a placeholder with next steps until the dashboards of later
- * features (properties, occupancy, dues) fill it. Steps link only to what the role may use.
+ * An organisation's Overview: a welcome banner, three counts and the properties list, with the
+ * next steps that still apply (from what `listProperties` and the role already tell us). Steps
+ * link only to what the role may use.
  */
 export default async function OverviewPage({ params }: PageProps<"/o/[orgSlug]">) {
   const ctx = await getPageCtx((await params).orgSlug);
+  const user = await getPageUser();
   const canManageStaff = roleAllows(ctx.role, "staff.manage");
+  const canManageProperties = roleAllows(ctx.role, "property.manage");
   const { properties, totals } = await listProperties(ctx);
+  const firstName = user.name.trim().split(/\s+/)[0] ?? "";
+  const greeting = `${greetingFor(new Date(), DEFAULT_TIME_ZONE)}${firstName ? `, ${firstName}` : ""}`;
   const steps = [
-    ...(properties.length === 0 && roleAllows(ctx.role, "property.manage")
+    ...(properties.length === 0 && canManageProperties
       ? [
           {
             title: "Add your first property",
@@ -49,62 +68,98 @@ export default async function OverviewPage({ params }: PageProps<"/o/[orgSlug]">
       : []),
   ];
 
+  const bannerAction =
+    properties.length === 0 ? (
+      canManageProperties ? (
+        <Button asChild size="lg">
+          <Link href={`/o/${ctx.orgSlug}/properties/new`}>Add a property</Link>
+        </Button>
+      ) : null
+    ) : (
+      <Button asChild size="lg">
+        <Link href={`/o/${ctx.orgSlug}/properties`}>Open properties</Link>
+      </Button>
+    );
+
   return (
-    <div className="max-w-3xl">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Overview</h1>
-      <p className="mt-2 text-muted-foreground">
-        Beds, residents and dues for {ctx.orgName} will show here once properties are added. Until
-        then, start with these.
-      </p>
-      {properties.length > 0 ? (
-        <section aria-labelledby="boards-heading" className="mt-8">
+    <div className="flex flex-col gap-8">
+      <h1 className="sr-only">Overview</h1>
+      <WelcomeBanner greeting={greeting} orgName={ctx.orgName} action={bannerAction} />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile label="Properties" value={properties.length} />
+        <StatTile label="Physical beds" value={totals.physicalBeds} />
+        <StatTile
+          label="Sellable beds"
+          value={totals.sellableBeds}
+          hint="Beds that are ready to let"
+        />
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section aria-labelledby="boards-heading" className="flex flex-col gap-3">
           <h2 id="boards-heading" className="font-heading text-xl font-semibold">
             Your properties
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {totals.physicalBeds} physical beds, {totals.sellableBeds} sellable.
-          </p>
-          <ul className="mt-3 flex flex-col">
-            {properties.map((property) => (
-              <li key={property.id} className="border-b">
-                <Link
-                  href={`/o/${ctx.orgSlug}/properties/${property.id}`}
-                  className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          {properties.length > 0 ? (
+            <ul className="overflow-hidden rounded-panel border bg-card">
+              {properties.map((property) => (
+                <li key={property.id} className="border-b last:border-b-0">
+                  <Link
+                    href={`/o/${ctx.orgSlug}/properties/${property.id}`}
+                    className="flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors duration-150 hover:bg-muted/60"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium">
+                        {property.name} ({property.code})
+                      </span>
+                      <span className="text-[13px] text-muted-foreground">
+                        {property.physicalBeds} beds, {property.sellableBeds} sellable
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 text-sm text-primary">
+                      <span className="max-sm:sr-only">Open the board</span>
+                      <ChevronRight aria-hidden="true" className="size-4" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={<Building2 />} title="No properties yet" headingLevel={3}>
+              Beds, residents and dues for {ctx.orgName} will show here once a property is added.
+            </EmptyState>
+          )}
+        </section>
+
+        <section aria-labelledby="steps-heading" className="flex flex-col gap-3">
+          <h2 id="steps-heading" className="font-heading text-xl font-semibold">
+            Next steps
+          </h2>
+          <ol className="flex flex-col gap-3">
+            {steps.map((step, index) => (
+              <li key={step.href} className="flex gap-4 rounded-panel border bg-card p-5">
+                <span
+                  aria-hidden="true"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent font-heading text-sm font-semibold text-accent-foreground"
                 >
-                  <span>
-                    {property.name} ({property.code}): open the board
-                  </span>
-                  <span className="text-muted-foreground">
-                    {property.physicalBeds} beds, {property.sellableBeds} sellable
-                  </span>
-                </Link>
+                  {index + 1}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-medium">{step.title}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{step.detail}</p>
+                  <Link
+                    href={step.href}
+                    className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    {step.action}
+                  </Link>
+                </div>
               </li>
             ))}
-          </ul>
+          </ol>
         </section>
-      ) : null}
-      <ol className="mt-8 flex flex-col gap-3">
-        {steps.map((step, index) => (
-          <li key={step.href} className="flex gap-4 rounded-lg border bg-card p-4 sm:p-5">
-            <span
-              aria-hidden="true"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-primary font-heading font-semibold text-primary"
-            >
-              {index + 1}
-            </span>
-            <div className="min-w-0">
-              <h2 className="font-semibold">{step.title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{step.detail}</p>
-              <Link
-                href={step.href}
-                className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
-              >
-                {step.action}
-              </Link>
-            </div>
-          </li>
-        ))}
-      </ol>
+      </div>
     </div>
   );
 }

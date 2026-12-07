@@ -4,6 +4,7 @@ import { SignInForm } from "@/components/auth/sign-in-form";
 import { safeNextPath } from "@/lib/next-path";
 import { DEMO_ROLES, demoModeEnabled } from "@/server/identity";
 import { rememberPendingVerificationAction } from "../pending-email-actions";
+import { AuthHeading } from "@/components/auth/auth-heading";
 
 /**
  * `next` can carry an invitation link (`/sign-in?next=/invite/<token>`): no referrer leaves
@@ -32,7 +33,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const notice = typeof params.notice === "string" ? (NOTICES[params.notice] ?? null) : null;
   return (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Sign in</h1>
+      <AuthHeading title="Sign in">Welcome back. Sign in to your organisation.</AuthHeading>
       <div className="mt-8">
         <SignInForm
           next={next}

@@ -12,6 +12,9 @@ import {
   recordRenewalAction,
   setSubscriptionStatusAction,
 } from "./actions";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/layout/page-header";
+import { tableClasses } from "@/components/layout/table-classes";
 
 export const metadata: Metadata = { title: "Organisations" };
 
@@ -42,8 +45,7 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
 
   return (
     <div>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Organisations</h1>
-      <p className="mt-2 text-muted-foreground">{list.total} in total.</p>
+      <PageHeader title="Organisations" subtitle={<>{list.total} in total.</>} />
 
       <form action="/platform" method="get" role="search" className="mt-6 flex max-w-md gap-2">
         <label htmlFor="platform-q" className="sr-only">
@@ -55,11 +57,11 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
           defaultValue={q ?? ""}
           maxLength={100}
           placeholder="Search by name or slug"
-          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
+          className="h-11 w-full rounded-xl border border-input bg-card px-3.5 text-sm"
         />
         <button
           type="submit"
-          className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
+          className="h-11 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
         >
           Search
         </button>
@@ -68,40 +70,52 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
       {list.rows.length === 0 ? (
         <p className="mt-8 text-muted-foreground">No organisation matches.</p>
       ) : (
-        <div className="mt-8 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b text-muted-foreground">
+        <div className={cn(tableClasses.panel, "mt-8")}>
+          <table className={tableClasses.table}>
+            <thead className={tableClasses.head}>
               <tr>
-                <th className="py-2 pr-4 font-medium">Organisation</th>
-                <th className="py-2 pr-4 font-medium">Plan</th>
-                <th className="py-2 pr-4 font-medium">Status</th>
-                <th className="py-2 pr-4 font-medium">Usage</th>
-                <th className="py-2 pr-4 font-medium">Dates</th>
-                <th className="py-2 font-medium">Actions</th>
+                <th scope="col" className={tableClasses.th}>
+                  Organisation
+                </th>
+                <th scope="col" className={tableClasses.th}>
+                  Plan
+                </th>
+                <th scope="col" className={tableClasses.th}>
+                  Status
+                </th>
+                <th scope="col" className={tableClasses.th}>
+                  Usage
+                </th>
+                <th scope="col" className={tableClasses.th}>
+                  Dates
+                </th>
+                <th scope="col" className={tableClasses.th}>
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
               {list.rows.map((row) => (
-                <tr key={row.orgId} className="border-b align-top">
-                  <td className="py-3 pr-4">
+                <tr key={row.orgId} className={tableClasses.row}>
+                  <td className={tableClasses.cell}>
                     <span className="font-medium">{row.name}</span>
                     <br />
                     <span className="text-muted-foreground">{row.slug}</span>
                   </td>
-                  <td className="py-3 pr-4">{row.plan?.name ?? "None"}</td>
-                  <td className="py-3 pr-4">
+                  <td className={tableClasses.cell}>{row.plan?.name ?? "None"}</td>
+                  <td className={tableClasses.cell}>
                     {row.status ? (
                       <Badge variant="secondary">{STATUS_LABELS[row.status.status]}</Badge>
                     ) : (
                       "No subscription"
                     )}
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className={tableClasses.cell}>
                     {row.usage && row.plan
                       ? `${row.usage.beds} of ${row.plan.maxBeds} beds, ${row.usage.properties} of ${row.plan.maxProperties} properties`
                       : "-"}
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className={tableClasses.cell}>
                     {row.trialEndsAt ? <div>Trial ends {date.format(row.trialEndsAt)}</div> : null}
                     {row.currentPeriodEnd ? (
                       <div>Period ends {date.format(row.currentPeriodEnd)}</div>
@@ -110,7 +124,7 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
                       <div>Read-only from {date.format(row.status.readOnlyFrom)}</div>
                     ) : null}
                   </td>
-                  <td className="py-3">
+                  <td className={tableClasses.cell}>
                     <OrgActions
                       orgId={row.orgId}
                       orgName={row.name}

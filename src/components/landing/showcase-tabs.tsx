@@ -59,7 +59,7 @@ export function ShowcaseTabs({ tabs }: { tabs: readonly ShowcaseTab[] }) {
             tabIndex={selected === index ? 0 : -1}
             onClick={() => setSelected(index)}
             className={cn(
-              "min-h-12 shrink-0 border-b-2 py-3 text-[13px] font-medium tracking-[0.08em] whitespace-nowrap uppercase",
+              "min-h-12 shrink-0 border-b-2 py-3 text-sm font-medium whitespace-nowrap",
               selected === index
                 ? "border-[var(--ld-fg)] text-[var(--ld-fg)]"
                 : "border-transparent text-[var(--ld-muted)] hover:text-[var(--ld-fg)]",

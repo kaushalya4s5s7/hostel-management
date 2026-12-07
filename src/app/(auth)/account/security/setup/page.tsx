@@ -5,6 +5,7 @@ import { MfaSetup } from "@/components/auth/mfa-setup";
 import { safeNextPath, signInPath } from "@/lib/next-path";
 import { currentSession, userIsDemoAccount, userMfaStatus } from "@/server/identity";
 import { totpSetupAction } from "./actions";
+import { AuthHeading, AuthPlain } from "@/components/auth/auth-heading";
 
 export const metadata: Metadata = { title: "Set up two-step sign-in" };
 
@@ -29,9 +30,8 @@ export default async function MfaSetupPage({ searchParams }: PageProps<"/account
 
   return (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">
-        Set up two-step sign-in
-      </h1>
+      <AuthPlain />
+      <AuthHeading title="Set up two-step sign-in" />
       {demo && !enabled ? (
         // KD9: enrolling would lock every other visitor out of the shared account.
         <div className="mt-6 flex flex-col gap-4">
@@ -52,7 +52,7 @@ export default async function MfaSetupPage({ searchParams }: PageProps<"/account
         </div>
       ) : (
         <>
-          <p className="mt-2 text-muted-foreground">
+          <p className="mt-2 text-base text-muted-foreground">
             {required
               ? "Your role needs a second step when you sign in: a 6-digit code from an authenticator app on your phone. Set it up to continue."
               : "Add a second step to your sign-in: a 6-digit code from an authenticator app on your phone."}

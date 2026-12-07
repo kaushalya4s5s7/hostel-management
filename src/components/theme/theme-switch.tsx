@@ -31,13 +31,13 @@ export function ThemeSwitch({ className }: { className?: string }) {
   const hydrated = useHydrated();
 
   return (
-    <fieldset className={cn("flex rounded-lg border bg-card p-0.5", className)}>
+    <fieldset className={cn("flex rounded-full border bg-card p-0.5", className)}>
       <legend className="sr-only">Theme</legend>
       {OPTIONS.map(({ value, label, Icon }) => (
         <label
           key={value}
           className={cn(
-            "relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground",
+            "relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-sm text-muted-foreground",
             "has-[:checked]:bg-secondary has-[:checked]:font-medium has-[:checked]:text-foreground",
             "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
           )}

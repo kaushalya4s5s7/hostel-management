@@ -8,6 +8,7 @@ import { CASE_STATUS_LABELS } from "@/lib/support";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listCases } from "@/server/support";
 import { openCaseAction } from "./actions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export async function generateMetadata({
   params,
@@ -33,10 +34,10 @@ export default async function SupportPage({ params }: PageProps<"/o/[orgSlug]/su
   const cases = await listCases(ctx);
   return (
     <div className="max-w-3xl">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Help</h1>
-      <p className="mt-2 text-muted-foreground">
-        Ask the platform team a question, or request a change of plan.
-      </p>
+      <PageHeader
+        title="Help"
+        subtitle="Ask the platform team a question, or request a change of plan."
+      />
 
       <section aria-labelledby="cases-heading" className="mt-8">
         <h2 id="cases-heading" className="font-heading text-xl font-semibold">
@@ -45,7 +46,7 @@ export default async function SupportPage({ params }: PageProps<"/o/[orgSlug]/su
         {cases.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">No cases yet.</p>
         ) : (
-          <ul className="mt-3 divide-y rounded-lg border">
+          <ul className="mt-3 divide-y rounded-panel border">
             {cases.map((item) => (
               <li key={item.id}>
                 <Link

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
+import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -7,17 +7,19 @@ import { Toaster } from "@/components/ui/toast";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 
-// Self-hosted at build time by next/font: no request to Google at runtime (CSP font-src 'self').
-const plexSans = IBM_Plex_Sans({
-  weight: "variable",
+// One type system (app-redesign AC1). Self-hosted at build time by next/font: no request to
+// Google at runtime (CSP font-src 'self').
+const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-plex-sans",
+  display: "swap",
+  variable: "--font-sans-src",
 });
 
-const plexCondensed = IBM_Plex_Sans_Condensed({
-  weight: ["500", "600"],
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  variable: "--font-plex-condensed",
+  display: "swap",
+  axes: ["opsz"],
+  variable: "--font-heading-src",
 });
 
 export const metadata: Metadata = {
@@ -28,8 +30,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f8fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#10161d" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f8f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d1210" },
   ],
 };
 
@@ -44,7 +46,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en-IN"
       // next-themes sets the theme class before React hydrates.
       suppressHydrationWarning
-      className={`${plexSans.variable} ${plexCondensed.variable}`}
+      className={`${instrumentSans.variable} ${bricolage.variable}`}
     >
       <body className="flex min-h-dvh flex-col">
         <a

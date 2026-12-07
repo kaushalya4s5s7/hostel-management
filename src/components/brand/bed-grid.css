@@ -1,0 +1,59 @@
+/*
+ * The bed-grid motif (app-redesign): the tinted cells of `BedGrid` fade in once, staggered, when
+ * `animated` is set. Delays live here as nth-child rules because inline styles are blocked by
+ * the CSP. Without animation, or under reduced motion, the cells are simply there.
+ */
+@keyframes bed-grid-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bed-grid-animated .bed-grid-cell {
+  animation: bed-grid-in 0.9s ease-out both;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 1) {
+  animation-delay: 0.1s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 2) {
+  animation-delay: 0.25s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 3) {
+  animation-delay: 0.4s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 4) {
+  animation-delay: 0.55s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 5) {
+  animation-delay: 0.7s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 6) {
+  animation-delay: 0.85s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 7) {
+  animation-delay: 1s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 8) {
+  animation-delay: 0.18s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 9) {
+  animation-delay: 0.48s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 10) {
+  animation-delay: 0.78s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 11) {
+  animation-delay: 0.32s;
+}
+.bed-grid-animated .bed-grid-cell:nth-child(12n + 12) {
+  animation-delay: 0.62s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bed-grid-animated .bed-grid-cell {
+    animation: none;
+  }
+}

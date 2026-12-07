@@ -40,7 +40,7 @@ export function SiteFooter() {
   return (
     <footer className="bg-[var(--ld-footer)] text-[var(--ld-footer-fg)]">
       <div className="mx-auto w-full max-w-[1280px] px-5 py-16 sm:px-8">
-        <p className="text-2xl font-semibold tracking-tight">Hostel Management</p>
+        <p className="font-heading text-2xl font-semibold tracking-tight">Hostel Management</p>
         <p className="mt-2 max-w-[28rem] text-[var(--ld-footer-muted)]">
           Beds, residents, billing and maintenance for hostels and PGs.
         </p>

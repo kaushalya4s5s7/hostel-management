@@ -31,11 +31,7 @@ export function Pill({
   );
 }
 
-/** Small all-caps section label. */
+/** Small sentence-case muted section label. */
 export function SectionLabel({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-[13px] font-medium tracking-[0.08em] text-[var(--ld-muted)] uppercase">
-      {children}
-    </p>
-  );
+  return <p className="text-sm font-medium text-[var(--ld-muted)]">{children}</p>;
 }

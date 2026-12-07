@@ -11,7 +11,7 @@ export function DemoBanner({ className }: { className?: string }) {
     <div
       role="note"
       className={cn(
-        "flex items-start gap-2 border-reserved/30 bg-reserved-surface px-4 py-2 text-sm text-reserved",
+        "flex items-start gap-3 rounded-2xl bg-reserved-surface px-4 py-3 text-sm text-reserved",
         className,
       )}
     >

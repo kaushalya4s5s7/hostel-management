@@ -30,7 +30,7 @@ export function focusFirstProblem(form: HTMLFormElement | null) {
 }
 
 export const FIELD_CLASS =
-  "h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive";
+  "h-11 w-full rounded-xl border border-input bg-card px-3.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive";
 
 export function FormAlert({ message }: { message: string | undefined }) {
   const pathname = usePathname();
@@ -38,7 +38,11 @@ export function FormAlert({ message }: { message: string | undefined }) {
   // A plan-limit error links to the Plan and usage page of the organisation in the URL.
   const orgSlug = message.includes(PLAN_LIMIT_HINT) ? /^\/o\/([^/]+)/.exec(pathname)?.[1] : null;
   return (
-    <p role="alert" tabIndex={-1} className="text-sm text-destructive">
+    <p
+      role="alert"
+      tabIndex={-1}
+      className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+    >
       {message}
       {orgSlug ? (
         <>

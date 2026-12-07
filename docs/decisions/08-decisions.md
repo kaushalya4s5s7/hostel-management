@@ -310,6 +310,8 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Alternatives:** MUI/Ant Design (heavier, harder to make distinctive, runtime CSS-in-JS);
   Chakra (runtime styling cost).
 - **Consequences:** Components are owned in-repo (`src/components/ui`), consistent and accessible.
+- **Type: Bricolage Grotesque + Instrument Sans (2026-12-07, app-redesign):** replaces IBM Plex
+  and the landing's Instrument Serif; the UI system itself is unchanged.
 - **Amended (2026-12-06, foundation-09):** `sonner` replaced by Radix Toast: sonner injects a
   `<style>` element at runtime without a nonce, which the CSP (AC15) blocks.
 

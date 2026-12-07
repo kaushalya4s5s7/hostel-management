@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { getPlatformPageCtx } from "@/server/identity";
 import { listPlatformCases, type CaseStatus } from "@/server/support";
+import { PageHeader } from "@/components/layout/page-header";
 
 export const metadata: Metadata = { title: "Support cases" };
 
@@ -35,7 +36,7 @@ export default async function PlatformSupportPage({
   const cases = await listPlatformCases(ctx, { status });
   return (
     <div>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Support cases</h1>
+      <PageHeader title="Support cases" />
       <nav aria-label="Filter by status" className="mt-4 flex flex-wrap gap-4 text-sm">
         {FILTERS.map((f) => (
           <Link
@@ -51,7 +52,7 @@ export default async function PlatformSupportPage({
       {cases.length === 0 ? (
         <p className="mt-6 text-muted-foreground">No cases.</p>
       ) : (
-        <ul className="mt-4 divide-y rounded-lg border">
+        <ul className="mt-4 divide-y rounded-panel border">
           {cases.map((item) => (
             <li key={item.id}>
               <Link

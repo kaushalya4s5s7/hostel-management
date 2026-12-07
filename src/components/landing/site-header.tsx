@@ -23,7 +23,10 @@ export function SiteHeader({ demo }: { demo: boolean }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--ld-line)] bg-[var(--ld-bg)]/90 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between gap-4 px-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <Link
+          href="/"
+          className="flex items-center gap-2 font-heading text-lg font-semibold tracking-tight"
+        >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 text-[var(--ld-accent)]">
             <path
               d="M3 11.5 12 4l9 7.5V20H3z M9 20v-5h6v5"

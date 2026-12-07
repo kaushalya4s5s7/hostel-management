@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { WordmarkMark } from "@/components/brand/wordmark";
+import { PlatformNav } from "@/components/shell/platform-nav";
 import { getPlatformPageCtx } from "@/server/identity";
 
 /**
@@ -10,30 +11,14 @@ export default async function PlatformLayout({ children }: LayoutProps<"/platfor
   const ctx = await getPlatformPageCtx();
   return (
     <div className="flex flex-1 flex-col">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 sm:px-6">
-          <p className="font-heading text-lg font-semibold tracking-tight">Platform console</p>
-          <nav aria-label="Platform sections">
-            <ul className="flex gap-4 text-sm">
-              <li>
-                <Link
-                  href="/platform"
-                  className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline"
-                >
-                  Organisations
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/platform/support"
-                  className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline"
-                >
-                  Support cases
-                </Link>
-              </li>
-            </ul>
-          </nav>
-          <p className="ml-auto text-sm text-muted-foreground">{ctx.email}</p>
+      <header className="border-b bg-sidebar">
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-1 sm:px-6">
+          <p className="flex items-center gap-2.5 font-heading text-lg font-semibold tracking-tight">
+            <WordmarkMark />
+            Platform console
+          </p>
+          <PlatformNav />
+          <p className="ml-auto truncate text-sm text-muted-foreground">{ctx.email}</p>
         </div>
       </header>
       <main
