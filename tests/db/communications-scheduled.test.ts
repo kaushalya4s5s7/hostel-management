@@ -489,3 +489,81 @@ describe("the scheduled publish (AC12)", () => {
     await expectRefused(closed.site, closed.id, "ORG_CLOSED");
   });
 });
+
+describe("export and purge of scheduled announcements (AC15)", () => {
+  // AC15
+  it("is in the export registry: every column classified, the key omitted, text personal, purge anonymises", async () => {
+    const { EXPORT_REGISTRY } = await import("@/server/export/registry");
+    const entry = EXPORT_REGISTRY.find((e) => e.table === "scheduled_announcements")!;
+    expect(entry).toBeDefined();
+    expect(entry.file).toBe("scheduled_announcements.csv");
+    expect(Object.keys(entry.omit)).toEqual(["idempotency_key"]);
+    expect(entry.omit.idempotency_key).toMatch(/\S/);
+    expect([...entry.personal].sort()).toEqual(["body", "title"]);
+    expect(entry.purge).toEqual({ kind: "anonymise", set: { title: "Removed", body: "Removed" } });
+    const { rows } = await database.execute<{ column_name: string }>(sql`
+      select column_name from information_schema.columns
+       where table_schema = 'public' and table_name = 'scheduled_announcements'`);
+    const classified = [...entry.columns, ...Object.keys(entry.omit)].sort();
+    expect(classified).toEqual(rows.map((r) => r.column_name).sort());
+  });
+
+  // AC15
+  it("purge overwrites title and body with 'Removed' and changes nothing else", async () => {
+    const site = await activeSite("expurge");
+    const { scheduledAnnouncementId: id } = await schedule(site.org.ownerCtx, site, {
+      title: label("Private title"),
+      body: "Private body text",
+    });
+    const read = async () =>
+      (
+        await withTenant(
+          site.org,
+          (tx) =>
+            tx.execute<Record<string, unknown>>(
+              sql`select * from scheduled_announcements where id = ${id}::uuid`,
+            ),
+          database,
+        )
+      ).rows[0]!;
+    const before = await read();
+    const { createLocalStorage } = await import("@/server/files/local");
+    const { requestClosure } = await import("@/server/subscriptions");
+    const { purgeOrganisation } = await import("@/server/platform");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const storage = createLocalStorage({
+      dir: mkdtempSync(join(tmpdir(), "hostel-sched-")),
+      secret: "test-only-secret-0123456789abcdef-sched",
+    });
+    await requestClosure(
+      await ctxOf(site.org.ownerId, site.org.slug),
+      { confirmSlug: site.org.slug },
+      {
+        database,
+        clock: fakeClock("2026-01-01T00:00:00Z"),
+        limits: { CLOSURE_RETENTION_DAYS: 30 },
+      },
+    );
+    await purgeOrganisation(
+      {
+        userId: `platform-sched-${site.org.slug}`,
+        sessionId: "s",
+        name: "Operator",
+        email: "operator@platform.example",
+        roles: ["platform_admin"],
+      },
+      { orgId: site.org.orgId, confirmSlug: site.org.slug },
+      { database, storage, clock: fakeClock("2026-06-01T00:00:00Z") },
+    );
+    const after = await read();
+    expect(after.title).toBe("Removed");
+    expect(after.body).toBe("Removed");
+    const withoutText = (row: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([name]) => name !== "title" && name !== "body"),
+      );
+    expect(withoutText(after)).toEqual(withoutText(before));
+  });
+});
