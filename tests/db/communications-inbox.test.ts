@@ -246,3 +246,61 @@ describe("a read-only organisation (AC5)", () => {
     ).toBe("ORG_READ_ONLY");
   });
 });
+
+// resident-portal-04 (AC13, A144)
+describe("the announcements filter (AC13)", () => {
+  /** Notifications of mixed kinds for a user: 25 announcements, 3 urgent, 6 other kinds. */
+  async function seedKinds(orgId: string, userId: string) {
+    await withTenant(
+      { orgId },
+      (tx) =>
+        tx.execute(sql`
+          insert into notifications (org_id, user_id, kind, title, dedup_key, created_at, read_at)
+          select ${orgId}::uuid, ${userId},
+                 case when g <= 25 then 'announcement'
+                      when g <= 28 then 'announcement_urgent'
+                      else 'ticket_update' end,
+                 'Mixed ' || g, ${randomUUID()} || g::text,
+                 '2026-12-01T00:00:00Z'::timestamptz + (g || ' minutes')::interval,
+                 case when g % 2 = 0 then '2026-12-02T00:00:00Z'::timestamptz else null end
+            from generate_series(1, 34) g`),
+      database,
+    );
+  }
+
+  // AC13
+  it("lists only announcement kinds, 20 to a page, for a staff member", async () => {
+    const site = await newSite("inboxfilter");
+    const member = await newStaff(site.org, "warden", [site.p1]);
+    await seedKinds(site.org.orgId, member.userId);
+    const first = await listInbox(member.ctx, { filter: "announcements" }, commsDeps);
+    expect(first.total).toBe(28);
+    expect(first.items).toHaveLength(20);
+    expect(first.items.every((i) => ["announcement", "announcement_urgent"].includes(i.kind))).toBe(
+      true,
+    );
+    const second = await listInbox(member.ctx, { filter: "announcements", page: 2 }, commsDeps);
+    expect(second.items).toHaveLength(8);
+    // The unread count is whatever the filter.
+    expect(first.unread).toBe(17);
+  });
+
+  // AC13
+  it("combines with unread only, and never shows another user's or organisation's", async () => {
+    const site = await newSite("inboxfilter2");
+    const member = await newStaff(site.org, "warden", [site.p1]);
+    const rival = await newStaff(site.org, "warden", [site.p1]);
+    await seedKinds(site.org.orgId, member.userId);
+    await seedKinds(site.org.orgId, rival.userId);
+    const unread = await listInbox(
+      member.ctx,
+      { filter: "announcements", unreadOnly: true },
+      commsDeps,
+    );
+    expect(unread.total).toBe(14);
+    expect(unread.items.every((i) => !i.read)).toBe(true);
+    const other = await newSite("inboxfilter3");
+    const outsider = await newStaff(other.org, "warden", [other.p1]);
+    expect((await listInbox(outsider.ctx, { filter: "announcements" }, commsDeps)).total).toBe(0);
+  });
+});

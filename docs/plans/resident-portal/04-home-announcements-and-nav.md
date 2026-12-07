@@ -2,7 +2,7 @@
 type: ticket
 id: resident-portal-04
 feature: resident-portal
-status: ready-for-agent
+status: resolved
 spec: docs/specs/resident-portal.md
 depends_on: [resident-portal-02, resident-portal-03]
 acs: [AC12, AC13, AC14]

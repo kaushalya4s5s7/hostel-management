@@ -23,15 +23,25 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/o/
   const ctx = await getPageCtx((await params).orgSlug);
   const query = await searchParams;
   const unreadOnly = query.unread === "1";
+  const announcements = query.filter === "announcements";
   const requested = Number(typeof query.page === "string" ? query.page : "1");
   const inbox = await orNotFound(
     listInbox(ctx, {
       unreadOnly,
+      ...(announcements ? { filter: "announcements" as const } : {}),
       page: Number.isInteger(requested) && requested >= 1 ? requested : 1,
     }),
   );
   const base = `/o/${ctx.orgSlug}/inbox`;
-  const suffix = unreadOnly ? "&unread=1" : "";
+  const suffix = `${unreadOnly ? "&unread=1" : ""}${announcements ? "&filter=announcements" : ""}`;
+  /** A filter link keeps the other filter (they combine). */
+  const href = (next: { unread?: boolean; announcements?: boolean }) => {
+    const params = new URLSearchParams();
+    if (next.unread ?? unreadOnly) params.set("unread", "1");
+    if (next.announcements ?? announcements) params.set("filter", "announcements");
+    const text = params.toString();
+    return text ? `${base}?${text}` : base;
+  };
   const lastPage = Math.max(1, Math.ceil(inbox.total / inbox.pageSize));
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -46,18 +56,25 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/o/
       />
       <nav aria-label="Filter" className="flex flex-wrap items-center gap-4">
         <Link
-          href={base}
-          aria-current={unreadOnly ? undefined : "page"}
-          className={LINK_CLASS + (unreadOnly ? "" : " font-semibold")}
+          href={href({ unread: false, announcements: false })}
+          aria-current={unreadOnly || announcements ? undefined : "page"}
+          className={LINK_CLASS + (unreadOnly || announcements ? "" : " font-semibold")}
         >
           All
         </Link>
         <Link
-          href={`${base}?unread=1`}
+          href={href({ unread: !unreadOnly })}
           aria-current={unreadOnly ? "page" : undefined}
           className={LINK_CLASS + (unreadOnly ? " font-semibold" : "")}
         >
           Unread only
+        </Link>
+        <Link
+          href={href({ announcements: !announcements })}
+          aria-current={announcements ? "page" : undefined}
+          className={LINK_CLASS + (announcements ? " font-semibold" : "")}
+        >
+          Announcements
         </Link>
         <Link href={`${base}/preferences`} className={LINK_CLASS}>
           Preferences

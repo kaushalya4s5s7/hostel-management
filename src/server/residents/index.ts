@@ -46,3 +46,4 @@ export { inviteResident, inviteResidentSchema, type ResidentInvitationMail } fro
 // resident-portal
 export { lastStayProperty, type LastProperty } from "./portal-access";
 export { ownContactsSchema, ownPropertyContacts, type PropertyContacts } from "./contacts";
+export { getPortalHome, ANNOUNCEMENT_LIMIT, type PortalHome } from "./portal-home";
