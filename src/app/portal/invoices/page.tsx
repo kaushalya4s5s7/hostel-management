@@ -68,7 +68,7 @@ export default async function PortalInvoicesPage() {
               {invoice.status !== "void" && invoice.amountDuePaise > 0 ? (
                 <Link
                   href={`/portal/payments?invoice=${invoice.id}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" }) + " mt-2"}
+                  className={buttonVariants({ variant: "outline", className: "mt-2 min-h-11" })}
                 >
                   Pay
                 </Link>

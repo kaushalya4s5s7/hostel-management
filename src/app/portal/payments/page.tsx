@@ -118,7 +118,7 @@ export default async function PortalPaymentsPage({ searchParams }: PageProps<"/p
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Link
                   href={`/portal/payments/${payment.id}`}
-                  className="font-medium text-primary underline-offset-4 hover:underline"
+                  className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
                 >
                   {payment.receiptNumber ?? "Payment"}
                 </Link>

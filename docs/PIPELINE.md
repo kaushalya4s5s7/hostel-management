@@ -22,7 +22,7 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 | 4 Build | ✅ Every product ticket resolved; all of it on `main` |
 | 5 Verify | ✅ `scripts/verify.sh` GREEN; 84 local end-to-end tests; `scripts/smoke.sh` GREEN on the live URL; CI on every push |
 | 6 Learn | ✅ Mistakes and their permanent fixes in `docs/harness/retro-log.md` |
-| 7 Ship | ✅ Live on AWS Amplify (`ap-south-1`). The AWS operations resources of `release` tickets 02 and 03 are not created (no credits, the human's decision; TD172) |
+| 7 Ship | ✅ **Released as `v1.0.0`** (2026-12-08). Live on AWS Amplify (`ap-south-1`). The AWS operations resources of `release` tickets 02 and 03 are not created (no credits, the human's decision; TD172) |
 
 **Next work starts at [`tech-debt.md`](tech-debt.md) "Pick up here".**
 
@@ -44,3 +44,4 @@ Grilling complete; design approved.
 | 2026-12-06 | Design approved; all ADRs Accepted. Phase 0: harness ported to TypeScript (hooks, verify, plan, check_docs, pre-commit, judges); verify GREEN; sensors proven |
 | 2026-12-06 | `foundation` spec approved; 11 tickets planned; repository stays private for now (human) |
 | 2026-12-08 | **Phase 1 complete:** all 19 product features on `main` (`81c3fe1`) and deployed; 113 of 117 tickets resolved; verify, 84 end-to-end tests and the live smoke check green. Left: `release` tickets 02, 03, 05, 06 (operations, human-gated AWS resources) |
+| 2026-12-08 | **Phase 1 released (`v1.0.0`):** 115 of 117 tickets resolved, 2 not done by decision (AWS operations, TD172); live suite, security review and per-feature evaluation recorded in `docs/plans/release/progress.md` |

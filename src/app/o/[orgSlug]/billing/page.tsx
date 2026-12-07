@@ -4,6 +4,7 @@ import { forbidden } from "next/navigation";
 import { StartRun } from "@/components/billing/start-run";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { invalidInvoiceFilters } from "@/lib/invoice-filters";
 import { StatTile } from "@/components/layout/stat-tile";
 import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
@@ -117,6 +118,16 @@ export default async function BillingPage({
   const activeProperties = properties.filter((p) => p.status === "active");
   const filtered = FILTER_KEYS.some((key) => text(query[key]));
   const lastPage = Math.max(1, Math.ceil(list.total / list.pageSize));
+  const unusable = invalidInvoiceFilters(
+    {
+      property: text(query.property),
+      period: text(query.period),
+      kind: text(query.kind),
+      status: text(query.status),
+      page: text(query.page),
+    },
+    properties.map((p) => p.id),
+  );
 
   return (
     <div className="flex max-w-6xl flex-col gap-10">
@@ -231,6 +242,21 @@ export default async function BillingPage({
         <h2 id="invoices" className="font-heading text-xl font-semibold">
           Invoices
         </h2>
+        {unusable.length > 0 ? (
+          <div
+            role="alert"
+            className="mt-3 max-w-3xl rounded-panel border border-destructive/40 bg-destructive/10 p-4 text-sm"
+          >
+            <p className="font-semibold">These filters can&apos;t be used</p>
+            <p className="mt-1">
+              {unusable.join(", ")}: not a value from the list, so the list below ignores{" "}
+              {unusable.length === 1 ? "it" : "them"}.
+            </p>
+            <Link href={base} className={`${LINK_CLASS} mt-2`}>
+              Show all invoices
+            </Link>
+          </div>
+        ) : null}
         <form
           method="get"
           className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,1fr)_auto] lg:items-end"

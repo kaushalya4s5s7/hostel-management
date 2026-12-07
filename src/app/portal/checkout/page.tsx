@@ -57,12 +57,12 @@ export default async function PortalCheckoutPage() {
                 <dd className="break-words">{notice.reason}</dd>
               </div>
             ) : null}
-            {notice.onBehalf ? (
-              <p className="text-muted-foreground">
-                The office recorded this notice for you. Ask them if you want to change it.
-              </p>
-            ) : null}
           </dl>
+          {notice.onBehalf ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              The office recorded this notice for you. Ask them if you want to change it.
+            </p>
+          ) : null}
           {active && !notice.onBehalf ? (
             <div className="mt-4">
               <WithdrawNotice

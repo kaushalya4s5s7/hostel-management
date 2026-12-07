@@ -6,9 +6,10 @@ item by removing it here and noting the commit in the feature's progress.md.
 
 ## Pick up here (in order)
 
-**Phase 1 is complete** (2026-12-08): all 19 product features are on `main` (`81c3fe1`),
-deployed by Amplify, with `scripts/verify.sh`, the 84 end-to-end tests and `scripts/smoke.sh`
-on the live URL all green. What is left is operations, not product:
+**Phase 1 is complete and released as `v1.0.0`** (2026-12-08): all 19 product features are on `main`,
+deployed by Amplify, with `scripts/verify.sh`, the 84 end-to-end tests, `pnpm test:e2e:live` and
+`scripts/smoke.sh` on the live URL green. The release reviews are in
+`docs/plans/release/progress.md`; their open findings are TD173 to TD181. What is left:
 
 1. **AWS operations are not created** (TD172; `release` tickets 02 and 03 are `wontfix`: the
    account has no credits and must not be charged). Until then jobs run only when an action
@@ -119,3 +120,9 @@ on the live URL all green. What is left is operations, not product:
 | TD173 | `PAYMENT_PROVIDER=simulated` is accepted when `APP_ENV=production` | On the demo this is intended (ADR-009); with it a resident can mark their own pending payment paid without money moving | Before the first real tenant collects money through the product: refuse `simulated` in production unless `DEMO_MODE=true` | `src/server/env.ts`, security review 2026-12-08 |
 | TD174 | Sign-up answers `EMAIL_TAKEN` for any existing email, verified or not | Reveals that an address is registered; an unverified registration blocks the real owner until they use the reset flow | Public sign-up beyond the demo | `src/server/identity/sign-up.ts` |
 | TD175 | `TRUSTED_PROXY_HOPS` on the live site is not confirmed against the Amplify and CloudFront path | A wrong value makes every visitor share one rate-limit bucket, or lets a client forge its address | Before judges or tenants sign in from many addresses: compare the header chain of a live request | `src/server/env.ts` |
+| TD176 | On the live site an invalid `X-Request-ID` is echoed back unchanged (foundation AC5); the app replaces it (`src/lib/request-id.ts`, proven by `e2e/http.spec.ts`), the Amplify hosting layer returns the caller's header | The response header can carry a caller-chosen string; the id the app logs is the validated one | CloudFront or WAF in front of the app (TD172): strip the incoming header at the edge | evaluator 2026-12-08 |
+| TD177 | List pages drop an unusable URL filter silently where their spec says `VALIDATION_FAILED`: Maintenance and Tasks (maintenance AC3), Reports and Expenses category (dashboard AC7). Billing shows the notice since 2026-12-08; the services themselves refuse | A hand-edited address shows the unfiltered list with no message | Next change to those pages: reuse the Billing notice (`src/lib/invoice-filters.ts`) | evaluator 2026-12-08 |
+| TD178 | Spec and contract disagree on the mail-failures page for warden and maintenance: communications-part-2 AC10 says 404, the page answers 403 as the contract's `forbidden()` rule says | None: both refuse | Next edit of that spec or doc 03 §3.5: make them agree | evaluator 2026-12-08 |
+| TD179 | The font criteria of `brand-jostel` AC3 and `app-redesign` AC1 name Instrument Serif headings and Instrument Sans with Bricolage Grotesque; the product ships Figtree with Instrument Serif for the italic phrase, as the README says | The frozen specs describe an earlier type choice | A brand change: write the type choice into a new spec | evaluator 2026-12-08 |
+| TD180 | `/portal/payments/<unknown or foreign id>` and `/portal/payments/return` answer HTTP 200 with the not-found page (the route has a `loading.tsx`, so the response starts before the lookup); `POST /api/mail/events` unsigned answers 404 where the contract lists 400 or 403 | Nothing leaks; a client that reads only the status sees 200 | Next change to the portal payment pages | evaluator 2026-12-08 |
+| TD181 | Small faults seen on the live demo: the landing carousel jumps from 1 to 4 on one Next click at 1280 px; Portal Home counts a resolved complaint as open; "1 attempts" on the reminder panel; no robots file; the cancel-hold dialog shows no message for an empty reason when the browser check is bypassed | Cosmetic | Next change to each page | evaluator 2026-12-08 |

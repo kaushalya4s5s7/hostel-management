@@ -13,16 +13,17 @@ export interface ContactsCardProps {
 const linkClass =
   "inline-flex min-h-11 items-center break-all font-medium text-primary underline-offset-4 hover:underline";
 
+/** One contact. A `dl` group may hold only `dt` and `dd`, so the icon sits inside the `dt`. */
 function Row({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <span aria-hidden="true" className="mt-3 text-primary [&_svg]:size-5">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <dt className="text-sm text-muted-foreground">{label}</dt>
-        <dd>{children}</dd>
-      </div>
+    <div className="relative min-w-0 pl-8">
+      <dt className="text-sm text-muted-foreground">
+        <span aria-hidden="true" className="absolute top-3 left-0 text-primary [&_svg]:size-5">
+          {icon}
+        </span>
+        {label}
+      </dt>
+      <dd>{children}</dd>
     </div>
   );
 }
