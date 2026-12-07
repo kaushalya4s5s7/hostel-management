@@ -80,7 +80,9 @@ describe("POST /api/jobs/run (AC2)", () => {
     expect(ran).toContain(id);
     expect(await statusOf(id)).toBe("succeeded");
     expect(response.headers.get("cache-control")).toBe("no-store");
-  });
+    // The route runs the real runner over every organisation in the shared test database, which
+    // grows with each feature's tests: the default 5 s was too short in full runs (retro R80).
+  }, 30_000);
 
   // AC2
   it.each([
