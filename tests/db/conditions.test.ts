@@ -1,10 +1,12 @@
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { holdBed } from "@/server/allocation";
 import { beds } from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { bedAllocatable, setBedCondition } from "@/server/inventory/conditions";
 import { archiveProperty, createProperty } from "@/server/inventory/properties";
 import { archiveBed, createRoom, listRooms, upsertRoomType } from "@/server/inventory/rooms";
+import { allocDeps, newClock, newResident, TODAY } from "../support/allocation";
 import {
   codeOf,
   database,
@@ -16,19 +18,6 @@ import {
   roomDeps,
   type Org,
 } from "../support/inventory";
-
-/**
- * Until feature 4 adds stays, `staysByBed` returns nothing; this file stands in for it so the
- * BED_OCCUPIED refusals (block, archive) are proved now. The ids in `occupied` have a stay.
- */
-const occupied = vi.hoisted(() => new Set<string>());
-vi.mock("@/server/inventory/stays", () => ({
-  staysByBed: async (_tx: unknown, ids: readonly string[]) =>
-    new Map(
-      ids.filter((id) => occupied.has(id)).map((id) => [id, { bedId: id, kind: "occupied" }]),
-    ),
-  propertyHasActiveStays: async () => false,
-}));
 
 /**
  * Bed conditions and allocatability against the real database as app_rw
@@ -172,33 +161,84 @@ describe("setBedCondition and bedAllocatable (AC8)", () => {
     expect(await auditOf(bedId)).toEqual([]);
   });
 
-  it("blocking a bed that has a stay → BED_OCCUPIED; other conditions are allowed", async () => {
+  // AC7 (TD25): real stays, no mock
+  it("blocking a bed that has a live hold → BED_OCCUPIED; other conditions are allowed", async () => {
     const bedId = bedsP2[3]!;
-    occupied.add(bedId);
-    try {
-      expect(
-        await codeOf(
-          setBedCondition(org.ownerCtx, { bedId, condition: "blocked", reason: "Leak" }, deps),
-        ),
-      ).toBe("BED_OCCUPIED");
-      expect(await auditOf(bedId)).toEqual([]);
-      expect(
-        await codeOf(
-          setBedCondition(org.ownerCtx, { bedId, condition: "cleaning", reason: "Clean" }, deps),
-        ),
-      ).toBe("ok");
-      // an occupied bed shows as occupied whatever its condition
-      const room = (await listRooms(org.ownerCtx, { propertyId: p2 }, deps))[0]!;
-      expect(room.beds.find((b) => b.id === bedId)).toMatchObject({
-        condition: "cleaning",
-        state: "occupied",
-      });
-      expect(await codeOf(archiveBed(org.ownerCtx, { bedId, reason: "Gone" }, roomDeps))).toBe(
-        "BED_OCCUPIED",
+    const clock = newClock();
+    const clockDeps = { ...deps, clock };
+    const roomClockDeps = { ...roomDeps, clock };
+    const residentId = await newResident(org);
+    await holdBed(
+      org.ownerCtx,
+      { residentId, bedId, startDate: TODAY, hours: 2 },
+      allocDeps(clock),
+    );
+    expect(
+      await codeOf(
+        setBedCondition(org.ownerCtx, { bedId, condition: "blocked", reason: "Leak" }, clockDeps),
+      ),
+    ).toBe("BED_OCCUPIED");
+    expect(await auditOf(bedId)).toEqual([]);
+    expect(
+      await codeOf(
+        setBedCondition(org.ownerCtx, { bedId, condition: "cleaning", reason: "Clean" }, clockDeps),
+      ),
+    ).toBe("ok");
+    // a held bed under cleaning shows the condition; the hold is still there
+    const room = (await listRooms(org.ownerCtx, { propertyId: p2 }, clockDeps))[0]!;
+    expect(room.beds.find((b) => b.id === bedId)).toMatchObject({
+      condition: "cleaning",
+      state: "cleaning",
+    });
+    expect(await codeOf(archiveBed(org.ownerCtx, { bedId, reason: "Gone" }, roomClockDeps))).toBe(
+      "BED_OCCUPIED",
+    );
+    // the property can't be archived while a bed has a live hold
+    expect(
+      await codeOf(archiveProperty(org.ownerCtx, { propertyId: p2, reason: "Closed" }, clockDeps)),
+    ).toBe("HAS_ACTIVE_STAYS");
+
+    // after the hold expires the bed is free to block and archive again
+    clock.advance(2 * 3_600_000);
+    expect(
+      await codeOf(
+        setBedCondition(org.ownerCtx, { bedId, condition: "blocked", reason: "Leak" }, clockDeps),
+      ),
+    ).toBe("ok");
+    expect(await codeOf(archiveBed(org.ownerCtx, { bedId, reason: "Gone" }, roomClockDeps))).toBe(
+      "ok",
+    );
+  });
+
+  // AC7: a block racing a hold on one bed never lets both succeed
+  it("a block racing a hold on one bed: exactly one succeeds", async () => {
+    const outcomes: string[] = [];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const room = await createRoom(
+        org.ownerCtx,
+        {
+          propertyId: p1,
+          number: `RACE-${attempt}`,
+          roomTypeId: (await listRooms(org.ownerCtx, { propertyId: p1 }, deps))[0]!.roomTypeId,
+          bedCodes: [`RACE-${attempt}-A`],
+        },
+        roomDeps,
       );
-    } finally {
-      occupied.delete(bedId);
+      const bedId = room.bedIds[0]!;
+      const residentId = await newResident(org);
+      const [hold, block] = await Promise.all([
+        codeOf(
+          holdBed(org.ownerCtx, { residentId, bedId, startDate: TODAY, hours: 1 }, allocDeps()),
+        ),
+        codeOf(
+          setBedCondition(org.ownerCtx, { bedId, condition: "blocked", reason: "Race" }, deps),
+        ),
+      ]);
+      expect([hold, block].filter((code) => code === "ok")).toHaveLength(1);
+      expect(hold === "ok" ? block : hold).toMatch(/^(BED_OCCUPIED|BED_NOT_SELLABLE)$/);
+      outcomes.push(hold === "ok" ? "hold" : "block");
     }
+    expect(outcomes).toHaveLength(6);
   });
 
   it("bedAllocatable truth table: ready only", async () => {

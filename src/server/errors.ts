@@ -48,6 +48,11 @@ const ERROR_STATUS = {
   UPLOAD_MISSING: 409,
   UPLOAD_MISMATCH: 422,
   // --- end track A ---
+  // feature 4 (allocation)
+  BED_NOT_SELLABLE: 409,
+  BED_UNAVAILABLE: 409,
+  RESIDENT_HAS_HOLD: 409,
+  // --- end feature 4 (allocation) ---
   INTERNAL: 500,
 } as const;
 

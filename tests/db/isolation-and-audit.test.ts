@@ -54,6 +54,9 @@ import { setVerificationStatus } from "@/server/residents/verification";
 import { inviteResident, type ResidentInvitationMail } from "@/server/residents/invite";
 import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
 // --- end track A ---
+// feature 4 (allocation)
+import { holdBed } from "@/server/allocation";
+// --- end feature 4 (allocation) ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
@@ -731,6 +734,18 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     expected: "NOT_FOUND",
   },
   // --- end track A ---
+  // feature 4 (allocation)
+  holdBedAction: {
+    // Org B's resident and bed are unknown to org A's owner.
+    foreignIds: (w) =>
+      holdBed(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, bedId: w.b.bedId, startDate: "2099-01-01" },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  // --- end feature 4 (allocation) ---
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1621,6 +1636,20 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   // --- end track A ---
+  // feature 4 (allocation)
+  {
+    action: "stay.held",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await holdBed(
+        f.owner,
+        { residentId: f.residentId, bedId: f.bedIds[0]!, startDate: "2099-01-01", hours: 2 },
+        allocationDeps,
+      );
+      return [ownerRow(f.org, "stay", stayId)];
+    },
+  },
+  // --- end feature 4 (allocation) ---
 ];
 
 /** Organisations for the audit cases (one each, so rows can't mix). */
@@ -1763,6 +1792,34 @@ async function platformChange(
     },
   ];
 }
+
+// feature 4 (allocation)
+const allocationDeps = { database };
+
+/** An organisation with a property of two ready beds and a resident; a fresh request id. */
+async function allocationFixture() {
+  const org = await auditOrg();
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+  const { roomTypeId } = await upsertRoomType(
+    owner,
+    { propertyId, name: "Dorm", capacity: 2 },
+    inventoryDeps,
+  );
+  const { bedIds } = await createRoom(
+    owner,
+    { propertyId, number: "A1", roomTypeId },
+    inventoryDeps,
+  );
+  const { residentId } = await createResident(
+    owner,
+    { fullName: "Audit Stay", phone: `9${String(next()).padStart(9, "6")}` },
+    residentDeps,
+  );
+  request.id = nextRequestId();
+  return { org, owner, propertyId, bedIds, residentId };
+}
+// --- end feature 4 (allocation) ---
 
 const nextRequestId = () => `req-sweep-${run}-${next()}`;
 

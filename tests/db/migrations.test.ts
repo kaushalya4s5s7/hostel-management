@@ -61,6 +61,7 @@ describe("committed migrations on an empty database", () => {
       "room_types",
       "rooms",
       "session",
+      "stays",
       "subscriptions",
       "support_access_grants",
       "support_cases",

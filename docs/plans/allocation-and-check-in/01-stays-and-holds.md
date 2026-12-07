@@ -2,7 +2,7 @@
 type: ticket
 id: allocation-and-check-in-01
 feature: allocation-and-check-in
-status: ready-for-agent
+status: resolved
 spec: docs/specs/allocation-and-check-in.md
 depends_on: []
 acs: [AC1, AC2, AC3, AC6, AC7]
