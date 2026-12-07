@@ -5,8 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
+import type { OrgRole } from "@/lib/roles";
 import { NavItemIcon } from "./nav-icon";
 import { isCurrent, type NavItem } from "./nav-items";
+import { RoleSwitcher, type SwitchRole } from "./role-switcher";
 import { UserMenu } from "./user-menu";
 
 const PANEL_ID = "management-sections";
@@ -16,6 +18,13 @@ interface Props {
   roleLabel: string;
   items: readonly NavItem[];
   user: { name: string; email: string };
+  /** The user's roles in this organisation; with several, the role line is a switcher. */
+  roles: {
+    orgSlug: string;
+    activeMembershipId: string;
+    memberships: readonly { membershipId: string; role: OrgRole }[];
+    switchRole: SwitchRole;
+  };
   children: ReactNode;
 }
 
@@ -23,9 +32,9 @@ interface Props {
  * The management shell (spec "Shells", doc 05 §5.12): header with the organisation, the active
  * role and the user menu; a sidebar of the sections the role may use. Below 768 px the sidebar
  * is a disclosure behind "Menu": opening moves focus to the first section, Escape closes it
- * and returns focus to the button, and following a link closes it.
+ * and returns focus to the button, and following a link closes it (the current page's too).
  */
-export function ManagementFrame({ orgName, roleLabel, items, user, children }: Props) {
+export function ManagementFrame({ orgName, roleLabel, items, user, roles, children }: Props) {
   const pathname = usePathname();
   // Open only for the page it was opened on, so navigating closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -67,13 +76,17 @@ export function ManagementFrame({ orgName, roleLabel, items, user, children }: P
           <p className="truncate font-heading text-lg leading-tight font-semibold tracking-tight">
             {orgName}
           </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-            <KeyRound aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>
-              <span className="sr-only">Role: </span>
-              {roleLabel}
-            </span>
-          </p>
+          {roles.memberships.length > 1 ? (
+            <RoleSwitcher {...roles} />
+          ) : (
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <KeyRound aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>
+                <span className="sr-only">Role: </span>
+                {roleLabel}
+              </span>
+            </p>
+          )}
         </div>
         <UserMenu name={user.name} email={user.email} />
       </header>
@@ -99,6 +112,9 @@ export function ManagementFrame({ orgName, roleLabel, items, user, children }: P
                     ref={index === 0 ? firstLink : undefined}
                     href={item.href}
                     aria-current={current ? "page" : undefined}
+                    // Navigating closes the menu by itself; the current page's link doesn't
+                    // navigate, so close it here as well.
+                    onClick={() => setOpenOn(null)}
                     className="relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary"
                   >
                     <NavItemIcon icon={item.icon} className="size-4 shrink-0" />

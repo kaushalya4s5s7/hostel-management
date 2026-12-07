@@ -4,7 +4,7 @@ import { ChevronDown, CircleUserRound, LogOut, ShieldCheck } from "lucide-react"
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
 import { cn } from "@/lib/utils";
-import { useSignOut } from "./use-sign-out";
+import { useSignOut } from "@/components/auth/use-sign-out";
 
 const ITEM =
   "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-3 text-sm outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
@@ -13,8 +13,10 @@ const ITEM =
 export function UserMenu({ name, email }: { name: string; email: string }) {
   const { signOut, signingOut } = useSignOut();
 
+  // Non-modal: a modal menu hides the page with aria-hidden while its links stay focusable
+  // (axe aria-hidden-focus); arrow keys, Escape and focus return still work.
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         aria-label={`${name}, account menu`}
         className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-sm hover:bg-muted aria-expanded:bg-muted"

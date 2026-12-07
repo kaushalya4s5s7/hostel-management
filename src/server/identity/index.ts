@@ -54,6 +54,15 @@ export async function userMfaStatus(userId: string) {
   return mfaStatus(db(), userId);
 }
 
+export {
+  changeMemberRole,
+  changeMemberRoleSchema,
+  revokeMember,
+  revokeMemberSchema,
+  switchActiveRole,
+  switchActiveRoleSchema,
+} from "./members";
+
 /** How long a verification or reset code is valid, for the pages that mention it. */
 export function otpValidMinutes(): number {
   return env().OTP_VALID_MINUTES;

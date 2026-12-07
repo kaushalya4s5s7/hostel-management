@@ -17,6 +17,7 @@ import { hitThrottle, throttleKey } from "./throttle";
 import { normalizeEmail } from "./email";
 import { checkPassword, minimumPasswordLength } from "./password";
 import { assignableRoles } from "./permissions";
+import { capPrivilegedSessions, isPrivilegedRole } from "./privileged";
 import { newInvitationToken, parseInvitationToken } from "./invitation-token";
 
 /*
@@ -689,14 +690,8 @@ export async function acceptInvitation(
           // An owner or admin role caps the user's sessions (doc 02 §2.8, ticket 03 sets the cap
           // only at sign-in): the session accepting now must not stay uncapped. Never extends
           // an existing cap.
-          if (MFA_REQUIRED_ORG_ROLES.includes(invitation.role)) {
-            await tx
-              .update(session)
-              .set({
-                absoluteExpiresAt: sql`least(coalesce(${session.absoluteExpiresAt}, 'infinity'),
-                  ${session.createdAt} + make_interval(hours => ${limits.PRIVILEGED_SESSION_HOURS}))`,
-              })
-              .where(eq(session.userId, userId));
+          if (isPrivilegedRole(invitation.role)) {
+            await capPrivilegedSessions(tx, userId, limits.PRIVILEGED_SESSION_HOURS);
           }
         }
 

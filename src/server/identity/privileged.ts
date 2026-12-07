@@ -1,9 +1,35 @@
 import "server-only";
-import { and, eq, exists, inArray } from "drizzle-orm";
-import { MFA_REQUIRED_ORG_ROLES } from "@/lib/roles";
+import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { MFA_REQUIRED_ORG_ROLES, type OrgRole } from "@/lib/roles";
 import type { Database } from "../db/client";
-import { memberships, platformRoles, user } from "../db/schema";
-import { withUser } from "../db/tenant";
+import { memberships, platformRoles, session, user } from "../db/schema";
+import { withUser, type Transaction } from "../db/tenant";
+
+/** Whether holding `role` puts a user's sessions under the privileged cap (doc 02 §2.8). */
+export function isPrivilegedRole(role: OrgRole): boolean {
+  return MFA_REQUIRED_ORG_ROLES.includes(role);
+}
+
+/**
+ * Caps every session of `userId` at `hours` after its creation, like a privileged sign-in
+ * (KD6): for a user who becomes owner or admin while signed in (invitation acceptance, role
+ * change). Never extends a cap a session already has; a session older than the cap ends on its
+ * next request (the auth hooks enforce `absolute_expires_at`). Runs in the caller's transaction
+ * (the session table is global, outside RLS).
+ */
+export async function capPrivilegedSessions(
+  tx: Transaction,
+  userId: string,
+  hours: number,
+): Promise<void> {
+  await tx
+    .update(session)
+    .set({
+      absoluteExpiresAt: sql`least(coalesce(${session.absoluteExpiresAt}, 'infinity'),
+        ${session.createdAt} + make_interval(hours => ${hours}))`,
+    })
+    .where(eq(session.userId, userId));
+}
 
 /**
  * Whether a user's sessions are capped at PRIVILEGED_SESSION_HOURS (doc 02 §2.8): they hold

@@ -1,29 +1,26 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { postAuth } from "./auth-api";
+import { useSignOut } from "./use-sign-out";
 
-/** Signs out by deleting this session on the server (Better Auth's /sign-out). */
-export function SignOutButton() {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
+/**
+ * The one sign-out button (account security, portal profile; the shell's user menu uses the
+ * same hook): deletes this session on the server, then `/sign-in?notice=signed-out`.
+ */
+export function SignOutButton({ className }: { className?: string }) {
+  const { signOut, signingOut } = useSignOut();
   return (
     <Button
       type="button"
       variant="outline"
-      disabled={pending}
-      aria-disabled={pending}
-      onClick={() =>
-        startTransition(async () => {
-          await postAuth("/sign-out", {});
-          router.push("/sign-in?notice=signed-out");
-          router.refresh();
-        })
-      }
+      className={className}
+      disabled={signingOut}
+      aria-disabled={signingOut}
+      onClick={() => void signOut()}
     >
-      {pending ? "Signing out…" : "Sign out"}
+      <LogOut aria-hidden="true" />
+      {signingOut ? "Signing out…" : "Sign out"}
     </Button>
   );
 }

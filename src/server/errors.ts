@@ -26,6 +26,7 @@ const ERROR_STATUS = {
   INVITE_EMAIL_MISMATCH: 403,
   // Owner/admin without TOTP (set it up first), or turning TOTP off while the role requires it.
   MFA_REQUIRED: 403,
+  LAST_OWNER: 409,
   INTERNAL: 500,
 } as const;
 
