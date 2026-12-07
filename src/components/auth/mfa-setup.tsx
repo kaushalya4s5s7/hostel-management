@@ -105,7 +105,12 @@ export function MfaSetup({
   }
 
   const alert = error ? (
-    <p ref={alertRef} role="alert" tabIndex={-1} className="text-sm text-destructive">
+    <p
+      ref={alertRef}
+      role="alert"
+      tabIndex={-1}
+      className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+    >
       {error}
     </p>
   ) : null;
@@ -147,7 +152,7 @@ export function MfaSetup({
         <div
           role="img"
           aria-label="QR code to add Hostel Management to your authenticator app"
-          className="size-56 self-center rounded-md bg-white p-2"
+          className="size-56 self-center rounded-xl bg-white p-2"
           // Server-rendered by the qrcode package: paths only, no script or style (CSP-safe).
           dangerouslySetInnerHTML={{ __html: step.setup.qrSvg }}
         />
@@ -155,7 +160,7 @@ export function MfaSetup({
           <p className="text-sm">Can&apos;t scan it? Enter this key in the app instead:</p>
           <code
             aria-label="Set-up key"
-            className="rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all"
+            className="rounded-xl border bg-muted px-3 py-2 font-mono text-sm break-all"
           >
             {step.setup.manualKey}
           </code>
@@ -193,7 +198,7 @@ export function MfaSetup({
       </p>
       <ul aria-label="Backup codes" className="grid grid-cols-2 gap-2 font-mono text-sm">
         {step.backupCodes.map((backupCode) => (
-          <li key={backupCode} className="rounded-md border px-3 py-2 text-center">
+          <li key={backupCode} className="rounded-xl border px-3 py-2 text-center">
             {backupCode}
           </li>
         ))}

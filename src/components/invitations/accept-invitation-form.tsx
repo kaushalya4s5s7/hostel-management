@@ -83,7 +83,11 @@ export function AcceptInvitationForm({
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {errors._form ? (
-        <p role="alert" tabIndex={-1} className="text-sm text-destructive">
+        <p
+          role="alert"
+          tabIndex={-1}
+          className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
           {errors._form}
         </p>
       ) : null}

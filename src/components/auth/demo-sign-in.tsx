@@ -1,10 +1,28 @@
 "use client";
 
+import {
+  Building2,
+  ClipboardList,
+  ShieldCheck,
+  User,
+  Wallet,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
 import { ORG_ROLE_LABELS, type OrgRole } from "@/lib/roles";
+import { cn } from "@/lib/utils";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
+
+const ROLE_TILES: Readonly<Record<OrgRole, { Icon: LucideIcon; text: string }>> = {
+  owner: { Icon: Building2, text: "Everything, including billing and staff" },
+  admin: { Icon: ShieldCheck, text: "Runs properties and people" },
+  warden: { Icon: ClipboardList, text: "Beds, check-ins and residents" },
+  accountant: { Icon: Wallet, text: "Invoices, payments and dues" },
+  maintenance: { Icon: Wrench, text: "Repairs and requests" },
+  resident: { Icon: User, text: "Your stay, dues and requests" },
+};
 
 /**
  * "Try the demo as …" (AC18, ADR-017): one click signs in as the demo organisation's account
@@ -59,26 +77,37 @@ export function DemoSignIn({ roles }: { roles: readonly OrgRole[] }) {
           ref={alertRef}
           role="alert"
           tabIndex={-1}
-          className="text-sm font-medium text-destructive outline-none"
+          className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-destructive"
         >
           {error}
         </p>
       ) : null}
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {roles.map((role) => (
-          <li key={role}>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={pending}
-              aria-label={`Try the demo as ${ORG_ROLE_LABELS[role]}`}
-              onClick={() => tryAs(role)}
-            >
-              {pending && chosen === role ? "Opening…" : ORG_ROLE_LABELS[role]}
-            </Button>
-          </li>
-        ))}
+      <ul className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+        {roles.map((role) => {
+          const { Icon, text } = ROLE_TILES[role];
+          return (
+            <li key={role}>
+              <button
+                type="button"
+                disabled={pending}
+                aria-label={`Try the demo as ${ORG_ROLE_LABELS[role]}`}
+                onClick={() => tryAs(role)}
+                className={cn(
+                  "flex h-full w-full flex-col items-start gap-1.5 rounded-xl border bg-card p-3.5 text-left transition-colors duration-150",
+                  "hover:border-primary/40 hover:bg-accent disabled:pointer-events-none disabled:opacity-60",
+                )}
+              >
+                <span className="flex size-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                  <Icon aria-hidden="true" className="size-4" />
+                </span>
+                <span className="text-sm font-medium">
+                  {pending && chosen === role ? "Opening…" : ORG_ROLE_LABELS[role]}
+                </span>
+                <span className="text-[13px] leading-snug text-muted-foreground">{text}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

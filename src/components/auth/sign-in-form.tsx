@@ -135,13 +135,21 @@ export function SignInForm({
   if (secondFactor) {
     return (
       <form onSubmit={onCode} noValidate className="flex flex-col gap-5">
-        <p role="status" className="text-sm text-muted-foreground">
+        <p
+          role="status"
+          className="rounded-xl bg-accent px-3.5 py-2.5 text-sm text-accent-foreground"
+        >
           {secondFactor === "totp"
             ? "Enter the 6-digit code from your authenticator app."
             : "Enter one of your backup codes. Each code works once."}
         </p>
         {error ? (
-          <p ref={alertRef} role="alert" tabIndex={-1} className="text-sm text-destructive">
+          <p
+            ref={alertRef}
+            role="alert"
+            tabIndex={-1}
+            className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          >
             {error}
           </p>
         ) : null}
@@ -170,12 +178,20 @@ export function SignInForm({
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {notice ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p
+          role="status"
+          className="rounded-xl bg-accent px-3.5 py-2.5 text-sm text-accent-foreground"
+        >
           {notice}
         </p>
       ) : null}
       {error ? (
-        <p ref={alertRef} role="alert" tabIndex={-1} className="text-sm text-destructive">
+        <p
+          ref={alertRef}
+          role="alert"
+          tabIndex={-1}
+          className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
           {error}
         </p>
       ) : null}
