@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Bell, BedDouble, Phone, ShieldCheck } from "lucide-react";
+import { Bell, BedDouble, FileText, Phone, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
@@ -80,6 +80,15 @@ export default async function PortalProfilePage() {
           >
             <BedDouble aria-hidden="true" className="size-5 text-primary" />
             My room
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/portal/documents"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
+          >
+            <FileText aria-hidden="true" className="size-5 text-primary" />
+            Documents
           </Link>
         </li>
         <li>

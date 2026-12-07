@@ -3,7 +3,8 @@ import { AppError } from "@/server/errors";
 
 const getCtx = vi.hoisted(() => vi.fn());
 const authorizeDownload = vi.hoisted(() => vi.fn());
-vi.mock("@/server/identity", () => ({ getCtx }));
+const getPortalRouteCtx = vi.hoisted(() => vi.fn());
+vi.mock("@/server/identity", () => ({ getCtx, getPortalRouteCtx }));
 vi.mock("@/server/residents", () => ({ authorizeDownload }));
 // A real failure is logged by route(); the logger would read the environment.
 vi.mock("@/server/logger", () => ({ requestLogger: async () => ({ error: () => {} }) }));
@@ -19,6 +20,10 @@ describe("GET /api/documents/:id", () => {
   beforeEach(() => {
     getCtx.mockReset();
     authorizeDownload.mockReset();
+    getPortalRouteCtx.mockReset();
+    // resident-portal-03: without a staff membership the portal context is tried; by default the
+    // caller is no resident either.
+    getPortalRouteCtx.mockRejectedValue(new AppError("NOT_FOUND", "We couldn't find that."));
   });
 
   it("is a 404 when signed out", async () => {
@@ -62,5 +67,26 @@ describe("GET /api/documents/:id", () => {
     getCtx.mockResolvedValue({ orgId: "o" });
     authorizeDownload.mockRejectedValue(new Error("storage down"));
     expect((await GET(request(), context)).status).toBe(500);
+  });
+
+  // AC8 (resident-portal-03)
+  it("serves a resident through the portal context when it is the same organisation", async () => {
+    getCtx.mockRejectedValue(new AppError("NOT_FOUND", "We couldn't find that."));
+    getPortalRouteCtx.mockResolvedValue({ orgId: "o", orgSlug: "sunrise" });
+    authorizeDownload.mockResolvedValue({ url: "https://bucket.example/k?sig=1" });
+    const response = await GET(request(), context);
+    expect(response.status).toBe(302);
+    expect(authorizeDownload).toHaveBeenCalledWith(
+      { orgId: "o", orgSlug: "sunrise" },
+      "11111111-1111-4111-8111-111111111111",
+    );
+  });
+
+  // AC8
+  it("is a 404 for a resident of another organisation than the one asked for", async () => {
+    getCtx.mockRejectedValue(new AppError("NOT_FOUND", "We couldn't find that."));
+    getPortalRouteCtx.mockResolvedValue({ orgId: "o", orgSlug: "other-pg" });
+    expect((await GET(request(), context)).status).toBe(404);
+    expect(authorizeDownload).not.toHaveBeenCalled();
   });
 });
