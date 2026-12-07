@@ -112,6 +112,9 @@ export async function purgeOrganisation(
   return withTenant(
     { orgId },
     async (tx) => {
+      // Transaction-local flag: only the purge may write placeholders into text the database
+      // otherwise keeps immutable (scheduled announcements).
+      await tx.execute(sql`select set_config('app.purging', 'on', true)`);
       const locked = await subscriptionFor(tx, orgId, "update");
       if (!locked) throw new AppError("NOT_FOUND", NOT_FOUND);
       if (locked.purgedAt) return { purged: false, deletedObjects: 0 };

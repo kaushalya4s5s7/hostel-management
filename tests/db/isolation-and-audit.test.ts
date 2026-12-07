@@ -1918,7 +1918,7 @@ describe("tenant isolation of every server action (AC15)", () => {
       await attempt(
         sql`update scheduled_announcements set title = 'Removed', body = 'Removed' where id = ${id}::uuid`,
       ),
-    ).toBe("ok");
+    ).toMatch(/never changes/);
 
     // Job payloads of the three new types: ids and dates only.
     const { rows } = await withTenant(

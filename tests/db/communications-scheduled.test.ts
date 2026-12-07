@@ -509,6 +509,30 @@ describe("export and purge of scheduled announcements (AC15)", () => {
   });
 
   // AC15
+  it("refuses an ordinary tenant session writing 'Removed' into title or body", async () => {
+    const site = await activeSite("exflag");
+    const { scheduledAnnouncementId: id } = await schedule(site.org.ownerCtx, site);
+    for (const set of [
+      "title = 'Removed'",
+      "body = 'Removed'",
+      "title = 'Removed', body = 'Removed'",
+    ]) {
+      const error = await withTenant(
+        site.org,
+        (tx) =>
+          tx.execute(
+            sql`update scheduled_announcements set ${sql.raw(set)} where id = ${id}::uuid`,
+          ),
+        database,
+      ).then(
+        () => "ok",
+        (e: Error) => String((e.cause as Error | undefined)?.message ?? e.message),
+      );
+      expect(error).toMatch(/never changes/);
+    }
+  });
+
+  // AC15
   it("purge overwrites title and body with 'Removed' and changes nothing else", async () => {
     const site = await activeSite("expurge");
     const { scheduledAnnouncementId: id } = await schedule(site.org.ownerCtx, site, {
@@ -558,6 +582,16 @@ describe("export and purge of scheduled announcements (AC15)", () => {
       { database, storage, clock: fakeClock("2026-06-01T00:00:00Z") },
     );
     const after = await read();
+    // The purge's own audit row exists.
+    const purged = await withTenant(
+      site.org,
+      (tx) =>
+        tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from audit_log where action = 'org.purged'`,
+        ),
+      database,
+    );
+    expect(purged.rows[0]!.n).toBe(1);
     expect(after.title).toBe("Removed");
     expect(after.body).toBe("Removed");
     const withoutText = (row: Record<string, unknown>) =>
