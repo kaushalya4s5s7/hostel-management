@@ -174,3 +174,27 @@ export async function setPlan(
     database,
   );
 }
+
+/** Sets an organisation's stored subscription (test setup: statuses and dates for the Clock). */
+export async function setSubscription(
+  org: { orgId: string },
+  values: {
+    status: "trialing" | "active" | "read_only" | "closed";
+    trialEndsAt?: Date | null;
+    currentPeriodEnd?: Date | null;
+  },
+): Promise<void> {
+  await withTenant(
+    { orgId: org.orgId },
+    (tx) =>
+      tx
+        .update(schema.subscriptions)
+        .set({
+          status: values.status,
+          trialEndsAt: values.trialEndsAt ?? null,
+          currentPeriodEnd: values.currentPeriodEnd ?? null,
+        })
+        .where(eq(schema.subscriptions.orgId, org.orgId)),
+    database,
+  );
+}

@@ -1,6 +1,7 @@
 import type { OrgRole } from "@/lib/roles";
 import { AppError } from "../errors";
-import { grantOf, ownershipOf, type Permission } from "./permissions";
+import type { EffectiveStatus } from "../subscriptions/status";
+import { grantOf, isWrite, ownershipOf, type Permission } from "./permissions";
 
 /** `all_properties`, or the explicit list (empty: no property). */
 export type PropertyScope = "all" | readonly string[];
@@ -12,6 +13,11 @@ export interface AuthzCtx {
   role: OrgRole;
   membershipId: string;
   propertyScope: PropertyScope;
+  /**
+   * The organisation's effective subscription status (F17.3). `read_only` and `closed` refuse
+   * every write permission. Absent only in pure unit tests; a `Ctx` always carries it.
+   */
+  subscriptionStatus?: EffectiveStatus;
 }
 
 /**
@@ -30,6 +36,8 @@ export interface Resource {
 export type Access = "all" | "own";
 
 const NOT_FOUND_MESSAGE = "We couldn't find that.";
+const READ_ONLY_MESSAGE =
+  "This organisation is read-only because its plan has lapsed. You can still view and export everything; renew the plan to make changes.";
 const FORBIDDEN_MESSAGE = "Your role doesn't allow this.";
 
 export function inPropertyScope(scope: PropertyScope, propertyId: string): boolean {
@@ -62,11 +70,20 @@ function visible(ctx: AuthzCtx, resource: Resource): boolean {
  * `AppError("FORBIDDEN")` for one they can see without the permission (or, without a record,
  * for a permission the role doesn't hold).
  *
+ * A write permission on a `read_only` or `closed` subscription throws `ORG_READ_ONLY` (F17.3),
+ * after the visibility check and before the grant.
+ *
  * Returns `"own"` for a ◐ permission: without a record, the caller's query must then filter to
  * the member's own records (resident ⇢ own, maintenance ⇢ assigned).
  */
 export function authorize(ctx: AuthzCtx, permission: Permission, resource?: Resource): Access {
   if (resource && !visible(ctx, resource)) throw new AppError("NOT_FOUND", NOT_FOUND_MESSAGE);
+  if (
+    (ctx.subscriptionStatus === "read_only" || ctx.subscriptionStatus === "closed") &&
+    isWrite(permission)
+  ) {
+    throw new AppError("ORG_READ_ONLY", READ_ONLY_MESSAGE);
+  }
   const grant = grantOf(ctx.role, permission);
   if (grant === "none") throw new AppError("FORBIDDEN", FORBIDDEN_MESSAGE);
   if (grant === "all") return "all";

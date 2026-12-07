@@ -2,7 +2,9 @@ import "server-only";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { ORG_ROLES, type OrgRole } from "@/lib/roles";
 import type { Database } from "../db/client";
-import { memberships, organizations } from "../db/schema";
+import { systemClock, type Clock } from "../adapters/clock";
+import { memberships, organizations, subscriptions } from "../db/schema";
+import { DEFAULT_GRACE_DAYS, effectiveStatus, type EffectiveStatus } from "../subscriptions/status";
 import { withUser } from "../db/tenant";
 import type { Auth } from "./auth";
 import type { AuthzCtx } from "./authorize";
@@ -32,6 +34,12 @@ export interface Ctx extends AuthzCtx {
   orgSlug: string;
   orgName: string;
   isDemo: boolean;
+  /** Effective subscription status at request time (F17.3); read_only/closed refuse writes. */
+  subscriptionStatus: EffectiveStatus;
+  /** When the current phase ends (trial or period end; end of grace), for the banner. */
+  subscriptionEndsAt: Date | null;
+  /** When writes stop, for the banner. */
+  subscriptionReadOnlyFrom: Date | null;
   /** Every active role the user holds in this organisation, highest first (role switcher). */
   memberships: { membershipId: string; role: OrgRole }[];
 }
@@ -43,6 +51,45 @@ export type CtxResult =
   | { status: "not-found" }
   /** A member who must enrol TOTP before anything else (AC6): owner/admin, platform role. */
   | { status: "mfa-required" };
+
+/** What building a context needs besides the database: "now" and the grace period. */
+export interface CtxDeps {
+  clock?: Clock;
+  graceDays?: number;
+}
+
+const SUBSCRIPTION_COLUMNS = {
+  subscriptionStored: subscriptions.status,
+  subscriptionTrialEndsAt: subscriptions.trialEndsAt,
+  subscriptionPeriodEnd: subscriptions.currentPeriodEnd,
+};
+
+/** Fails closed: an organisation without a subscription row reads as read-only. */
+function subscriptionOf(
+  row: {
+    subscriptionStored: "trialing" | "active" | "read_only" | "closed" | null;
+    subscriptionTrialEndsAt: Date | null;
+    subscriptionPeriodEnd: Date | null;
+  },
+  deps: CtxDeps,
+) {
+  const detail = row.subscriptionStored
+    ? effectiveStatus(
+        {
+          status: row.subscriptionStored,
+          trialEndsAt: row.subscriptionTrialEndsAt,
+          currentPeriodEnd: row.subscriptionPeriodEnd,
+        },
+        (deps.clock ?? systemClock).now(),
+        deps.graceDays ?? DEFAULT_GRACE_DAYS,
+      )
+    : ({ status: "read_only", endsAt: null, readOnlyFrom: null } as const);
+  return {
+    subscriptionStatus: detail.status,
+    subscriptionEndsAt: detail.endsAt,
+    subscriptionReadOnlyFrom: detail.readOnlyFrom,
+  };
+}
 
 const NOT_FOUND = { status: "not-found" } as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -64,6 +111,7 @@ export async function resolveCtx(
   database: Database,
   session: SessionUser | null,
   orgSlug: string,
+  deps: CtxDeps = {},
 ): Promise<CtxResult> {
   if (!session) return { status: "unauthenticated" };
   if (!session.emailVerified) return { status: "unverified" };
@@ -77,6 +125,7 @@ export async function resolveCtx(
           orgId: organizations.id,
           orgName: organizations.name,
           isDemo: organizations.isDemo,
+          ...SUBSCRIPTION_COLUMNS,
           membershipId: memberships.id,
           role: memberships.role,
           allProperties: memberships.allProperties,
@@ -99,6 +148,7 @@ export async function resolveCtx(
             ne(memberships.role, "resident"),
           ),
         )
+        .leftJoin(subscriptions, eq(subscriptions.orgId, organizations.id))
         .where(eq(organizations.slug, orgSlug)),
     database,
   );
@@ -117,6 +167,7 @@ export async function resolveCtx(
       orgSlug,
       orgName: active.orgName,
       isDemo: active.isDemo,
+      ...subscriptionOf(active, deps),
       membershipId: active.membershipId,
       role: active.role,
       propertyScope: active.allProperties ? "all" : active.propertyIds,
@@ -134,6 +185,7 @@ export async function resolveCtx(
 export async function resolvePortalCtx(
   database: Database,
   session: SessionUser | null,
+  deps: CtxDeps = {},
 ): Promise<CtxResult> {
   if (!session) return { status: "unauthenticated" };
   if (!session.emailVerified) return { status: "unverified" };
@@ -147,10 +199,12 @@ export async function resolvePortalCtx(
           orgSlug: organizations.slug,
           orgName: organizations.name,
           isDemo: organizations.isDemo,
+          ...SUBSCRIPTION_COLUMNS,
           membershipId: memberships.id,
         })
         .from(memberships)
         .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+        .leftJoin(subscriptions, eq(subscriptions.orgId, memberships.orgId))
         .where(
           and(
             eq(memberships.userId, session.userId),
@@ -172,6 +226,7 @@ export async function resolvePortalCtx(
       orgSlug: row.orgSlug,
       orgName: row.orgName,
       isDemo: row.isDemo,
+      ...subscriptionOf(row, deps),
       membershipId: row.membershipId,
       role: "resident",
       propertyScope: [],

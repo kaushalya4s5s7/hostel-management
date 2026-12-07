@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { mfaSetupPath, REQUEST_PATH_HEADER, signInPath } from "@/lib/next-path";
 import { db } from "../db/client";
+import { env } from "../env";
 import { AppError } from "../errors";
 import { requestLogger } from "../logger";
 import { auth } from "./auth";
@@ -37,7 +38,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 }
 
 const ctxFor = cache(async (orgSlug: string): Promise<CtxResult> =>
-  resolveCtx(db(), await currentSession(), orgSlug),
+  resolveCtx(db(), await currentSession(), orgSlug, { graceDays: env().GRACE_DAYS }),
 );
 
 const UNAUTHENTICATED_MESSAGE = "Please sign in to continue.";
@@ -106,7 +107,7 @@ export async function getPageCtx(orgSlug: string): Promise<Ctx> {
 }
 
 const portalCtx = cache(async (): Promise<CtxResult> =>
-  resolvePortalCtx(db(), await currentSession()),
+  resolvePortalCtx(db(), await currentSession(), { graceDays: env().GRACE_DAYS }),
 );
 
 /**

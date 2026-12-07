@@ -2,7 +2,7 @@
 type: ticket
 id: subscriptions-and-support-02
 feature: subscriptions-and-support
-status: claimed
+status: resolved
 spec: docs/specs/subscriptions-and-support.md
 depends_on: [subscriptions-and-support-01]
 acs: [AC3]
