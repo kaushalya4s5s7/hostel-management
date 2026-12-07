@@ -23,20 +23,43 @@ maintenance, communication and checkout, with a mobile-first resident portal.
 
 </div>
 
-> **Status (7 December 2026):** 98 of 111 tickets resolved. 12 of 15 features are complete, 3
-> are partly built, and the release work is planned. It implements Phase 1 (FR-01 to FR-17) of
-> the [PRD](docs/product/PRD.md). Try it without an account: open the live app and choose
-> **Try the demo as** Owner, Admin, Warden, Accountant, Maintenance or Resident.
+> **Status (7 December 2026):** 112 of 117 tickets resolved. All 19 product features of Phase 1
+> (FR-01 to FR-17 of the [PRD](docs/product/PRD.md)) are built; of the six release tickets, the
+> demo reset and this README's checks are done and the AWS operations resources, the live
+> end-to-end run and the final reviews are left. [Try the demo](#try-the-demo) without an account.
 
 ## Contents
 
-- [The problem](#the-problem)
-- [Product tour](#product-tour)
-- [How a stay flows through the product](#how-a-stay-flows-through-the-product)
-- [Deliverables and status](#deliverables-and-status)
-- [Key decisions](#key-decisions)
-- [How this was built](#how-this-was-built)
-- [Stack](#stack) · [Run and test](#run-and-test) · [Deploy](#deploy-stage-0-ap-south-1) · [Configuration](#configuration)
+- [Try the demo](#try-the-demo)
+- [The problem](#the-problem) · [Product tour](#product-tour) · [How a stay flows through the product](#how-a-stay-flows-through-the-product)
+- [Deliverables and status](#deliverables-and-status) · [Features](#features) · [Key decisions](#key-decisions)
+- [How to test](#how-to-test) · [Run locally](#run-locally) · [Architecture](#architecture) · [How this was built](#how-this-was-built)
+- [Deploy](#deploy) · [Configuration](#configuration)
+- [Backups and recovery](#backups-and-recovery) · [Data export and account closure](#data-export-and-account-closure) · [Security](#security)
+
+## Try the demo
+
+Open https://main.d1szi60yyemdty.amplifyapp.com/sign-in and choose **Try the demo as …**. No account or
+password is needed; each button signs you in to the demo organisation "Demo Hostels" (one
+property, 30 beds, residents, invoices, payments, tickets, announcements and a settlement in
+progress).
+
+| Role | What you see and can try |
+| --- | --- |
+| **Owner** | Everything: the Overview, properties and beds, residents, billing, payments, reports, members and roles, plan and usage, the organisation export and account closure |
+| **Admin** | Day-to-day operations across every property: inventory, residents and their ID verification, allocation and check-in, announcements, imports, approvals |
+| **Warden** | Their properties only: the occupancy board, holds, check-in and transfer, notices and exits, tickets and tasks |
+| **Accountant** | Money: billing runs and invoices, recording payments, payment claims, the ledger, expenses, the finance report and exports |
+| **Maintenance** | "My work": the tickets and tasks assigned to them, with status changes and photos |
+| **Resident** | The resident portal at phone size: their bed, dues, invoices and receipts, paying online (simulated), complaints, documents and the inbox |
+
+- The demo resets every night at 03:00 IST: the organisation is replaced by a freshly seeded one,
+  so anything a visitor changed is gone the next morning. The reset itself is built
+  (`POST /api/demo/reset`, `pnpm demo:reset`); its nightly schedule is one of the AWS
+  resources still to be created (see [Deploy](#deploy)), and until then every deployment
+  restores the demo.
+- Demo accounts can't change their password or turn on two-step sign-in, and payments use a
+  simulated provider: no real money moves and demo email is captured, not delivered.
 
 ## The problem
 
@@ -175,7 +198,7 @@ What the assignment asked for:
 | A public GitHub repository | https://github.com/kaushalya4s5s7/hostel-management |
 | A working product, not a UI prototype | Real PostgreSQL, real email (SES), private file storage (S3), background jobs, payments in test mode |
 | Effective use of AI tools, in clear phases | [How this was built](#how-this-was-built): design, spec, tickets, one gate, independent review |
-| Testing, including edge cases | 216 test files and over 2,500 tests on a real PostgreSQL, plus 15 Playwright suites |
+| Testing, including edge cases | 235 test files and over 2,600 tests on a real PostgreSQL, plus 15 Playwright suites |
 
 The PRD's Phase 1, requirement by requirement. Each feature has a spec with numbered acceptance
 criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
@@ -187,24 +210,34 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 | FR-02 Room and bed inventory | Properties and inventory | 5/5 | Done |
 | FR-03 Bed allocation and transfer | Allocation and check-in | 6/6 | Done |
 | FR-04 Resident onboarding and documents | Residents | 5/5 | Done |
-| FR-05 Bulk migration and opening balances | Bulk import | 5/6 | Left: occupancy, deposits and advances in an import |
+| FR-05 Bulk migration and opening balances | Bulk import | 6/6 | Done |
 | FR-06 Check-in and resident history | Allocation and check-in | 6/6 | Done |
 | FR-07 Recurring billing and invoices | Billing | 7/7 | Done |
 | FR-08 Payments and receipts | Payments and ledger | 6/6 | Done (simulated provider and Razorpay test mode; no live money) |
 | FR-09 Reconciliation and resident ledger | Payments and ledger | 6/6 | Done |
-| FR-10 Notice, checkout and deposit settlement | Checkout and settlement | 2/6 | Notice and exit done. Left: inspection, deductions, approval, refund |
-| FR-11 Expenses and basic finance reports | Dashboard and reports | 5/5 | Part 1 done; the finance report is planned as part 2 |
+| FR-10 Notice, checkout and deposit settlement | Checkout and settlement | 6/6 | Done |
+| FR-11 Expenses and basic finance reports | Dashboard and reports | 8/8 | Done |
 | FR-12 Maintenance and complaints | Maintenance | 5/5 | Done |
 | FR-13 Announcements and reminders | Communications, parts 1 and 2 | 10/10 | Done |
 | FR-14 Staff and task access | Identity and access, Maintenance | 12/12 | Done |
-| FR-15 Resident portal and documents | Resident portal | 4/6 | Left: paying dues online from the portal; final sweep |
+| FR-15 Resident portal and documents | Resident portal | 6/6 | Done |
 | FR-16 Operational dashboard and reporting | Dashboard and reports | 8/8 | Done: command centre, lists, expenses, exports, departures and the finance report |
 | FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
-| Non-functional (security, backup, monitoring) | Foundation, Release | 11/17 | Foundation done (11/11). Release planned (0/6): production hardening, demo reset, live end-to-end run |
+| Non-functional (security, backup, monitoring) | Foundation, Release | 12/17 | Foundation done (11/11). Release 1/6: the demo reset is built; left: AWS operations resources (scheduler, firewall, alarms, backups), the live end-to-end run, final reviews |
 
-<details>
-<summary><b>What works today, feature by feature</b> (the long version)</summary>
+## Features
 
+One entry per feature, named by its spec in [`docs/specs/`](docs/specs/). Known limits are
+registered with a trigger in [`docs/tech-debt.md`](docs/tech-debt.md); the ones a reader should
+know first: the database endpoint is public and TLS-only (TD1), jobs start within five minutes
+(TD2), no compliance claim is made (TD14), backups cover one day (TD19), payments run against a
+simulated provider or Razorpay test mode only, and the demo's figures differ slightly from one
+seed to the next (TD164).
+
+- **Foundation** (foundation): one validated configuration module, committed migrations with two
+  database roles and row-level security, request ids and structured logs, one error shape, an
+  audit row written in the same transaction as every change, security headers, `/api/health` and
+  `/api/ready`, CI and the Amplify deployment.
 - **Accounts and access** (identity-and-access): sign-up, sign-in with optional two-step, staff
   invitations, roles and the permission matrix, the management shell and the resident portal shell.
 - **Properties and inventory** (properties-and-inventory): properties with policies and staff
@@ -251,37 +284,46 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
   webhooks, duplicates create one payment, an expiry job), resident payment claims with proof
   review, provider settlements with fees, a reconciliation page of unmatched money, and the
   resident's Payments page in the portal. No refunds and no live payments.
-- **Communications** (communications, part 1): announcements to chosen properties and roles with
+- **Communications** (communications): announcements to chosen properties and roles with
   a live audience preview, an inbox with an unread count for staff and for residents in the
   portal, one email per recipient sent in small batches with a delivery log (counts by status,
   failures with a reason, retry), notification preferences with essential and optional channels
   (announcement email on by default with opt-out, urgent ones always sent), in-app notices for
-  ticket changes, and demo announcements. Part 2: email goes out through the job outbox with automatic
+  ticket changes, and demo announcements.
+- **Reminders and scheduled announcements** (communications-part-2): email goes out through the job outbox with automatic
   retry of temporary failures, a daily dues reminder sweep (3 days before, on and 3 days after a
   due date, once per invoice and stage, stopped when nothing is left to pay, reminder email
   optional), a reminder log and retry for finance staff, announcements scheduled for later, and
   SES bounces and complaints marked on the delivery log.
-- **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
+- **Subscriptions and support** (subscriptions-and-support): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
   console (plans, trials, renewal, status), support cases, and time-limited, audited,
   read-only support access granted by the owner.
-- **Organisation export and account closure** (subscriptions-and-support, part 2): an owner downloads
+- **Organisation export and account closure** (subscriptions-part-2): an owner downloads
   one zip of CSV files with every record (also while read-only or closed), can close the account and
   reopen it within 30 days; afterwards a platform admin purges it (files deleted, personal data
   anonymised, audit trail kept). Every tenant table is classified for export and purge in a registry
   a test keeps complete.
-- **Bulk import** (bulk-import, part 1): an owner or admin uploads a CSV or Excel file of rooms and
+- **Bulk import** (bulk-import): an owner or admin uploads a CSV or Excel file of rooms and
   beds or of residents (an accountant: opening balances only), maps the columns, sees every row
   checked in a dry run that writes nothing, decides each possible duplicate, and commits in chunks
   through the job runner. The same file never imports twice, bad rows are isolated and listed in a
   downloadable report, and opening dues carry their source and must match the totals the person
   confirms from the old system. Templates per kind (CSV and Excel). The demo has one committed
   residents batch and one validated rooms batch.
+- **Resident portal** (resident-portal): at phone size (320 px and up) a resident sees their room
+  and the office's contacts, their dues, invoices, receipts, documents and announcements, pays
+  dues online and raises a complaint without staff help. Own records only: another resident's
+  data is refused. After checkout they keep read access to their money records and documents
+  for the configured retention.
+- **App design** (app-redesign): one type system and palette across sign-in, the management
+  shell, the resident portal and the platform console, with restyled primitives, page headers
+  and banners, light and dark.
+- **Brand** (brand-jostel): the name Jostel, the door-and-J mark (also the browser icon), the
+  photo sign-in layout and Sign out visible in both headers.
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
-
-</details>
 
 ### Typeface
 
@@ -309,6 +351,73 @@ All 28 decisions, with the alternatives rejected, are in
 | One Next.js application with enforced layers, not services (ADR-001)        | Simple to deploy and reason about; `dependency-cruiser` keeps business rules out of pages    |
 | Tests on a real PostgreSQL (ADR-014)                                        | Constraints, row-level security and races are tested where they actually run                 |
 
+## How to test
+
+**Locally** (after [Run locally](#run-locally)):
+
+```bash
+scripts/verify.sh            # the definition of done: format, lint, types, architecture, docs, tests
+scripts/verify.sh --quick    # the same without the tests
+pnpm vitest run tests/db/demo-reset.test.ts   # one test file
+pnpm test:e2e                # Playwright on a production build (resets hostel_test first)
+```
+
+The tests run on a real PostgreSQL 16 (constraints, row-level security and races are tested
+where they run), never on mocks of the database.
+
+**Against the live deployment:**
+
+```bash
+scripts/smoke.sh https://main.d1szi60yyemdty.amplifyapp.com
+```
+
+It checks health and readiness (database and storage), the security headers, that the job and
+demo-reset routes refuse a call without their secret, the demo buttons on `/sign-in` and the
+signed-out redirect, and prints `smoke: GREEN`.
+
+**By hand, ten minutes per role** ([Try the demo](#try-the-demo)):
+
+- **Owner:** Overview → a metric's list → Reports → Finance report → export it; Staff → change
+  a role; the user menu → Plan and usage, and Account & data → export the organisation.
+- **Admin:** Properties → the occupancy board → hold a free bed for a prospect → assign and check
+  in; Residents → verify an ID document; Announcements → send one and read its delivery log.
+- **Warden:** the board of their property → transfer a resident; record a notice and an exit;
+  raise a ticket and assign it.
+- **Accountant:** Billing → open a run and an invoice's PDF; record a cash payment and see it
+  allocated oldest-due-first; approve the pending payment claim; Checkout → the settlement
+  waiting for approval.
+- **Maintenance:** My work → move a ticket through its statuses, add a photo, finish a task.
+- **Resident:** the portal on a phone-width window → Home, Payments → pay dues with the simulated
+  provider → the receipt; raise a complaint; Profile → Moving out.
+
+## Run locally
+
+Requirements: Node.js 24, pnpm 9 (`corepack enable`), Python 3 (harness scripts), Docker.
+
+```bash
+scripts/init.sh        # install dependencies, activate the pre-commit gate
+pnpm db:up             # Postgres 16 in Docker on 127.0.0.1:5433 (hostel, hostel_test)
+cp .env.example .env.local   # then fill in the URLs and secrets (see Configuration)
+pnpm db:bootstrap      # create the migrator and app_rw roles (DATABASE_ADMIN_URL)
+pnpm db:migrate        # apply drizzle/ migrations as migrator (MIGRATION_DATABASE_URL)
+pnpm db:seed-demo      # the demo organisation; DEMO_MODE=true shows "Try the demo as …"
+pnpm dev               # http://localhost:3000
+pnpm demo:reset        # optional: the nightly demo reset, by hand
+```
+
+## Architecture
+
+Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
+Tailwind CSS 4 + shadcn/ui · Vitest · Playwright · AWS Amplify Hosting in Mumbai (`ap-south-1`)
+with RDS, S3, SES and EventBridge Scheduler. Every choice is justified in
+[`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md).
+
+One Next.js application with enforced layers: pages, components and route handlers are thin,
+business rules live in `src/server/<module>`, and tenant data is read and written only inside
+`withTenant`, under Postgres row-level security. [`ARCHITECTURE.md`](ARCHITECTURE.md) maps the
+code; the data model and invariants are in
+[`docs/design/04-high-level-design.md`](docs/design/04-high-level-design.md).
+
 ## How this was built
 
 Built with Claude Code, in phases, with a gate between each. The AI wrote the code; the
@@ -316,9 +425,9 @@ process decided what it was allowed to call done.
 
 1. **Design first.** Requirements, API contract, data model and decisions were written and
    approved before any feature code ([`docs/design/`](docs/design/), six documents).
-2. **A spec per feature.** Each of the 19 specs lists behaviour, edge cases and numbered
+2. **A spec per feature.** Each of the 20 specs lists behaviour, edge cases and numbered
    acceptance criteria (AC1, AC2, …), and records every open question with the decision taken.
-3. **Small tickets.** A spec is cut into tickets with dependencies (111 in all). One ticket is
+3. **Small tickets.** A spec is cut into tickets with dependencies (117 in all). One ticket is
    one slice of working behaviour: claim it, write the failing test tagged with its AC, write
    the code, commit, mark it resolved, note progress.
 4. **One definition of done.** `scripts/verify.sh` runs format, lint, types, architecture
@@ -332,55 +441,64 @@ process decided what it was allowed to call done.
    worktrees, each with its own test database, port and reserved migration numbers, then
    merged in a fixed order ([`docs/plans/PARALLEL.md`](docs/plans/PARALLEL.md)).
 
-Tests: 216 unit and integration test files (over 2,000 tests, on a real PostgreSQL, not
+Tests: 235 unit and integration test files (over 2,600 tests, on a real PostgreSQL, not
 mocks) and 15 Playwright suites, including accessibility scans and a 320 px layout.
 
 The process is [`docs/harness/METHODOLOGY.md`](docs/harness/METHODOLOGY.md); the current
 status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
 [`docs/README.md`](docs/README.md).
 
-## Stack
-
-Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
-Tailwind CSS 4 + shadcn/ui · Vitest · Playwright · AWS Amplify Hosting in Mumbai (`ap-south-1`)
-with RDS, S3, SES and EventBridge Scheduler. Every choice is justified in
-[`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md).
-
-## Run and test
-
-Requirements: Node.js 24, pnpm 9 (`corepack enable`), Python 3 (harness scripts), Docker.
-
-```bash
-scripts/init.sh        # install dependencies, activate the pre-commit gate
-pnpm db:up             # Postgres 16 in Docker on 127.0.0.1:5433 (hostel, hostel_test)
-cp .env.example .env.local   # then fill in the URLs below
-pnpm db:bootstrap      # create the migrator and app_rw roles (DATABASE_ADMIN_URL)
-pnpm db:migrate        # apply drizzle/ migrations as migrator (MIGRATION_DATABASE_URL)
-pnpm dev               # http://localhost:3000
-scripts/verify.sh      # the definition of done: prints "verify: GREEN"
-pnpm test:e2e          # Playwright on a production build (resets hostel_test first)
-```
-
-## Deploy (Stage 0, `ap-south-1`)
+## Deploy
 
 Amplify Hosting builds `main` with [`amplify.yml`](amplify.yml): install, migrate as `migrator`,
-build. Resources (created with the AWS CLI for the walking skeleton; CDK in feature `release`, TD18):
+build, and seed the demo when `DEMO_MODE=true`. Everything is in `ap-south-1` (Mumbai).
+
+**Stage 0, in place** (created with the AWS CLI for the walking skeleton, TD18):
 
 | Resource | Name | Notes |
 |---|---|---|
 | RDS PostgreSQL 16.16 | `hostel-db` (`db.t4g.micro`, 20 GB gp3, encrypted, deletion protection) | Public endpoint, TLS only (TD1); parameter group `hostel-pg16`: `rds.force_ssl=1`, TLS ≥ 1.2, connection logging |
 | Security group | `hostel-rds` | 5432 from anywhere (Amplify egress IPs aren't fixed, doc 10 §10.8.1) |
-| Secrets Manager | RDS-managed master secret; `hostel/prod/migration-url`, `hostel/prod/database-url` | URLs end in `sslmode=verify-full`; random 64-hex passwords; never in the repo or the Amplify console |
+| Secrets Manager | RDS-managed master secret; `hostel/prod/migration-url`, `hostel/prod/database-url`, `hostel/prod/better-auth-secret`, `hostel/prod/job-runner-secret` | URLs end in `sslmode=verify-full`; random 64-hex passwords; never in the repo or the Amplify console |
 | Amplify app | `hostel-management` (`d1szi60yyemdty`, `WEB_COMPUTE`, branch `main`, auto-build) | Repository connected through the Amplify GitHub App; app env var `MAIL_FROM` (not a secret) |
 | IAM role | `hostel-amplify-service` | Amplify build/SSR: read the `hostel/prod/*` secrets (incl. `hostel/prod/better-auth-secret` for feature 1), write `/aws/amplify/*` logs |
+| IAM role | `hostel-amplify-compute` | The running app: the document bucket and `ses:SendEmail`, nothing else |
+| S3 | the private document bucket | SSE-S3, public access blocked, CORS for uploads from the app origin only, versioning off (a purge must really delete, ADR-024) |
 | SES | sender identity for `MAIL_FROM`; production access requested 2026-12-07 | Account suppression list on for bounces and complaints |
 
 Roles were bootstrapped once with `scripts/db/bootstrap.ts` over verified TLS using the master
 secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file: the deployed
 bundle may not contain one). Check a deployment with `scripts/smoke.sh <url>` (AC18).
 
-To rotate an app password: `ALTER ROLE app_rw PASSWORD …` as the master user, update
-`hostel/prod/database-url`, redeploy.
+
+**Operations, defined and not yet created** (feature `release`, tickets 02 and 03; the exact
+shape of each is in [`docs/specs/release.md`](docs/specs/release.md)). Each one is shown to the
+account owner with its template and monthly cost first, and created only on their approval:
+
+| # | Resource | Purpose |
+|---|---|---|
+| R1 | Lambda `hostel-jobs-trigger` | Calls the app's job and demo-reset routes with the bearer secret ([`infra/lambda/jobs-trigger.ts`](infra/lambda/jobs-trigger.ts), no dependencies) |
+| R2 | IAM role `hostel-jobs-trigger` | Reads `hostel/prod/job-runner-secret` only |
+| R3 | Log group `/aws/lambda/hostel-jobs-trigger` | 30 days |
+| R4 | Schedule `hostel-jobs-run` | Every 5 minutes → `POST /api/jobs/run` |
+| R5 | Schedule `hostel-demo-reset` | 03:00 IST every night → `POST /api/demo/reset` |
+| R6 | IAM role `hostel-scheduler-invoke` | May invoke R1 only |
+| R7 | WAF web ACL `hostel-edge` | AWS managed rule groups and per-address rate rules in front of the Amplify app (TD6) |
+| R8 | SNS topics `hostel-alerts`, `hostel-alerts-edge` | Where alarms notify the operator |
+| R9 | CloudWatch alarms | 5xx responses, trigger errors, job backlog, database CPU, storage, connections and failed sign-ins to the database, uptime (TD15) |
+| R10 | Route 53 health check `hostel-ready` | `/api/ready` from outside, every 30 seconds |
+| R11 | Budget `hostel-monthly` | Cost alerts |
+
+Until R4 exists, jobs run when an action kicks the runner; until R5 exists, the demo is
+restored by each deployment.
+
+**Rotate a secret.** The app password: `ALTER ROLE app_rw PASSWORD …` as the master user,
+update `hostel/prod/database-url`, redeploy. The job runner's secret: put a new random value in
+`hostel/prod/job-runner-secret` and redeploy; the trigger Lambda reads it at its next cold
+start. The session secret (`hostel/prod/better-auth-secret`): replace and redeploy; everyone is
+signed out.
+
+**Restore the database.** See [Backups and recovery](#backups-and-recovery).
 
 ## Configuration
 
@@ -476,3 +594,48 @@ Local values for the compose database: `DATABASE_URL=postgres://app_rw:app_rw@12
 Tests use `hostel_test` and reset it on every run (`TEST_DATABASE_ADMIN_URL` overrides it in CI).
 
 </details>
+
+## Backups and recovery
+
+- **Database:** RDS automated backups, encrypted, with point-in-time recovery. Retention is one
+  day today: the AWS account's plan refused seven (TD19); raising it is change C1 of the release
+  spec. Targets (provisional, N10): lose at most one hour of data, be back within four hours.
+- **To restore:** restore to a point in time into a *new* instance
+  (`aws rds restore-db-instance-to-point-in-time`), check it over TLS (organisations and audit
+  rows counted), point `hostel/prod/database-url` and `hostel/prod/migration-url` at it and
+  redeploy. Nothing is restored in place. A timed restore drill is part of release ticket 02
+  and has not been run yet.
+- **Files:** the document bucket has versioning off on purpose, so that purging an organisation
+  really deletes its files (ADR-024). There is no second copy of uploaded files.
+- **Ledger, invoices and the audit trail** are append-only in the database itself (triggers
+  refuse UPDATE and DELETE), so a bug or an operator cannot rewrite history between backups.
+
+## Data export and account closure
+
+- An owner downloads the whole organisation as one zip of CSV files (the user menu → Account & data), also
+  while the organisation is read-only or closed.
+- An owner can close the account. It stays closed and recoverable for `CLOSURE_RETENTION_DAYS`
+  (30 by default) and can be reopened in that time.
+- After that a platform admin purges it: stored files are deleted, personal columns are
+  anonymised, and the ledger and audit trail are kept without personal data. Every tenant table
+  is classified for export and for purge in one registry, and a test fails when a new table is
+  not classified.
+- A retired demo organisation is purged the same way, `DEMO_RETIRED_KEEP_DAYS` after the reset
+  that retired it.
+
+## Security
+
+What is in place: tenant isolation in two layers (scoped queries with `authorize()`, and
+Postgres row-level security under a role that cannot bypass it), a foreign id answered as 404,
+sessions with optional two-step sign-in (required for owners and admins outside the demo),
+rate limits and lockouts on sign-in, an audit row for every change, private files behind
+60-second presigned links, a strict Content-Security-Policy and the usual security headers,
+secrets only in AWS Secrets Manager, and TLS to the database with pinned certificate
+authorities.
+
+What is not claimed: no compliance certification or legal review (TD14); the database endpoint
+is public, protected by TLS and credentials (TD1); the edge firewall is defined and not yet
+created (TD6); payments have only run in test mode.
+
+To report a vulnerability, open a private security advisory on the GitHub repository
+(Security → Report a vulnerability). Please don't open a public issue for it.

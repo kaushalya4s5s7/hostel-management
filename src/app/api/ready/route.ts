@@ -16,7 +16,11 @@ export const GET = route(async () => {
     return Response.json({ status: "ready", checks: readiness.checks }, { headers: noStore });
   }
   const log = await requestLogger();
-  log.warn({ err: readiness.error, reason: "READINESS_DATABASE_FAILED" }, "readiness check failed");
+  const reason =
+    readiness.checks.database === "failed"
+      ? "READINESS_DATABASE_FAILED"
+      : "READINESS_STORAGE_FAILED";
+  log.warn({ err: readiness.error, reason }, "readiness check failed");
   return Response.json(
     { status: "not_ready", checks: readiness.checks },
     { status: 503, headers: noStore },

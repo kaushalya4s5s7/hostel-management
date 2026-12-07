@@ -222,6 +222,8 @@ read_only, closed. _Avoid_: license
 
 **Demo organisation**: The seeded organisation flagged `is_demo`, used by the public demo sign-in. _Avoid_: test org, sandbox
 
+**Retired demo organisation**: A former demo organisation after a nightly reset: slug `demo-hostels-retired-<YYYYMMDD>`, memberships revoked, subscription closed; purged after `DEMO_RETIRED_KEEP_DAYS`. _Avoid_: old demo, archived demo, demo backup
+
 **Organisation export**: The zip of CSV files holding every record of an organisation, prepared for its owner and downloaded through a short-lived link. _Avoid_: backup, dump, data download
 
 **Closure**: The owner's act of closing an organisation: it becomes read-only for the owner and residents and unreachable for other staff, until it is reopened or purged. _Avoid_: delete account, cancel account, deactivate

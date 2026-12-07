@@ -2,7 +2,7 @@
 type: ticket
 id: release-04
 feature: release
-status: ready-for-agent
+status: resolved
 spec: docs/specs/release.md
 depends_on: [release-01]
 acs: [AC9, AC10]

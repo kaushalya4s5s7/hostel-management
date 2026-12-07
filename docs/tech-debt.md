@@ -6,11 +6,15 @@ item by removing it here and noting the commit in the feature's progress.md.
 
 ## Pick up here (in order)
 
-1. **Feature 0 `foundation`, Phase 4:** build the next ticket (`python3 scripts/plan.py next
-   docs/plans/foundation`), one per context with `/slice`.
-2. After the last ticket: `spec-reviewer` and `evaluator`, then the retro.
-3. Ticket `foundation-11`: RDS, secrets and the Amplify service role exist (README "Deploy");
-   the Amplify app needs the GitHub connection (console), then `scripts/smoke.sh <url>`.
+1. **Deploy `integration` to `main`** (the human's go): it carries migrations 0077 to 0083, the
+   demo reset route and the storage check of `/api/ready`. Then `scripts/smoke.sh <url>` must
+   print `smoke: GREEN` (today it is RED only on those three undeployed items).
+2. **Feature `release`** (`python3 scripts/plan.py next docs/plans/release`): tickets 02 and 03
+   create AWS resources R1 to R11 and changes C1 to C5; each is shown to the human with its
+   template and monthly cost and created only on their approval. The trigger Lambda's code is
+   ready (`infra/lambda/jobs-trigger.ts`).
+3. Ticket 05 (live end-to-end suite) and 06 (reviews, `v1.0.0`) need the deploy and tickets 02
+   and 03.
 
 ## Deferred by design (each has a trigger)
 
@@ -104,3 +108,5 @@ item by removing it here and noting the commit in the feature's progress.md.
 | TD142 | `payDuesOnline` (the startOnlinePayment action) is not appended to `tests/db/isolation-and-audit.test.ts`; payments' own tests cover its foreign-invoice refusal | Covered in payments tests | A change to the action | `tests/db/portal-isolation.test.ts` |
 | TD163 | The demo seed has no occupancy batch, and an opening payment draws a receipt number from the gap-free receipt sequence although nothing is mailed | A receipt exists for imported deposits, never sent | Counsel or auditor asks that imported money carries no receipt | `src/server/imports/occupancy-kind.ts` |
 | TD164 | The demo seed is not the same twice: the payments seed takes its two "story" residents in id order (random UUIDs), so which resident pays in full, the number of adjustments and of settlement payments vary by one or two between seeds | After a nightly reset the demo's figures differ slightly from the day before; a screenshot in the README may not match | When a demo script or e2e check needs exact figures: order the seed's residents by name | `src/server/payments/demo.ts` |
+| TD170 | Mail is sent from a verified email-address identity, not a domain with DKIM and DMARC | Deliverability depends on the mailbox provider; some receivers mark it as spam | When a domain is owned: verify it in SES, publish DKIM and DMARC, switch `MAIL_FROM` | `MAIL_FROM`, ADR-027 |
+| TD171 | A retired demo organisation keeps its rows (ledger, invoices, audit) for `DEMO_RETIRED_KEEP_DAYS`, and after its purge the anonymised rows stay for good: one more organisation every night | The organisations table and the job runner's walk (TD82) grow by one a day | When the runner's walk passes a few hundred organisations: skip purged organisations in the walk, or archive purged demo rows | `src/server/demo/index.ts`, `src/server/platform/purge.ts` |

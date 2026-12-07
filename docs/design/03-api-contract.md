@@ -200,7 +200,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | Method + path | Auth | Purpose | Responses |
 |---|---|---|---|
 | `GET /api/health` | none | Liveness, no dependencies | 200 `{"status":"ok"}` |
-| `GET /api/ready` | none | DB + storage reachable | 200 `{"status":"ready","checks":{…}}`, 503 with the failed check |
+| `GET /api/ready` | none | Database (`select 1`) and file storage (a one-byte write under the nil organisation's key, trusted for 60 s) reachable, each within 3 s | 200 `{"status":"ready","checks":{"database":"ok","storage":"ok"}}`; 503 `{"status":"not_ready","checks":{…}}` with the failed check `"failed"`, the cause only in the log |
 | `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
 | `POST /api/webhooks/payments/:provider` | provider signature (HMAC on the raw body) | Payment events; only the provider `PAYMENT_PROVIDER` selects is live | 200 `{"status":"applied"\|"no_change"\|"duplicate"\|"ignored"}`, 400 (malformed, or over 64 KB), 401 (bad or missing signature; nothing stored), 404 (unknown or unselected provider), 405 |
 | `GET /api/receipts/:paymentId/pdf?org=<slug>` | session + `authorize(ledger.view)` on the payment's property (staff), or the payment's own resident | 302 to a 60 s presigned attachment `RCT-000123.pdf` (rendered once from the snapshot; a reversed payment has its own REVERSED PDF) | 302; 404 for anything unauthorised or without a receipt, the same body each time; 503 `INTERNAL` when storing failed |

@@ -19,25 +19,60 @@ describe("GET /api/ready", () => {
 
   // AC4
   it("returns 200 with checks.database ok when the database answers", async () => {
-    checkReadiness.mockResolvedValue({ ready: true, checks: { database: "ok" } });
+    checkReadiness.mockResolvedValue({
+      ready: true,
+      checks: { database: "ok", storage: "ok" },
+    });
     const response = await GET(request, routeContext);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "ready", checks: { database: "ok" } });
+    expect(await response.json()).toEqual({
+      status: "ready",
+      checks: { database: "ok", storage: "ok" },
+    });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   // AC4
   it("returns 503 with checks.database failed, without the error text", async () => {
     const error = new Error("connect ECONNREFUSED 10.1.2.3:5432 password authentication failed");
-    checkReadiness.mockResolvedValue({ ready: false, checks: { database: "failed" }, error });
+    checkReadiness.mockResolvedValue({
+      ready: false,
+      checks: { database: "failed", storage: "ok" },
+      error,
+    });
     const response = await GET(request, routeContext);
     expect(response.status).toBe(503);
     const text = await response.text();
-    expect(JSON.parse(text)).toEqual({ status: "not_ready", checks: { database: "failed" } });
+    expect(JSON.parse(text)).toEqual({
+      status: "not_ready",
+      checks: { database: "failed", storage: "ok" },
+    });
     expect(text).not.toMatch(/ECONNREFUSED|10\.1\.2\.3|password/);
     // The detail goes to the log only.
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ err: error, reason: "READINESS_DATABASE_FAILED" }),
+      expect.any(String),
+    );
+  });
+
+  // release AC10: storage is a dependency too.
+  it("returns 503 with checks.storage failed when only the storage check fails", async () => {
+    const error = new Error("AccessDenied: arn:aws:s3:::bucket-name");
+    checkReadiness.mockResolvedValue({
+      ready: false,
+      checks: { database: "ok", storage: "failed" },
+      error,
+    });
+    const response = await GET(request, routeContext);
+    expect(response.status).toBe(503);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({
+      status: "not_ready",
+      checks: { database: "ok", storage: "failed" },
+    });
+    expect(text).not.toMatch(/AccessDenied|bucket-name/);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: error, reason: "READINESS_STORAGE_FAILED" }),
       expect.any(String),
     );
   });
