@@ -8,6 +8,7 @@ import { session } from "../db/schema";
 import { AppError } from "../errors";
 import { requestLogger, type Logger } from "../logger";
 import { auth } from "./auth";
+import { isDemoAccount } from "./demo";
 
 /** One of the user's active sessions, as the account security page shows it (no token). */
 export interface SessionSummary {
@@ -35,8 +36,16 @@ interface Deps {
   logger?: Logger;
 }
 
-/** The user's sessions that have not expired (nor passed a privileged cap), newest use first. */
-export async function listUserSessions(userId: string, deps: Deps = {}): Promise<SessionSummary[]> {
+/**
+ * The user's sessions that have not expired (nor passed a privileged cap), newest use first.
+ * `onlySessionId` narrows the list to that one session: a shared demo account sees only the
+ * visitor's own, never other visitors' devices and addresses (`accountSessionScope`).
+ */
+export async function listUserSessions(
+  userId: string,
+  deps: Deps = {},
+  onlySessionId?: string,
+): Promise<SessionSummary[]> {
   const database = deps.database ?? db();
   const now = (deps.clock ?? systemClock).now();
   return database
@@ -52,6 +61,7 @@ export async function listUserSessions(userId: string, deps: Deps = {}): Promise
     .where(
       and(
         eq(session.userId, userId),
+        onlySessionId === undefined ? undefined : eq(session.id, onlySessionId),
         gt(session.expiresAt, now),
         or(isNull(session.absoluteExpiresAt), gt(session.absoluteExpiresAt, now)),
       ),
@@ -62,9 +72,18 @@ export async function listUserSessions(userId: string, deps: Deps = {}): Promise
 /**
  * Ends one of the user's own sessions by deleting its row (ADR-004: revocation = delete); the
  * next request with that cookie is signed out. Another user's session id is `NOT_FOUND`, the
- * same as one that doesn't exist. Logged as `auth.session_revoked` (no token).
+ * same as one that doesn't exist, and so is any session but `onlySessionId` when given (a demo
+ * account ends only the visitor's own). Logged as `auth.session_revoked` (no token).
  */
-export async function endSession(userId: string, sessionId: string, deps: Deps = {}) {
+export async function endSession(
+  userId: string,
+  sessionId: string,
+  deps: Deps = {},
+  onlySessionId?: string,
+) {
+  if (onlySessionId !== undefined && sessionId !== onlySessionId) {
+    throw new AppError("NOT_FOUND", "That session no longer exists.");
+  }
   const database = deps.database ?? db();
   const deleted = await database
     .delete(session)
@@ -75,4 +94,16 @@ export async function endSession(userId: string, sessionId: string, deps: Deps =
     { reason: "auth.session_revoked", userId },
     "session ended by the user",
   );
+}
+
+/**
+ * Which of a user's sessions the account page may show and end: all of them, or only the
+ * current one for a shared demo account (ADR-021).
+ */
+export async function accountSessionScope(
+  userId: string,
+  currentSessionId: string,
+  deps: Deps = {},
+): Promise<string | undefined> {
+  return (await isDemoAccount(deps.database ?? db(), userId)) ? currentSessionId : undefined;
 }

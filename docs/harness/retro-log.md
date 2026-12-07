@@ -467,3 +467,10 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   (where Better Auth's `getIP` already normalises) calls the raw `throttleKey`, plus a DB test of
   one /64 sharing a bucket at acceptance. Rule: a security fix found in review goes into the
   shared helper, not the call site, so siblings inherit it.
+### R49: an e2e build failed on a type error that the unit run never saw
+- **Problem (identity-and-access-10):** the new db tests and the e2e spec passed `execFile` an
+  `env` object without `NODE_ENV`; Vitest ran them fine (it doesn't type-check), and the first
+  `pnpm playwright test` spent a full `next build` only to stop at "Failed to type check".
+- **Permanent fix:** none needed beyond the habit, already implied by verify's order: run
+  `pnpm typecheck` (seconds) before an e2e run whenever a test file changed. Typed `process.env`
+  needs `NODE_ENV` in any literal `env` passed to a child process.

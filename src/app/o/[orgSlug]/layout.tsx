@@ -19,6 +19,7 @@ export default async function OrganizationLayout({
   return (
     <ManagementFrame
       orgName={ctx.orgName}
+      isDemo={ctx.isDemo}
       roleLabel={ORG_ROLE_LABELS[ctx.role]}
       items={managementNav(ctx.orgSlug, (permission) => roleAllows(ctx.role, permission))}
       user={user}

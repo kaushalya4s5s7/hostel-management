@@ -19,6 +19,8 @@ its folder.
 | End-to-end (builds the app; database up) | `pnpm test:e2e` |
 | Parallel worktree (own test DB and port, retro R24) | `export TEST_DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel_wt_a_test E2E_PORT=3110` (database created once with `createdb`) |
 | Run the app | `pnpm dev` → `http://localhost:3000` |
+| Demo organisation (seed or restore; `DEMO_MODE=true` shows "Try the demo as …") | `pnpm db:seed-demo` |
+| Give an existing verified account a platform role | `pnpm platform:grant <email> platform_admin\|support_operator` |
 | What's planned / next ticket | `python3 scripts/plan.py status` / `python3 scripts/plan.py next docs/plans/<feature>` |
 
 ## Where things are

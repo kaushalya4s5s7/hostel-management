@@ -62,6 +62,11 @@ const schema = z
     // Invitation acceptance attempts per client address and window (stored in the database).
     INVITE_ACCEPT_MAX_ATTEMPTS: positiveInt.default(10),
     INVITE_ACCEPT_WINDOW_MINUTES: positiveInt.default(15),
+    // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
+    DEMO_MODE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

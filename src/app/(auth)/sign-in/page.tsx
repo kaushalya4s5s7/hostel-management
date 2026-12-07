@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { DemoSignIn } from "@/components/auth/demo-sign-in";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { safeNextPath } from "@/lib/next-path";
+import { DEMO_ROLES, demoModeEnabled } from "@/server/identity";
 import { rememberPendingVerificationAction } from "../pending-email-actions";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -11,7 +13,11 @@ const NOTICES: Record<string, string> = {
   "signed-out": "You have been signed out.",
 };
 
-/** Sign-in (AC4). `next` is honoured only when it is a path on this site. */
+/**
+ * Sign-in (AC4). `next` is honoured only when it is a path on this site. With DEMO_MODE=true it
+ * also offers one-click demo accounts (AC18). Rendered per request (it reads search params), so
+ * DEMO_MODE is read at run time, not at build.
+ */
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const params = await searchParams;
   const next = safeNextPath(typeof params.next === "string" ? params.next : null);
@@ -26,6 +32,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           rememberUnverified={rememberPendingVerificationAction}
         />
       </div>
+      {demoModeEnabled() ? (
+        <div className="mt-10 border-t pt-8">
+          <DemoSignIn roles={DEMO_ROLES} />
+        </div>
+      ) : null}
     </>
   );
 }

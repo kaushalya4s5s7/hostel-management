@@ -1,18 +1,22 @@
 import "server-only";
-import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import {
   APIError,
+  createAuthEndpoint,
   createAuthMiddleware,
   getIP,
   getSessionFromCtx,
   isAPIError,
 } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { emailOTP, twoFactor } from "better-auth/plugins";
+import { z } from "zod";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
+import { ORG_ROLES } from "@/lib/roles";
 import { sanitizeErrorMessage } from "@/lib/redact";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
@@ -25,6 +29,7 @@ import { checkPassword } from "./password";
 import { mfaStatus, recordMfaChange, userHasMfa } from "./mfa";
 import { TOTP_ISSUER } from "./totp-setup";
 import { isPrivilegedUser } from "./privileged";
+import { DEMO_SITE, findDemoAccount, isDemoAccount, isDemoEmail, type DemoSite } from "./demo";
 import { clearThrottle, hitThrottle, pruneThrottles, throttleKey } from "./throttle";
 
 /**
@@ -58,7 +63,9 @@ export type AuthConfig = Pick<
   | "SIGN_IN_MAX_PER_IP"
   | "MFA_MAX_FAILURES"
   | "MFA_LOCKOUT_MINUTES"
->;
+> &
+  // Optional so existing callers keep the default: the demo sign-in is off (404).
+  Partial<Pick<Env, "DEMO_MODE">>;
 
 export interface AuthDependencies {
   database: Database;
@@ -70,6 +77,8 @@ export interface AuthDependencies {
   logger?: Logger;
   /** Runs a task after the response; defaults to `afterResponse`. */
   runInBackground?: (task: Promise<unknown>) => void;
+  /** The demo organisation the one-click sign-in opens; tests use their own. */
+  demoSite?: DemoSite;
 }
 
 /**
@@ -148,6 +157,30 @@ const CODE_FAILURES: readonly string[] = ["INVALID_OTP", "OTP_EXPIRED", "TOO_MAN
 
 const ALLOWED_CODE_TYPES: readonly string[] = ["email-verification", "forget-password"];
 
+/** "Try the demo as …" (AC18): a session for a seeded demo account, only when DEMO_MODE=true. */
+export const DEMO_SIGN_IN_PATH = "/demo/sign-in";
+
+/**
+ * What a demo account may not do (ADR-021, KD9): everyone who clicks "Try the demo as …" shares
+ * the account, so these would change what the next visitor gets, or show and end their
+ * sessions: the password, enrolling two-step sign-in (it would lock the others out), the
+ * profile, and the session list and its "sign out everywhere". Answered FORBIDDEN. Changing
+ * the email isn't offered to anyone (DISABLED_PATHS). A reset code is never sent to a demo
+ * account (`sendVerificationOTP` below).
+ */
+export const DEMO_REFUSED_PATHS: readonly string[] = [
+  "/change-password",
+  "/set-password",
+  "/two-factor/enable",
+  "/update-user",
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/unlink-account",
+  "/delete-user",
+];
+
 const VERIFY_TOTP_PATH = "/two-factor/verify-totp";
 const VERIFY_BACKUP_CODE_PATH = "/two-factor/verify-backup-code";
 const DISABLE_MFA_PATH = "/two-factor/disable";
@@ -195,6 +228,7 @@ export function createAuth({
   clock = systemClock,
   logger: parentLogger,
   runInBackground = afterResponse,
+  demoSite = DEMO_SITE,
 }: AuthDependencies) {
   const log = () => requestLogger(parentLogger);
   const signInRule = {
@@ -370,6 +404,74 @@ export function createAuth({
     return true;
   };
 
+  /**
+   * Refuses DEMO_REFUSED_PATHS for a signed-in demo account. One extra query, and only on those
+   * endpoints; the session is the one the endpoint reuses.
+   */
+  async function refuseForDemoAccount(
+    ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ): Promise<void> {
+    if (!ctx.headers?.get("cookie")?.includes("session_token")) return;
+    const current = await getSessionFromCtx(ctx);
+    if (!current || !(await isDemoAccount(database, current.user.id))) return;
+    (await log()).info(
+      { reason: "auth.demo_refused", userId: current.user.id, path: ctx.path },
+      "refused for a demo account",
+    );
+    throw new APIError("FORBIDDEN", {
+      code: "FORBIDDEN",
+      message: "Demo accounts are shared by every visitor, so this can't be changed here.",
+    });
+  }
+
+  /**
+   * "Try the demo as <role>" (AC18, ADR-017): with DEMO_MODE=true, a session for the seeded
+   * demo account of that role, created by the library (so the session hooks, the privileged
+   * cap and the cookie attributes are the usual ones) without a password: the accounts' own
+   * passwords are random and unknown. Anything else is 404, the same as with DEMO_MODE off:
+   * the role isn't one, or the account isn't in its seeded state (see `findDemoAccount`; it
+   * never opens an account with a second factor). Rate limited per client address like
+   * sign-in (`rateLimit.customRules`).
+   */
+  const demoSignIn = createAuthEndpoint(
+    DEMO_SIGN_IN_PATH,
+    { method: "POST", body: z.object({ role: z.unknown() }) },
+    async (ctx) => {
+      if (!config.DEMO_MODE) throw new APIError("NOT_FOUND");
+      const role = z.enum(ORG_ROLES).safeParse(ctx.body.role);
+      if (!role.success) {
+        throw new APIError("BAD_REQUEST", {
+          code: "VALIDATION_FAILED",
+          message: "Choose one of the demo roles.",
+        });
+      }
+      const found = await findDemoAccount(database, role.data, demoSite);
+      const user = found ? await ctx.context.internalAdapter.findUserById(found.userId) : null;
+      if (!user) {
+        (await log()).warn(
+          { reason: "auth.demo_unavailable", role: role.data },
+          "demo account not in its seeded state",
+        );
+        throw new APIError("NOT_FOUND", {
+          code: "NOT_FOUND",
+          message: "This demo account isn't available right now. Try again later.",
+        });
+      }
+      const session = await ctx.context.internalAdapter.createSession(user.id);
+      if (!session) throw new APIError("INTERNAL_SERVER_ERROR");
+      await setSessionCookie(ctx, { session, user });
+      (await log()).info(
+        { reason: "auth.signed_in", method: "demo", userId: user.id },
+        "signed in",
+      );
+      return ctx.json({ ok: true });
+    },
+  );
+  const demoPlugin = {
+    id: "hostel-demo-sign-in",
+    endpoints: { demoSignIn },
+  } satisfies BetterAuthPlugin;
+
   const policy = createAuthMiddleware(async (ctx) => {
     // A route with a parameter can't be listed in `disabledPaths` (see DISABLED_PATHS). The
     // code check stays callable from the server (no request), for `checkResetPassword` only.
@@ -382,6 +484,8 @@ export function createAuth({
     if (ctx.path !== GET_SESSION_PATH && ctx.headers?.get("cookie")?.includes("session_token")) {
       if (await endIfPastCap(ctx, await getSessionFromCtx(ctx))) ctx.context.session = null;
     }
+
+    if (DEMO_REFUSED_PATHS.includes(ctx.path)) await refuseForDemoAccount(ctx);
 
     const body = ctx.body as Record<string, unknown> | undefined;
     if (!body || typeof body !== "object") return;
@@ -603,6 +707,11 @@ export function createAuth({
           window: config.SIGN_IN_WINDOW_MINUTES * 60,
           max: config.SIGN_IN_MAX_PER_IP,
         },
+        // The one-click demo sign-in gets the same per-address limit (ticket note).
+        [DEMO_SIGN_IN_PATH]: {
+          window: config.SIGN_IN_WINDOW_MINUTES * 60,
+          max: config.SIGN_IN_MAX_PER_IP,
+        },
       },
     },
     advanced: {
@@ -642,9 +751,18 @@ export function createAuth({
             await sendCode({ email, code: otp, purpose: type });
           } else if (type === "forget-password") {
             // A reset code goes out only for a real account: awaiting the mailer would make
-            // that response slower than an unknown email's, telling them apart (AC5).
+            // that response slower than an unknown email's, telling them apart (AC5). For the
+            // same reason the demo check happens after the response: a demo account's password
+            // is never reset (ADR-021), so its code is never sent anywhere, captured mail
+            // included, where a visitor could read it.
             runInBackground(
-              sendCode({ email, code: otp, purpose: type }).catch(async () => {
+              (async () => {
+                if (await isDemoEmail(database, email)) {
+                  (await log()).info({ reason: "auth.demo_refused", scope: "reset" }, "no reset");
+                  return;
+                }
+                await sendCode({ email, code: otp, purpose: type });
+              })().catch(async () => {
                 (await log()).error({ reason: "mail.send_failed" }, "reset code not sent");
               }),
             );
@@ -668,6 +786,7 @@ export function createAuth({
           durationSeconds: config.MFA_LOCKOUT_MINUTES * 60,
         },
       }),
+      demoPlugin,
       // Must stay last: it copies Set-Cookie from auth calls made in server actions.
       nextCookies(),
     ],

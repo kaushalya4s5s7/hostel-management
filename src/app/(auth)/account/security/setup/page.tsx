@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MfaSetup } from "@/components/auth/mfa-setup";
 import { safeNextPath, signInPath } from "@/lib/next-path";
-import { currentSession, userMfaStatus } from "@/server/identity";
+import { currentSession, userIsDemoAccount, userMfaStatus } from "@/server/identity";
 import { totpSetupAction } from "./actions";
 
 export const metadata: Metadata = { title: "Set up two-step sign-in" };
@@ -21,7 +21,10 @@ export default async function MfaSetupPage({ searchParams }: PageProps<"/account
   const current = await currentSession();
   if (!current) redirect(signInPath(next ? `${PAGE}?next=${encodeURIComponent(next)}` : PAGE));
   if (!current.user.emailVerified) redirect("/verify-email");
-  const { enabled, required } = await userMfaStatus(current.user.id);
+  const [{ enabled, required }, demo] = await Promise.all([
+    userMfaStatus(current.user.id),
+    userIsDemoAccount(current.user.id),
+  ]);
   const destination = next ?? "/orgs";
 
   return (
@@ -29,7 +32,18 @@ export default async function MfaSetupPage({ searchParams }: PageProps<"/account
       <h1 className="font-heading text-3xl font-semibold tracking-tight">
         Set up two-step sign-in
       </h1>
-      {enabled ? (
+      {demo && !enabled ? (
+        // KD9: enrolling would lock every other visitor out of the shared account.
+        <div className="mt-6 flex flex-col gap-4">
+          <p>
+            This is a shared demo account, so two-step sign-in can&apos;t be set up on it. Sign up
+            for your own organisation to try it.
+          </p>
+          <Link href={destination} className="text-primary underline underline-offset-4">
+            Continue
+          </Link>
+        </div>
+      ) : enabled ? (
         <div className="mt-6 flex flex-col gap-4">
           <p>Two-step sign-in is on for your account.</p>
           <Link href={destination} className="text-primary underline underline-offset-4">

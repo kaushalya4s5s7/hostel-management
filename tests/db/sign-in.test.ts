@@ -56,8 +56,26 @@ const logger = createLogger({
     },
   },
 });
-const auth = createAuth({ database, config, sendCode, logger });
-const otherAuth = createAuth({ database: otherDatabase, config, sendCode, logger });
+/**
+ * Reset codes are mailed after the response (AC5 timing), once the background task has checked
+ * the account isn't a shared demo account (identity-and-access-10); tests wait for those tasks
+ * before looking for the code.
+ */
+const background: Promise<unknown>[] = [];
+const runInBackground = (task: Promise<unknown>) => {
+  background.push(task);
+};
+async function backgroundDone(): Promise<void> {
+  await Promise.allSettled(background.splice(0));
+}
+const auth = createAuth({ database, config, sendCode, logger, runInBackground });
+const otherAuth = createAuth({
+  database: otherDatabase,
+  config,
+  sendCode,
+  logger,
+  runInBackground,
+});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -558,8 +576,11 @@ describe("account security: the user's sessions", () => {
 });
 
 describe("password reset by email code (AC5)", () => {
-  const requestReset = (email: string, ip: string) =>
-    post(auth, "/email-otp/request-password-reset", { email }, ip);
+  const requestReset = async (email: string, ip: string) => {
+    const response = await post(auth, "/email-otp/request-password-reset", { email }, ip);
+    await backgroundDone();
+    return response;
+  };
   const reset = (email: string, otp: string, password: string, ip: string) =>
     post(auth, "/email-otp/reset-password", { email, otp, password }, ip);
 
@@ -587,7 +608,13 @@ describe("password reset by email code (AC5)", () => {
       sent.push(message);
       await mailerDone;
     };
-    const slowAuth = createAuth({ database, config, sendCode: slowMailer, logger });
+    const slowAuth = createAuth({
+      database,
+      config,
+      sendCode: slowMailer,
+      logger,
+      runInBackground,
+    });
     const email = freshEmail();
     await createUser(email);
     const timedOut = new Promise<"timed out">((resolve) =>
@@ -600,6 +627,7 @@ describe("password reset by email code (AC5)", () => {
     release();
     expect(response).not.toBe("timed out");
     expect((response as Response).status).toBe(200);
+    await backgroundDone();
     expect(lastCodeFor(email, "forget-password")).toMatch(/^[0-9]{6}$/);
   });
 

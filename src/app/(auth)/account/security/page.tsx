@@ -6,7 +6,12 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { signInPath } from "@/lib/next-path";
 import { deviceLabel } from "@/lib/device";
-import { currentSession, listUserSessions, userMfaStatus } from "@/server/identity";
+import {
+  accountSessionScope,
+  currentSession,
+  listUserSessions,
+  userMfaStatus,
+} from "@/server/identity";
 import { endSessionAction } from "./actions";
 
 export const metadata: Metadata = { title: "Account security" };
@@ -27,8 +32,11 @@ const when = new Intl.DateTimeFormat("en-IN", {
 export default async function AccountSecurityPage() {
   const current = await currentSession();
   if (!current) redirect(signInPath(PAGE));
+  // A shared demo account shows only this visitor's session (ADR-021).
+  const only = await accountSessionScope(current.user.id, current.session.id);
+  const demo = only !== undefined;
   const [sessions, mfa] = await Promise.all([
-    listUserSessions(current.user.id),
+    listUserSessions(current.user.id, {}, only),
     userMfaStatus(current.user.id),
   ]);
 
@@ -52,6 +60,11 @@ export default async function AccountSecurityPage() {
               <DisableMfaForm />
             )}
           </>
+        ) : demo ? (
+          <p>
+            Off. This is a shared demo account, so two-step sign-in and the password can&apos;t be
+            changed here.
+          </p>
         ) : (
           <>
             <p>Off: signing in asks only for your password.</p>

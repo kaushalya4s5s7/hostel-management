@@ -48,12 +48,14 @@ export function statusOf(code: ErrorCode): number {
 /** An expected failure with a user-facing, plain-language message (PRD §11). */
 export class AppError extends Error {
   override name = "AppError";
-  constructor(
-    readonly code: ErrorCode,
-    message: string,
-    readonly fieldErrors?: FieldErrors,
-  ) {
+  // Plain fields, not parameter properties: the command-line scripts run this file with Node's
+  // type stripping, which accepts only erasable syntax (scripts/ts-paths.mjs).
+  readonly code: ErrorCode;
+  readonly fieldErrors?: FieldErrors;
+  constructor(code: ErrorCode, message: string, fieldErrors?: FieldErrors) {
     super(message);
+    this.code = code;
+    this.fieldErrors = fieldErrors;
   }
 }
 
