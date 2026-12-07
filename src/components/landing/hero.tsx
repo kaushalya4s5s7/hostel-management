@@ -31,12 +31,15 @@ export function Hero() {
             <p className="text-sm font-medium text-white/90">Hostel and PG operations</p>
             <h1
               id="hero-heading"
-              className="font-display text-[clamp(2.75rem,6vw,5.25rem)] leading-[0.98] font-normal tracking-[-0.025em] text-balance"
+              className="font-heading text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance"
             >
               <span className="ld-rise ld-rise-2 block">
                 Every bed, every resident, every rupee,
               </span>
-              <span className="ld-rise ld-rise-3 block italic">finally in one place.</span>
+              {/* The one serif line of the page: the display face, italic, as its own line. */}
+              <span className="ld-rise ld-rise-3 block font-display text-[1.12em] font-normal tracking-[-0.01em] italic">
+                finally in one place.
+              </span>
             </h1>
             <h2 className="max-w-[34rem] font-sans text-lg leading-snug font-normal tracking-normal sm:text-xl">
               Know which bed is free, who owes rent and what needs fixing.

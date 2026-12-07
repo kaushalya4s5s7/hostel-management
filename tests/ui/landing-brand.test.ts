@@ -20,7 +20,13 @@ describe("landing", () => {
     const { occupied, total } = floorCounts();
     expect([occupied, total]).toEqual([12, 16]);
     expect(read("components/landing/hero.tsx")).toContain("Know which bed is free");
-    expect(read("components/landing/hero.tsx")).toMatch(/<h1[^>]*font-display/s);
+    const hero = read("components/landing/hero.tsx");
+    expect(hero).toMatch(/<h1[^>]*font-heading/s);
+    // One serif line, italic, as its own line.
+    expect(hero.match(/font-display/g)).toHaveLength(1);
+    expect(hero).toMatch(
+      /<span className="[^"]*font-display[^"]*italic[^"]*">\s*finally in one place\./,
+    );
   });
 
   it("the photo band holds three captioned photographs (AC5)", () => {
@@ -45,7 +51,7 @@ describe("landing", () => {
     const footer = read("components/landing/site-footer.tsx");
     // The word is a CSS pseudo-element: decorative text a scanner cannot flag.
     expect(footer).toMatch(
-      /aria-hidden="true"[\s\S]*font-display[\s\S]*before:content-\['Jostel'\]/,
+      /aria-hidden="true"[\s\S]*font-heading[\s\S]*before:content-\['Jostel'\]/,
     );
     expect(footer).toContain("--ld-brass");
   });

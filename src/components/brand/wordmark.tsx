@@ -31,7 +31,9 @@ export function Wordmark({ href = "/", className }: { href?: string | null; clas
   const content = (
     <>
       <WordmarkMark className="size-7" />
-      <span className="font-display text-[1.65rem] leading-none tracking-tight">Jostel</span>
+      <span className="font-heading text-[1.35rem] leading-none font-semibold tracking-[-0.03em]">
+        Jostel
+      </span>
     </>
   );
   const classes = cn("inline-flex items-center gap-2.5 rounded-lg", className);

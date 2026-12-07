@@ -276,6 +276,14 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 
 </details>
 
+### Typeface
+
+The interface asks for **Gellix** first and uses it where it is installed on the reader's
+computer; no Gellix font file is shipped or stored in this repository (it is a commercial
+typeface, used here for the demo only). Everyone else sees **Figtree** (SIL Open Font Licence),
+which is self-hosted. Instrument Serif appears on two italic lines only: the landing hero and the
+sign-in photograph.
+
 ## Key decisions
 
 All 28 decisions, with the alternatives rejected, are in

@@ -31,7 +31,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
             stays in view however long the form is. */}
         <div className="relative flex h-full flex-col justify-between px-10 py-6 lg:sticky lg:top-0 lg:h-dvh lg:w-1/2 lg:justify-start lg:px-14 lg:py-10">
           <Wordmark className="text-white" />
-          <p className="hidden max-w-[16ch] font-display text-[clamp(2.25rem,4.2vw,4rem)] leading-[1.04] tracking-[-0.01em] text-balance lg:my-auto lg:block">
+          <p className="hidden max-w-[16ch] font-display text-[clamp(2.25rem,4.2vw,4rem)] leading-[1.04] tracking-[-0.01em] text-balance italic lg:my-auto lg:block">
             Every bed, every resident, in one place.
           </p>
           {/* From 1024 px the theme switch lives here, under the line, not in the form card. */}

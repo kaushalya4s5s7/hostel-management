@@ -27,21 +27,24 @@ describe("one type system (AC1)", () => {
   }
 
   // brand-jostel AC3: the landing hero's second line may be italic (display face, whole line).
-  it("has no italic utility class outside the landing hero", () => {
+  // The display serif is italic on exactly two lines: the landing hero and the auth photograph.
+  it("has no italic utility class outside the landing hero and the auth photograph", () => {
     const hits = files
       .filter((file) => /(^|[\s"'`:])italic(?=[\s"'`])/.test(readFileSync(file, "utf8")))
       .filter(
         (file) =>
           !file.endsWith(join("components", "landing", "hero.tsx")) &&
+          !file.endsWith(join("app", "(auth)", "layout.tsx")) &&
           !file.endsWith(join("app", "layout.tsx")), // the font loader names the style
       );
     expect(hits).toEqual([]);
   });
 
-  it("loads both families once, in the root layout", () => {
+  it("loads one sans and the display serif once, in the root layout", () => {
     const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
-    expect(layout).toContain("Instrument_Sans");
-    expect(layout).toContain("Bricolage_Grotesque");
+    expect(layout).toContain("Figtree");
+    expect(layout).not.toContain("Bricolage_Grotesque");
+    expect(layout).not.toContain("Instrument_Sans");
     expect(layout).toContain("Instrument_Serif");
     const loaders = files.filter((file) => readFileSync(file, "utf8").includes("next/font/google"));
     expect(loaders).toEqual([join(root, "app/layout.tsx")]);
@@ -49,8 +52,11 @@ describe("one type system (AC1)", () => {
 
   it("points the font tokens at them and styles headings with the heading font", () => {
     const css = readFileSync(join(root, "app/globals.css"), "utf8");
-    expect(css).toMatch(/--font-sans:\s*var\(--font-sans-src\)/);
-    expect(css).toMatch(/--font-heading:\s*var\(--font-heading-src\)/);
+    // Gellix where it is installed, the shipped sans otherwise; headings use the same family.
+    expect(css).toMatch(/--font-sans:\s*"Gellix",\s*"Gellix-TRIAL",\s*var\(--font-sans-src\)/);
+    expect(css).toMatch(/--font-heading:\s*var\(--font-sans\)/);
+    // No font file of Gellix is shipped: it is a local family name only.
+    expect(css).not.toMatch(/@font-face/);
     expect(css).toMatch(
       /h1,\s*h2,\s*h3,\s*\.font-heading\s*\{[^}]*font-family:\s*var\(--font-heading\)/,
     );

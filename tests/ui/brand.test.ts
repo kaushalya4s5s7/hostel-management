@@ -70,9 +70,7 @@ describe("the display face (AC3)", () => {
 
   it("the signed-in app never uses it", () => {
     const allowed = [
-      "components/landing/",
-      "components/brand/",
-      "app/page.tsx",
+      "components/landing/hero.tsx",
       "app/globals.css",
       "app/layout.tsx",
       // The auth pages' photograph panel is a public brand surface, not the signed-in app.

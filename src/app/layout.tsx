@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Instrument_Sans, Instrument_Serif } from "next/font/google";
+import { Figtree, Instrument_Serif } from "next/font/google";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -7,22 +7,17 @@ import { Toaster } from "@/components/ui/toast";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 
-// One type system (app-redesign AC1). Self-hosted at build time by next/font: no request to
-// Google at runtime (CSP font-src 'self').
-const instrumentSans = Instrument_Sans({
+// One sans for text and headings. Gellix is named first in the stack (globals.css) and is used
+// where it is installed on the reader's machine; its files are not shipped (the foundry's trial
+// is for personal use). Figtree is the fallback everyone else sees, self-hosted at build time by
+// next/font: no request to Google at runtime (CSP font-src 'self').
+const figtree = Figtree({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-sans-src",
 });
 
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin"],
-  display: "swap",
-  axes: ["opsz"],
-  variable: "--font-heading-src",
-});
-
-// The display face: the wordmark and the landing page's large type only (brand-jostel AC3).
+// The display face: a few italic lines only (the landing hero and the auth photograph).
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
@@ -55,7 +50,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en-IN"
       // next-themes sets the theme class before React hydrates.
       suppressHydrationWarning
-      className={`${instrumentSans.variable} ${bricolage.variable} ${instrumentSerif.variable}`}
+      className={`${figtree.variable} ${instrumentSerif.variable}`}
     >
       <body className="flex min-h-dvh flex-col">
         <a

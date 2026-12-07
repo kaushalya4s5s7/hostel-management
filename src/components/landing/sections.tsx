@@ -18,7 +18,7 @@ function Heading({
       <SectionLabel>{label}</SectionLabel>
       <h2
         id={id}
-        className="mt-4 max-w-[22ch] font-display text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-normal tracking-[-0.02em] text-balance"
+        className="mt-4 max-w-[22ch] font-heading text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance"
       >
         {children}
       </h2>
@@ -58,7 +58,7 @@ export function HowItWorks() {
           <li key={step.title}>
             <span
               aria-hidden="true"
-              className="font-display text-7xl leading-none font-normal text-[var(--ld-brass)]"
+              className="font-heading text-7xl leading-none font-medium text-[var(--ld-brass)]"
             >
               {index + 1}
             </span>
@@ -182,7 +182,7 @@ export function Promise() {
           <div>
             <p
               aria-hidden="true"
-              className="font-display text-[clamp(6rem,16vw,11rem)] leading-[0.85] font-normal tracking-[-0.03em] text-[var(--ld-accent)]"
+              className="font-heading text-[clamp(6rem,16vw,11rem)] leading-[0.85] font-medium tracking-[-0.04em] text-[var(--ld-accent)]"
             >
               0
             </p>
@@ -248,7 +248,7 @@ export function Plans() {
             <span aria-hidden="true" className="ld-rule" />
             <h3 className="mt-5 font-heading text-xl font-semibold">{plan.name}</h3>
             <p
-              className={`mt-6 font-display leading-none tracking-[-0.02em] text-[var(--ld-accent)] ${
+              className={`mt-6 font-heading leading-none tracking-[-0.02em] text-[var(--ld-accent)] ${
                 index === 0 ? "text-7xl" : "text-5xl"
               }`}
             >
@@ -339,7 +339,7 @@ export function ClosingCta({ demo }: { demo: boolean }) {
         <div className="relative flex min-h-[26rem] flex-col justify-end gap-8 p-6 text-white sm:p-10 lg:p-14">
           <h2
             id="cta-heading"
-            className="max-w-[16ch] font-display text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-normal tracking-[-0.02em] text-balance"
+            className="max-w-[16ch] font-heading text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance"
           >
             Ready to know where every bed stands?
           </h2>

@@ -86,7 +86,7 @@ export function SiteFooter() {
         </div>
         <p
           aria-hidden="true"
-          className="pointer-events-none relative mt-6 h-[0.62em] overflow-hidden text-center font-display text-[clamp(7rem,27vw,22rem)] leading-[0.9] tracking-[-0.03em] text-[var(--ld-footer-fg)]/[0.07] select-none before:content-['Jostel']"
+          className="pointer-events-none relative mt-6 h-[0.62em] overflow-hidden text-center font-heading text-[clamp(7rem,27vw,22rem)] leading-[0.9] tracking-[-0.03em] text-[var(--ld-footer-fg)]/[0.07] select-none before:content-['Jostel']"
         />
       </div>
     </footer>

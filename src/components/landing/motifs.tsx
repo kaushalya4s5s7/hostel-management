@@ -52,7 +52,7 @@ export function FloorBoard({ className }: { className?: string }) {
         <span className="font-heading text-base font-semibold">Second floor</span>
         <span className="text-[13px] text-white/85">Example</span>
       </figcaption>
-      <p className="mt-1 font-display text-3xl leading-tight">
+      <p className="mt-1 font-heading text-3xl leading-tight">
         {occupied} of {total} beds occupied today
       </p>
       <ul className="mt-4 grid gap-2">

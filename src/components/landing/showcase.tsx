@@ -170,7 +170,7 @@ export function Showcase() {
         <SectionLabel>Everything under one roof</SectionLabel>
         <h2
           id="features-heading"
-          className="mt-4 max-w-[20ch] font-display text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-normal tracking-[-0.02em] text-balance"
+          className="mt-4 max-w-[20ch] font-heading text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance"
         >
           Every part of running a property, without the spreadsheet.
         </h2>

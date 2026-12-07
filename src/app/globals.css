@@ -46,8 +46,9 @@
 
   --color-sidebar: var(--sidebar);
 
-  --font-sans: var(--font-sans-src), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-heading-src), var(--font-sans-src), ui-sans-serif, sans-serif;
+  /* Gellix where the reader has it installed (either family name), Figtree otherwise. */
+  --font-sans: "Gellix", "Gellix-TRIAL", var(--font-sans-src), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
   --font-display: var(--font-display-src), ui-serif, Georgia, serif;
   --color-brass: var(--brass);
 
