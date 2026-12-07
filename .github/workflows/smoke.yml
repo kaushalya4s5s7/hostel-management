@@ -1,0 +1,27 @@
+# The live site, checked from outside once a day and on demand: scripts/smoke.sh reads only
+# (health, readiness, security headers, the demo buttons, the refusals of the job routes).
+# Amplify deploys `main` by itself; this is the check that the deployment answers.
+name: Live smoke
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: scripts/smoke.sh https://main.d1szi60yyemdty.amplifyapp.com

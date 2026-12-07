@@ -17,10 +17,14 @@ Baseline ──► Refine design ─► Spec ──► Plan ───► Build �
 |---|---|
 | 0 Baseline | ✅ PRD (`0323fa7`) and untouched scaffold (`3952d67`) committed; TypeScript harness installed; `verify.sh` GREEN; lint hook, layer rules, docs check and test guard each proven to fire (retro R1–R3) |
 | 1 Refine design | ✅ Docs 01–10 + GLOSSARY; grilling Q1–Q5 done; all 20 ADRs **Accepted**; human approved the design (2026-12-06) |
-| 2 Spec | ✅ `foundation` approved (2026-12-06) |
-| 3 Plan | ✅ `foundation`: 11 tickets in `docs/plans/foundation/` |
-| 4 Build | 🟡 `foundation` ticket by ticket (`plan.py next docs/plans/foundation`) |
-| 5–7 | not started |
+| 2 Spec | ✅ 21 specs approved (`docs/specs/`): the 19 product features of Phase 1, `landing-and-brand`, `release` |
+| 3 Plan | ✅ 117 tickets in `docs/plans/<feature>/` (`python3 scripts/plan.py status`) |
+| 4 Build | ✅ Every product ticket resolved; all of it on `main` |
+| 5 Verify | ✅ `scripts/verify.sh` GREEN; 84 local end-to-end tests; `scripts/smoke.sh` GREEN on the live URL; CI on every push |
+| 6 Learn | ✅ Mistakes and their permanent fixes in `docs/harness/retro-log.md` |
+| 7 Ship | ✅ Live on AWS Amplify (`ap-south-1`). The AWS operations resources of `release` tickets 02 and 03 are not created (no credits, the human's decision; TD172) |
+
+**Next work starts at [`tech-debt.md`](tech-debt.md) "Pick up here".**
 
 ## Phase 1 open items to grill
 - ~~ADR-002 Stage 0 database exposure~~ → public TLS endpoint, accepted (doc 10 §10.8.1).

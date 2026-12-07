@@ -56,3 +56,6 @@ next-env.d.ts
 
 # local file storage backend (dev, test)
 /.storage/
+
+# live e2e storage states (demo sessions)
+/e2e/live/.auth/

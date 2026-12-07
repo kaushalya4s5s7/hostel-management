@@ -23,6 +23,7 @@
     "jobs:run": "node --env-file-if-exists=.env.local --import ./scripts/ts-paths.mjs scripts/run-jobs.ts",
     "platform:grant": "node --env-file-if-exists=.env.local --import ./scripts/ts-paths.mjs scripts/platform-grant.ts",
     "test:e2e": "playwright test",
+    "test:e2e:live": "playwright test --project=live",
     "sandbox:razorpay": "node --env-file-if-exists=.env.local --import ./scripts/ts-paths.mjs scripts/sandbox-razorpay.ts"
   },
   "dependencies": {

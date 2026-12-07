@@ -10,12 +10,11 @@ item by removing it here and noting the commit in the feature's progress.md.
 deployed by Amplify, with `scripts/verify.sh`, the 84 end-to-end tests and `scripts/smoke.sh`
 on the live URL all green. What is left is operations, not product:
 
-1. **Feature `release`** (`python3 scripts/plan.py next docs/plans/release`): tickets 02 and 03
-   create AWS resources R1 to R11 and changes C1 to C5; each is shown to the human with its
-   template and monthly cost and created only on their approval (the account has no credits:
-   only the free ones are worth creating). The trigger Lambda's code is ready
+1. **AWS operations are not created** (TD172; `release` tickets 02 and 03 are `wontfix`: the
+   account has no credits and must not be charged). Until then jobs run only when an action
+   kicks the runner and the demo is not reset nightly. The trigger Lambda's code is ready
    (`infra/lambda/jobs-trigger.ts`).
-2. Ticket 05 (live end-to-end suite) and 06 (reviews, `v1.0.0`) follow tickets 02 and 03.
+2. Phase 2 of the PRD has no spec yet: start with `/feature <idea>`.
 3. SES is still in the sandbox (`ProductionAccessEnabled` false, 200 mails a day): mail reaches
    only verified addresses, so a new sign-up cannot verify its email. The demo buttons need no
    mail.
@@ -116,3 +115,7 @@ on the live URL all green. What is left is operations, not product:
 | TD164 | The demo seed is not the same twice: the payments seed takes its two "story" residents in id order (random UUIDs), so which resident pays in full, the number of adjustments and of settlement payments vary by one or two between seeds | After a nightly reset the demo's figures differ slightly from the day before; a screenshot in the README may not match | When a demo script or e2e check needs exact figures: order the seed's residents by name | `src/server/payments/demo.ts` |
 | TD170 | Mail is sent from a verified email-address identity, not a domain with DKIM and DMARC | Deliverability depends on the mailbox provider; some receivers mark it as spam | When a domain is owned: verify it in SES, publish DKIM and DMARC, switch `MAIL_FROM` | `MAIL_FROM`, ADR-027 |
 | TD171 | A retired demo organisation keeps its rows (ledger, invoices, audit) for `DEMO_RETIRED_KEEP_DAYS`, and after its purge the anonymised rows stay for good: one more organisation every night | The organisations table and the job runner's walk (TD82) grow by one a day | When the runner's walk passes a few hundred organisations: skip purged organisations in the walk, or archive purged demo rows | `src/server/demo/index.ts`, `src/server/platform/purge.ts` |
+| TD172 | The AWS operations resources of `release` tickets 02 and 03 are not created: scheduler and trigger Lambda (R1 to R6), alert topic and alarms (R8, R9), edge firewall (R7), uptime check (R10), budget (R11), changes C1 to C5 (the human, 2026-12-08: no credits, no charges) | Jobs run only when a signed-in action kicks the runner (KD80), the demo is not reset nightly, no alarms, no managed firewall rules (TD6), 1-day backups (TD19); `.github/workflows/smoke.yml` checks the live site once a day | AWS credits or a paying tenant; then follow `docs/plans/release/02-aws-ops-stack.md` and `03-aws-edge-and-uptime.md` with the approval gate (release AC1) | `docs/specs/release.md` AC1 to AC6 |
+| TD173 | `PAYMENT_PROVIDER=simulated` is accepted when `APP_ENV=production` | On the demo this is intended (ADR-009); with it a resident can mark their own pending payment paid without money moving | Before the first real tenant collects money through the product: refuse `simulated` in production unless `DEMO_MODE=true` | `src/server/env.ts`, security review 2026-12-08 |
+| TD174 | Sign-up answers `EMAIL_TAKEN` for any existing email, verified or not | Reveals that an address is registered; an unverified registration blocks the real owner until they use the reset flow | Public sign-up beyond the demo | `src/server/identity/sign-up.ts` |
+| TD175 | `TRUSTED_PROXY_HOPS` on the live site is not confirmed against the Amplify and CloudFront path | A wrong value makes every visitor share one rate-limit bucket, or lets a client forge its address | Before judges or tenants sign in from many addresses: compare the header chain of a live request | `src/server/env.ts` |

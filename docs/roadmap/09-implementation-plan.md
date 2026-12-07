@@ -1,6 +1,6 @@
 # 9. Implementation Plan: Phase 1 in buildable chunks
 
-> **Proposed** (2026-12-06), pending human approval in Phase 1. Each feature row becomes **one
+> **Approved** (2026-12-06) and built: Phase 1 is complete (2026-12-08). Each feature row is **one
 > spec** (`docs/specs/<feature>.md`) and **one plan** (`docs/plans/<feature>/`) of
 > vertical-slice tickets. Requirement ids → `docs/design/01-requirements.md`; ADRs →
 > `docs/decisions/08-decisions.md`.

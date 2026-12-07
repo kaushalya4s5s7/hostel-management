@@ -42,9 +42,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # pnpm must be on PATH before setup-node can find its store to cache.
+      - run: corepack enable
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          cache: pnpm
 
       # pnpm at the version package.json pins (packageManager), via Node's corepack.
       - run: corepack enable && pnpm --version

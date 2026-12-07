@@ -2,12 +2,16 @@
 type: ticket
 id: release-03
 feature: release
-status: ready-for-agent
+status: wontfix
 spec: docs/specs/release.md
 depends_on: [release-02]
 acs: [AC1, AC3, AC4]
 ---
 
+
+> **Not done in Phase 1 (2026-12-08, the human's decision):** the AWS account has no credits and
+> must not be charged, so these resources are not created. Registered in `docs/tech-debt.md`
+> (TD172) with its trigger; the ticket text below stays as the plan for when credits exist.
 # 03 Edge firewall and external uptime check (AWS, us-east-1)
 
 **Human gate** as in ticket 02: shape, `cdk diff`, monthly cost (the WAF web ACL, its rules,

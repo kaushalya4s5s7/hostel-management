@@ -364,6 +364,7 @@ scripts/verify.sh            # the definition of done: format, lint, types, arch
 scripts/verify.sh --quick    # the same without the tests
 pnpm vitest run tests/db/demo-reset.test.ts   # one test file
 pnpm test:e2e                # Playwright on a production build (resets hostel_test first)
+E2E_BASE_URL=<url> pnpm test:e2e:live   # the live suite (e2e/live) against a deployed site
 ```
 
 The tests run on a real PostgreSQL 16 (constraints, row-level security and races are tested

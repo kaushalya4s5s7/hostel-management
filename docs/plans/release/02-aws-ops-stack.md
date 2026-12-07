@@ -2,12 +2,16 @@
 type: ticket
 id: release-02
 feature: release
-status: ready-for-agent
+status: wontfix
 spec: docs/specs/release.md
 depends_on: [release-01]
 acs: [AC1, AC2, AC5, AC6]
 ---
 
+
+> **Not done in Phase 1 (2026-12-08, the human's decision):** the AWS account has no credits and
+> must not be charged, so these resources are not created. Registered in `docs/tech-debt.md`
+> (TD172) with its trigger; the ticket text below stays as the plan for when credits exist.
 # 02 Jobs every 5 minutes, alarms, budget, backups and SES (AWS, ap-south-1)
 
 **Human gate:** every resource and change is shown to the human (shape, `cdk diff` or exact CLI

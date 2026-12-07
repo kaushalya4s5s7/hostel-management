@@ -4,6 +4,9 @@ Multi-tenant SaaS for hostels and PGs: properties, beds, residents, billing, pay
 checkout, maintenance and a resident portal (PRD Phase 1, FR-01…FR-17).
 Next.js 16.5 (App Router) + React 19.3 + TypeScript strict, PostgreSQL 16, AWS Amplify (`ap-south-1`).
 
+**State (2026-12-08):** Phase 1 is complete and live. New work starts at
+[`docs/tech-debt.md`](docs/tech-debt.md) "Pick up here".
+
 This file is the **map**. Keep it short and point to deeper docs. A closer `AGENTS.md` wins for
 its folder.
 
@@ -17,6 +20,7 @@ its folder.
 | Fast gate (no tests) | `scripts/verify.sh --quick` |
 | One test file | `pnpm vitest run tests/harness/repo-hygiene.test.ts` |
 | End-to-end (builds the app; database up) | `pnpm test:e2e` |
+| End-to-end against a deployed site (demo org only) | `E2E_BASE_URL=<url> pnpm test:e2e:live` |
 | Parallel worktree (own test DB and port, retro R24) | `export TEST_DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel_wt_a_test E2E_PORT=3110` (database created once with `createdb`) |
 | Run the app | `pnpm dev` → `http://localhost:3000` |
 | Demo organisation (seed or restore; `DEMO_MODE=true` shows "Try the demo as …") | `pnpm db:seed-demo` |
@@ -32,6 +36,7 @@ its folder.
 | Requirements F/N/A and interpretations | [`docs/design/01-requirements.md`](docs/design/01-requirements.md) |
 | Server actions, routes, permission matrix, error codes | [`docs/design/03-api-contract.md`](docs/design/03-api-contract.md) |
 | Data model and invariants | [`docs/design/04-high-level-design.md`](docs/design/04-high-level-design.md) |
+| Scale numbers, failure modes, latency budgets, deployment | [`docs/design/02-estimation.md`](docs/design/02-estimation.md), [`06`](docs/design/06-failure-modes-and-scaling.md), [`docs/architecture/10-production-architecture.md`](docs/architecture/10-production-architecture.md) |
 | Why a decision was made (ADR-001…029) | [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md) |
 | Feature order, layout, config table | [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md) |
 | Specs (numbered ACs) / tickets + progress | [`docs/specs/`](docs/specs/) / [`docs/plans/`](docs/plans/) |
