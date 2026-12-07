@@ -21,7 +21,7 @@ import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { postTransaction } from "../ledger/post";
 import { lockOpenInvoices } from "./allocate";
-import { succeedOnlinePayment } from "./online";
+import { providerIdConflict, succeedOnlinePayment } from "./online";
 import { requireReconciler } from "./reconcile-access";
 
 /*
@@ -157,11 +157,12 @@ export async function syncProviderSettlements(
       const { rows: ours } = ids.length
         ? await tx.execute<{
             id: string;
+            property_id: string;
             provider_payment_id: string;
             status: string;
             amount: string;
           }>(sql`
-            select id, provider_payment_id, status, amount_paise::text as amount from payments
+            select id, property_id, provider_payment_id, status, amount_paise::text as amount from payments
              where org_id = ${ctx.orgId} and method = 'online'
                and ${inList(sql`provider_payment_id`, ids)}`)
         : { rows: [] };
@@ -199,6 +200,7 @@ export async function syncProviderSettlements(
         if (
           target &&
           payment &&
+          (ctx.propertyScope === "all" || ctx.propertyScope.includes(payment.property_id)) &&
           payment.status === "succeeded" &&
           Number(payment.amount) === row.grossPaise
         ) {
@@ -324,6 +326,8 @@ export async function matchProviderSettlement(
       if (taken.length > 0) {
         throw new AppError("ALREADY_MATCHED", "This payment is already matched.");
       }
+      const idConflict = await providerIdConflict(tx, payment, row.provider_payment_id);
+      if (idConflict) throw new AppError("CONFLICT", idConflict);
       if (Number(row.gross) !== payment.amountPaise) {
         throw new AppError(
           "SETTLEMENT_AMOUNT_MISMATCH",

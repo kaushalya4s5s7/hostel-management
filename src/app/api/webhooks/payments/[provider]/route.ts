@@ -11,6 +11,31 @@ const reply = (status: number, body?: unknown) =>
     ? new Response(null, { status, headers })
     : Response.json(body, { status, headers });
 
+/** The body, or null as soon as it passes `max` bytes: the stream is cancelled, never buffered whole. */
+async function readCapped(request: Request, max: number): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
 /**
  * `POST /api/webhooks/payments/:provider` (doc 03 §3.4, F8.3, AC13 to AC15): the payment
  * provider's callback. No session: the HMAC on the raw bytes is the authentication. Only the
@@ -24,7 +49,8 @@ export const POST = route(
     if (provider !== env().PAYMENT_PROVIDER) return reply(404, { error: { code: "NOT_FOUND" } });
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (declared > WEBHOOK_MAX_BYTES) return reply(400, { error: { code: "VALIDATION_FAILED" } });
-    const raw = new Uint8Array(await request.arrayBuffer());
+    const raw = await readCapped(request, WEBHOOK_MAX_BYTES);
+    if (!raw) return reply(400, { error: { code: "VALIDATION_FAILED" } });
     const result = await handleWebhook(raw, request.headers, {
       provider: getPaymentProvider(),
       clientIp: request.headers.get("x-hm-client-ip"),

@@ -220,6 +220,8 @@ export async function recordPaymentInTx(
     .select({
       id: payments.id,
       residentId: payments.residentId,
+      propertyId: payments.propertyId,
+      method: payments.method,
       receiptNumber: payments.receiptNumber,
       amountPaise: payments.amountPaise,
     })
@@ -228,6 +230,13 @@ export async function recordPaymentInTx(
   if (seen) {
     if (seen.residentId !== resident.id) {
       throw validation("idempotencyKey", "Reload the page and try again.");
+    }
+    // A retry is answered only for a caller who may see the payment, and only if it is the same
+    // kind of payment.
+    if (!system)
+      authorize(ctx, "payment.record", { orgId: ctx.orgId, propertyId: seen.propertyId });
+    if (seen.method !== input.method) {
+      throw new AppError("CONFLICT", "That request was already used. Reload and try again.");
     }
     return {
       paymentId: seen.id,

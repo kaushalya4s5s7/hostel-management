@@ -58,6 +58,10 @@ item by removing it here and noting the commit in the feature's progress.md.
 | TD110 | Provider settlements are fetched by hand (`syncProviderSettlements`, at most 31 days), not on a schedule | An accountant presses "Fetch settlements" to see fees and unsettled payments | The job runner is used for scheduled work: a daily fetch job per organisation | `src/server/payments/settlements.ts` |
 | TD111 | No refunds of any kind, through the provider or by hand; a provider refund or dispute only reverses the payment | Money is never returned through the app; deposit refunds and refunding advance credit are feature 7 | Feature 7 (checkout and settlement) | `src/server/payments/online.ts` |
 | TD112 | Advance credit stays in the property where it was received; a resident who moved properties keeps credit in the old one, listed on the reconciliation page | Their new property's invoices are not paid from it | Feature 7 offsets or refunds credit at checkout | `src/server/payments/allocate.ts` (`applyCredit`) |
+| TD113 | Payments test depth: AC3's reconciliation listing of cross-property credit is tested only in `payments-reconciliation` terms, not through the page | A regression in the page's credit list would show only in the e2e | Add a page-level check when Playwright runs payments | `tests/db/payments-reconciliation.test.ts` |
+| TD114 | AC9's "dues return exactly" is asserted for one spent-credit case, not for every allocation shape | A rare allocation shape could differ after a reversal | Property-style test over random allocation shapes | `tests/db/payments-reversal.test.ts` |
+| TD115 | AC13 and AC14 run the simulated checkout and duplicate callbacks through service calls and a mocked session, not a browser | The hosted checkout page itself is untested end to end | Playwright pass for payments | `tests/db/payments-online.test.ts` |
+| TD116 | AC15's "a refused signature logs at warn without the body" is not asserted on the log line | A logging regression would go unseen | Capture the logger in the webhook test | `tests/db/payments-webhook.test.ts` |
 
 ## Known debt (to fix)
 
