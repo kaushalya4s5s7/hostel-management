@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useId, type ComponentProps } from "react";
+import { PLAN_LIMIT_HINT } from "@/lib/plan-limit";
 import type { Result } from "@/server/errors";
 import { Label } from "@/components/ui/label";
 
@@ -30,10 +33,21 @@ export const FIELD_CLASS =
   "h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive";
 
 export function FormAlert({ message }: { message: string | undefined }) {
+  const pathname = usePathname();
   if (!message) return null;
+  // A plan-limit error links to the Plan and usage page of the organisation in the URL.
+  const orgSlug = message.includes(PLAN_LIMIT_HINT) ? /^\/o\/([^/]+)/.exec(pathname)?.[1] : null;
   return (
     <p role="alert" tabIndex={-1} className="text-sm text-destructive">
       {message}
+      {orgSlug ? (
+        <>
+          {" "}
+          <Link href={`/o/${orgSlug}/plan`} className="font-medium underline underline-offset-4">
+            Open Plan and usage
+          </Link>
+        </>
+      ) : null}
     </p>
   );
 }

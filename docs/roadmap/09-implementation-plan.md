@@ -109,6 +109,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `APP_ENV` | `development` | `development` / `test` / `production` | 0 |
 | `LOG_LEVEL` | `info` | Log level | 0 |
 | `STORAGE_BACKEND` / `S3_BUCKET` / `AWS_REGION` | `local` / — / `ap-south-1` | File storage | 3 |
+| `TRIAL_DAYS` / `GRACE_DAYS` / `SUPPORT_ACCESS_MAX_HOURS` | `14` / `7` / `72` | Trial length, days of grace after a trial or period ends (then read-only), longest support access grant | 17 |
 | `MAX_UPLOAD_BYTES` | `5242880` | Upload cap (below the 6 MB platform limit) | 3 |
 | `MAIL_BACKEND` / `MAIL_FROM` | `capture` / — | `capture` keeps mail for `/dev/mailbox`; `ses` required in production, and then `MAIL_FROM` too | 1, 11 |
 | `OTP_VALID_MINUTES` / `INVITATION_VALID_DAYS` | `10` / `7` | Verification/reset code and staff invitation validity (doc 02 §2.8); the mail text and the expiry check read the same values | 1 |

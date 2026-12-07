@@ -24,6 +24,7 @@ item by removing it here and noting the commit in the feature's progress.md.
 | TD6 | WAF has rate rules only | No managed rule groups | Before public launch beyond the demo | doc 06 §6.6 |
 | TD7 | SES without DMARC enforcement or SNS bounce handling | Bounces visible per delivery row only | Production email volume | doc 06 §6.6, doc 10 §10.4 |
 | TD8 | Cache Components / partial prefetching off | Every authenticated page renders dynamically | Dashboard p95 > 2 s at the largest org | ADR-019 (per-tenant cache keys) |
+| TD40 | The platform support list and the console's organisation list read each organisation under its own `withTenant`, one after another (the list is linear in organisations) | Fine for tens of organisations; slow past a few hundred | The list takes more than 1 s, or more than ~200 organisations | `src/server/support/cases.ts` (`listPlatformCases`), `src/server/platform/console.ts` (`listOrganisations`) |
 | TD9 | Live payments | Simulated + Razorpay test mode only; live keys refused at boot | Merchant KYC done | ADR-009 (per-org credentials or Razorpay Route) |
 | TD10 | WhatsApp/SMS channels | In-app + email only | Business account and template approval | doc 01 §1.4 (channel interface) |
 | TD11 | No distributed tracing | Logs carry the request id; no X-Ray | Stage 1 | doc 10 §10.8.2 |

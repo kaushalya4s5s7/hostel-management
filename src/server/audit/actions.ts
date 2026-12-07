@@ -42,6 +42,16 @@ export const AUDIT_ACTIONS = {
   "mfa.disabled": "MFA turned off",
   "session.ended": "Sessions ended",
   "demo.seeded": "Demo data reset",
+  "subscription.plan_changed": "Plan changed",
+  "subscription.trial_extended": "Trial extended",
+  "subscription.renewed": "Subscription renewed",
+  "subscription.status_set": "Subscription status set",
+  "support.case_opened": "Support case opened",
+  "support.message_posted": "Support message posted",
+  "support.case_status_set": "Support case status set",
+  "support.access_granted": "Support access granted",
+  "support.access_revoked": "Support access revoked",
+  "support.accessed": "Support accessed the organisation",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

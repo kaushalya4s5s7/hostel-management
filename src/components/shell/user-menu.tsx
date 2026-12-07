@@ -10,7 +10,16 @@ const ITEM =
   "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-3 text-sm outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
 
 /** The signed-in user's menu (Radix DropdownMenu: arrow keys, Escape, focus return). */
-export function UserMenu({ name, email }: { name: string; email: string }) {
+export function UserMenu({
+  name,
+  email,
+  links = [],
+}: {
+  name: string;
+  email: string;
+  /** Extra organisation links (Plan and usage, Help), already filtered by permission. */
+  links?: readonly { label: string; href: string }[];
+}) {
   const { signOut, signingOut } = useSignOut();
 
   // Non-modal: a modal menu hides the page with aria-hidden while its links stay focusable
@@ -43,6 +52,11 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
               Account security
             </Link>
           </DropdownMenu.Item>
+          {links.map((link) => (
+            <DropdownMenu.Item key={link.href} asChild className={ITEM}>
+              <Link href={link.href}>{link.label}</Link>
+            </DropdownMenu.Item>
+          ))}
           <DropdownMenu.Item
             className={cn(ITEM, "text-destructive data-[highlighted]:text-destructive")}
             disabled={signingOut}

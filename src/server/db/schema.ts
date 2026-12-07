@@ -787,3 +787,150 @@ export const documents = pgTable(
   ],
 );
 // --- end track A ---
+
+/* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
+
+export const SUBSCRIPTION_STATUS_VALUES = ["trialing", "active", "read_only", "closed"] as const;
+
+/**
+ * The seeded plans (PRD §12; doc 04 §4.2.9, F17.1). Global, like `platform_roles`: no `org_id`,
+ * no RLS; `app_rw` may only SELECT (custom migration). Amounts are indicative hypotheses.
+ */
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    maxBeds: integer("max_beds").notNull(),
+    maxProperties: integer("max_properties").notNull(),
+    indicativePricePaise: integer("indicative_price_paise").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (table) => [
+    check("plans_limits_valid", sql`${table.maxBeds} > 0 and ${table.maxProperties} > 0`),
+    check("plans_price_valid", sql`${table.indicativePricePaise} >= 0`),
+  ],
+);
+
+/**
+ * One subscription per organisation (F17.1). The row stores the plan and its dates; the status
+ * a person sees (grace, read-only) is computed from the Clock (`effectiveStatus`), so no job
+ * is needed. `status` is the stored base: grace is never stored.
+ */
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id),
+    status: text("status", { enum: SUBSCRIPTION_STATUS_VALUES }).notNull(),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    /** Null while `active` means no end date (the demo organisation). */
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("subscriptions_org_key").on(table.orgId),
+    check("subscriptions_status_valid", oneOf(table.status, SUBSCRIPTION_STATUS_VALUES)),
+    check(
+      "subscriptions_trial_has_end",
+      sql`${table.status} <> 'trialing' or ${table.trialEndsAt} is not null`,
+    ),
+  ],
+);
+
+export const SUPPORT_CASE_STATUS_VALUES = ["open", "waiting_on_customer", "resolved"] as const;
+export const SUPPORT_AUTHOR_KIND_VALUES = ["customer", "platform"] as const;
+
+/** A support case an owner or admin opened with the platform team (F17.2). RLS: tenant table. */
+export const supportCases = pgTable(
+  "support_cases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    subject: text("subject").notNull(),
+    status: text("status", { enum: SUPPORT_CASE_STATUS_VALUES }).notNull().default("open"),
+    openedBy: text("opened_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("support_cases_id_org_key").on(table.id, table.orgId),
+    index("support_cases_org_updated_idx").on(table.orgId, table.updatedAt),
+    check("support_cases_status_valid", oneOf(table.status, SUPPORT_CASE_STATUS_VALUES)),
+    check("support_cases_subject_not_blank", sql`length(btrim(${table.subject})) > 0`),
+  ],
+);
+
+/** One message of a case: plain text, at most 5,000 characters; audited without its body. */
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    caseId: uuid("case_id").notNull(),
+    authorUserId: text("author_user_id")
+      .notNull()
+      .references(() => user.id),
+    authorKind: text("author_kind", { enum: SUPPORT_AUTHOR_KIND_VALUES }).notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "support_messages_case_fk",
+      columns: [table.caseId, table.orgId],
+      foreignColumns: [supportCases.id, supportCases.orgId],
+    }),
+    index("support_messages_case_idx").on(table.caseId, table.createdAt),
+    check("support_messages_author_valid", oneOf(table.authorKind, SUPPORT_AUTHOR_KIND_VALUES)),
+    check(
+      "support_messages_body_length",
+      sql`length(btrim(${table.body})) > 0 and length(${table.body}) <= 5000`,
+    ),
+  ],
+);
+
+/**
+ * The owner's time-limited, revocable grant of read-only access to a platform operator (F17.3).
+ * At most one unrevoked grant per operator per organisation. `lastAuditedAt` throttles the
+ * `support.accessed` audit row to once per hour.
+ */
+export const supportAccessGrants = pgTable(
+  "support_access_grants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    operatorUserId: text("operator_user_id")
+      .notNull()
+      .references(() => user.id),
+    grantedBy: text("granted_by")
+      .notNull()
+      .references(() => user.id),
+    reason: text("reason").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastAuditedAt: timestamp("last_audited_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("support_access_grants_active_key")
+      .on(table.orgId, table.operatorUserId)
+      .where(sql`${table.revokedAt} is null`),
+    index("support_access_grants_operator_idx").on(table.operatorUserId),
+  ],
+);

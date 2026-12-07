@@ -11,6 +11,7 @@ import { withTenant } from "../db/tenant";
 import { AppError } from "../errors";
 import { env } from "../env";
 import { requestLogger, type Logger } from "../logger";
+import { createTrialSubscription } from "../subscriptions/service";
 import { auth as defaultAuth, type Auth } from "./auth";
 import { normalizeEmail } from "./email";
 import { checkPassword } from "./password";
@@ -59,6 +60,11 @@ export interface SignUpOwnerDependencies {
   clientIp?: string | null;
   /** Defaults to `SIGN_UP_MAX_PER_HOUR`. */
   maxSignUpsPerHour?: number;
+  /**
+   * Length of the new organisation's trial. The sign-up action passes `TRIAL_DAYS` from the
+   * env module; scripts and tests leave it out and get the documented default (14).
+   */
+  trialDays?: number;
   /** Parent of the request logger; defaults to the process logger. */
   logger?: Logger;
 }
@@ -175,6 +181,13 @@ export async function signUpOwner(
             entity: { type: "organization", id: orgId },
             after: { name: input.orgName, slug },
           });
+          // F17.1: every organisation has one subscription; a new one starts a trial.
+          await createTrialSubscription(
+            tx,
+            orgId,
+            (deps.clock ?? systemClock).now(),
+            deps.trialDays,
+          );
           return { userId, orgId, slug, email: input.email };
         },
         database,

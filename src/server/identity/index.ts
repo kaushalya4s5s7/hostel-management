@@ -32,6 +32,9 @@ export {
   getSessionUser,
 } from "./get-ctx";
 export type { Ctx } from "./ctx";
+export { getPlatformCtx, getPlatformPageCtx } from "./get-ctx";
+export { authorizePlatform, platformActorRole, type PlatformCtx } from "./platform";
+export { platformAllows, SUPPORT_VIEW_PERMISSIONS } from "./permissions";
 export { authorize, type Access, type Resource } from "./authorize";
 export { PERMISSIONS, roleAllows, assignableRoles, type Permission } from "./permissions";
 export {

@@ -8,6 +8,7 @@ import { db } from "../db/client";
 import { properties } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { AppError } from "../errors";
+import { assertQuota } from "../subscriptions/quota";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { countBeds } from "./counts";
 import { propertyHasActiveStays } from "./stays";
@@ -202,7 +203,7 @@ function mapTaken(error: unknown): never {
 /**
  * `createProperty` (`property.manage`, AC1): name, code (unique in the organisation, any case),
  * address, time zone, mode and the policies (rupees → paise). A duplicate code → `CODE_TAKEN`
- * from the unique constraint. Audited as `property.created`.
+ * from the unique constraint; beyond the plan's property quota → `PLAN_LIMIT_PROPERTIES`. Audited as `property.created`.
  */
 export async function createProperty(
   ctx: AuthzCtx,
@@ -215,6 +216,7 @@ export async function createProperty(
     return await withTenant(
       ctx,
       async (tx) => {
+        await assertQuota(tx, ctx.orgId, { properties: 1 });
         const [row] = await tx
           .insert(properties)
           .values({ orgId: ctx.orgId, ...valuesOf(input) })

@@ -36,6 +36,10 @@ const ERROR_STATUS = {
   HAS_ACTIVE_STAYS: 409,
   BED_OCCUPIED: 409,
   INVALID_TRANSITION: 409,
+  // subscriptions-and-support (doc 03 §3.3, §3.6)
+  PLAN_LIMIT_PROPERTIES: 403,
+  PLAN_LIMIT_BEDS: 403,
+  PLAN_BELOW_USAGE: 409,
   // --- track A (residents) ---
   POSSIBLE_DUPLICATE: 409,
   NO_CONTACT: 409,

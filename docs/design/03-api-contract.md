@@ -142,9 +142,14 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `createImportBatch` | `import.manage` | kind, documentId | `FILE_ALREADY_IMPORTED` (returns the existing batch) |
 | `setImportMapping`, `runDryRun`, `commitImport` | `import.manage` | batchId, mapping | `BATCH_NOT_VALIDATED`, `TOO_MANY_ROWS` |
 | `requestExport` | `report.export` (+ the report's own perm) | report, filters, format (csv/xlsx/pdf) | `TOO_MANY_ROWS` |
-| `changePlan`, `extendTrial`, `setSubscriptionStatus` | `platform.manage` | orgId, … | `PLAN_BELOW_USAGE` |
-| `openSupportCase`, `replySupportCase` | `support.case` / platform | … | — |
-| `grantSupportAccess`, `revokeSupportAccess` | `org.owner` | operatorEmail, hours (≤ 72), reason | — |
+| `changePlan` | `platform.manage` | orgId, planCode | `PLAN_BELOW_USAGE` (usage above the new plan's quota), unknown plan → `VALIDATION_FAILED` |
+| `extendTrial` | `platform.manage` | orgId, days (1 to 30) | `INVALID_TRANSITION` (an active or closed subscription has no trial) |
+| `recordRenewal` | `platform.manage` | orgId, periodEnd (a future date) | `INVALID_TRANSITION` (closed) |
+| `setSubscriptionStatus` | `platform.manage` | orgId, status (`trialing`/`active`/`read_only`), reason | `INVALID_TRANSITION` (closed) |
+| `openCase`, `replyToCase` | `support.open` (owner, admin; allowed while read-only) | subject, message (≤ 5,000 chars) / caseId, body | another organisation's case → `NOT_FOUND` |
+| `platformReply`, `setCaseStatus` | `support.case` (platform roles) | orgId, caseId, body / status (`open`, `waiting_on_customer`, `resolved`) | unknown organisation or case → `NOT_FOUND` |
+| `grantSupportAccess` | `org.owner` | email (must hold a platform role), hours (1 to `SUPPORT_ACCESS_MAX_HOURS`), reason | `CONFLICT` (the operator already has access), `VALIDATION_FAILED` |
+| `revokeSupportAccess` | `org.owner` | grantId | another organisation's grant → `NOT_FOUND` |
 | `requestOrgExport`, `requestClosure` | `org.owner` | — | — |
 
 Reads (lists, dashboards, detail pages) are server components calling the same services with
@@ -196,6 +201,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `announcement.publish` | ● | ● | ● | — | — | — |
 | `import.manage` | ● | ● | — | ● (balances) | — | — |
 | `audit.view` (activity) | ● | ● | — | — | — | — |
+| `support.open` (plan & usage, support cases; allowed while read-only) | ● | ● | — | — | — | — |
 
 Platform roles are outside org scope: `platform_admin` → `platform.manage`, `support.case`;
 `support_operator` → `support.case`, plus org data **only** through an active, unexpired
@@ -221,6 +227,7 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `NOT_FOUND` | 404 | Missing **or** in another org/property/outside own records (never 403) |
 | `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
 | `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
+| `PLAN_BELOW_USAGE` | 409 | A platform plan change below the organisation's current usage |
 | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` | 400 | Upload type outside PDF/JPEG/PNG/WebP, or over `MAX_UPLOAD_BYTES` (residents) |
 | `UPLOAD_MISSING`, `NO_CONTACT` | 409 | The uploaded object isn't in storage; a resident has no email to invite |
 | `UPLOAD_MISMATCH` | 422 | The file's first bytes don't match its declared type |

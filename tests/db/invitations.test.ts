@@ -22,6 +22,7 @@ import {
 } from "@/server/identity/invitations";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
+import { ensureDemoSubscription } from "@/server/subscriptions/service";
 import { appDatabaseUrl } from "../support/database";
 
 /**
@@ -210,6 +211,8 @@ beforeAll(async () => {
   await database
     .insert(schema.organizations)
     .values({ id: demoId, name: `Demo ${run}`, slug: `demo-inv-${run}`, isDemo: true });
+  // Every real organisation has a subscription (the seed gives the demo one).
+  await withTenant({ orgId: demoId }, (tx) => ensureDemoSubscription(tx, demoId), database);
   const demoOwner = `demo-owner-${run}`;
   await addUser(demoOwner);
   await addMembership(demoId, demoOwner, "owner");

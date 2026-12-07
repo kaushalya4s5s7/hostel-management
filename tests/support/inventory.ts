@@ -33,7 +33,7 @@ const config = {
   MFA_MAX_FAILURES: 10,
   MFA_LOCKOUT_MINUTES: 15,
 };
-const auth = createAuth({
+export const auth = createAuth({
   database,
   config,
   sendCode: async () => {},
@@ -150,5 +150,51 @@ export async function fieldErrorsOf(promise: Promise<unknown>): Promise<string[]
   if (!(error instanceof Error) || !("issues" in error)) throw new Error("expected field errors");
   return (error as { issues: { path: PropertyKey[] }[] }).issues.map((issue) =>
     String(issue.path[0]),
+  );
+}
+
+/* ===== track B: subscriptions-and-support (appended) ===== */
+
+/** Puts an organisation on a seeded plan (test setup; the platform console's changePlan does this in the app). */
+export async function setPlan(
+  org: { orgId: string },
+  planCode: "free" | "starter" | "professional" | "business",
+): Promise<void> {
+  const [plan] = await database
+    .select({ id: schema.plans.id })
+    .from(schema.plans)
+    .where(eq(schema.plans.code, planCode));
+  await withTenant(
+    { orgId: org.orgId },
+    (tx) =>
+      tx
+        .update(schema.subscriptions)
+        .set({ planId: plan!.id })
+        .where(eq(schema.subscriptions.orgId, org.orgId)),
+    database,
+  );
+}
+
+/** Sets an organisation's stored subscription (test setup: statuses and dates for the Clock). */
+export async function setSubscription(
+  org: { orgId: string },
+  values: {
+    status: "trialing" | "active" | "read_only" | "closed";
+    trialEndsAt?: Date | null;
+    currentPeriodEnd?: Date | null;
+  },
+): Promise<void> {
+  await withTenant(
+    { orgId: org.orgId },
+    (tx) =>
+      tx
+        .update(schema.subscriptions)
+        .set({
+          status: values.status,
+          trialEndsAt: values.trialEndsAt ?? null,
+          currentPeriodEnd: values.currentPeriodEnd ?? null,
+        })
+        .where(eq(schema.subscriptions.orgId, org.orgId)),
+    database,
   );
 }

@@ -50,6 +50,7 @@ export const PERMISSIONS = [
   "announcement.publish",
   "import.manage",
   "audit.view",
+  "support.open",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -105,7 +106,71 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, Readonly<Row>>> = {
   "announcement.publish": row(A, A, A, N, N, N),
   "import.manage": row(A, A, N, A, N, N),
   "audit.view": row(A, A, N, N, N, N),
+  "support.open": row(A, A, N, N, N, N),
 };
+
+/**
+ * Whether each permission reads or writes (F17.3, AC5). While a subscription is `read_only` or
+ * `closed`, `authorize()` refuses every `write` permission with `ORG_READ_ONLY`; `read`
+ * permissions (viewing, exporting, opening a support case) stay allowed, so a lapsed
+ * organisation never loses sight of its residents' and safety records. `Record<Permission, …>`
+ * makes an unclassified permission a type error; `permissions.test.ts` pins the list.
+ */
+export type PermissionKind = "read" | "write";
+
+export const PERMISSION_KIND: Readonly<Record<Permission, PermissionKind>> = {
+  "org.owner": "write",
+  "staff.manage": "write",
+  "property.manage": "write",
+  "property.view": "read",
+  "inventory.manage": "write",
+  "inventory.condition": "write",
+  "resident.view": "read",
+  "resident.manage": "write",
+  "resident.verify": "write",
+  "document.identity.view": "read",
+  "allocation.manage": "write",
+  "allocation.checkin": "write",
+  "stay.backdate": "write",
+  "billing.configure": "write",
+  "billing.run": "write",
+  "billing.invoice": "write",
+  "billing.adjust": "write",
+  "payment.reverse": "write",
+  "payment.record": "write",
+  "reconciliation.manage": "write",
+  "ledger.view": "read",
+  "checkout.manage": "write",
+  "settlement.approve": "write",
+  "settlement.refund": "write",
+  "expense.manage": "write",
+  "report.finance": "read",
+  "report.operations": "read",
+  "report.export": "read",
+  "ticket.manage": "write",
+  "task.manage": "write",
+  "announcement.publish": "write",
+  "import.manage": "write",
+  "audit.view": "read",
+  "support.open": "read",
+};
+
+/**
+ * What a support operator may use inside an organisation that granted them access (F17.3):
+ * viewing only. Never `document.identity.view`, never exports, never any write.
+ */
+export const SUPPORT_VIEW_PERMISSIONS: readonly Permission[] = [
+  "property.view",
+  "resident.view",
+  "ledger.view",
+  "report.finance",
+  "report.operations",
+  "audit.view",
+];
+
+export function isWrite(permission: Permission): boolean {
+  return PERMISSION_KIND[permission] === "write";
+}
 
 export function grantOf(role: OrgRole, permission: Permission): Grant {
   return PERMISSION_MATRIX[permission][role];
