@@ -137,6 +137,8 @@ export interface ReportPage<Row> {
   total: number;
   page: number;
   pageSize: number;
+  /** The instant the list was computed at (ISO). */
+  asOf: string;
 }
 
 /** The offset of a page. */

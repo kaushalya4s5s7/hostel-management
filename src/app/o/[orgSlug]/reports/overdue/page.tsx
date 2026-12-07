@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { ReceiptText } from "lucide-react";
+import { AsOf } from "@/components/reports/as-of";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
@@ -103,6 +104,7 @@ export default async function OverdueReportPage({
           {checked.notice}
         </p>
       ) : null}
+      <AsOf iso={list.asOf} />
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} overdue {list.total === 1 ? "invoice" : "invoices"}
       </p>

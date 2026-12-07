@@ -42,13 +42,14 @@ export async function listOccupancy(
   const input = occupancyFiltersSchema.parse(rawInput);
   const pageSize = pageSizeOf(deps);
   const page = input.page ?? 1;
+  const now = clockOf(deps).now();
   return withTenant(
     ctx,
     async (tx) => {
       const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
       const total = await occupancyCount(tx, counted);
       const rows = await occupancyPage(tx, counted, offsetOf(page, pageSize), pageSize);
-      return { rows, total, page, pageSize };
+      return { rows, total, page, pageSize, asOf: now.toISOString() };
     },
     deps.database ?? db(),
     snapshot,
@@ -71,7 +72,7 @@ export async function listVacancy(
       const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
       const total = await vacancyCount(tx, counted, now);
       const rows = await vacancyPage(tx, counted, now, offsetOf(page, pageSize), pageSize);
-      return { rows, total, page, pageSize };
+      return { rows, total, page, pageSize, asOf: now.toISOString() };
     },
     deps.database ?? db(),
     snapshot,
@@ -112,7 +113,7 @@ export async function listArrivals(
         offsetOf(page, pageSize),
         pageSize,
       );
-      return { rows, total, page, pageSize, windowDays };
+      return { rows, total, page, pageSize, windowDays, asOf: now.toISOString() };
     },
     deps.database ?? db(),
     snapshot,
@@ -135,7 +136,13 @@ export async function listOverdue(
       const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
       const all = await overdueAll(tx, counted, now, input.minDays ?? 0);
       const at = offsetOf(page, pageSize);
-      return { rows: all.slice(at, at + pageSize), total: all.length, page, pageSize };
+      return {
+        rows: all.slice(at, at + pageSize),
+        total: all.length,
+        page,
+        pageSize,
+        asOf: now.toISOString(),
+      };
     },
     deps.database ?? db(),
     snapshot,
@@ -159,7 +166,7 @@ export async function listTickets(
       const filters = { priority: input.priority };
       const total = await ticketsCount(tx, counted, filters);
       const rows = await ticketsPage(tx, counted, now, filters, offsetOf(page, pageSize), pageSize);
-      return { rows, total, page, pageSize };
+      return { rows, total, page, pageSize, asOf: now.toISOString() };
     },
     deps.database ?? db(),
     snapshot,

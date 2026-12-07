@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { BedDouble } from "lucide-react";
+import { AsOf } from "@/components/reports/as-of";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
@@ -75,6 +76,7 @@ export default async function OccupancyReportPage({
           request={requestExportAction}
         />
       ) : null}
+      <AsOf iso={list.asOf} />
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} occupied {list.total === 1 ? "bed" : "beds"}
       </p>

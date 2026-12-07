@@ -34,6 +34,9 @@ vi.mock("@/server/reports", async (importOriginal) => {
       fn(ctx, input as never, deps.value as never);
   return {
     ...actual,
+    listOccupancy: wrap(actual.listOccupancy as never),
+    listVacancy: wrap(actual.listVacancy as never),
+    listTickets: wrap(actual.listTickets as never),
     listArrivals: wrap(actual.listArrivals as never),
     listOverdue: wrap(actual.listOverdue as never),
     listReportProperties: (ctx: never) => actual.listReportProperties(ctx, deps.value as never),
@@ -144,4 +147,15 @@ describe("bad filter values in the URL", () => {
     expect(html).toMatch(/id="from"[^>]*max="2027-02-01"/);
     expect(html).toMatch(/id="to"[^>]*min="2027-01-01"/);
   });
+});
+
+describe("the drill-downs say when they were computed (Time and scope)", () => {
+  it.each(["occupancy", "vacancy", "arrivals", "overdue", "tickets"])(
+    "reports/%s shows As of",
+    async (name) => {
+      const html = await render(() => import(`../../src/app/o/[orgSlug]/reports/${name}/page`), {});
+      // The fake clock stands at 04:00 UTC, which is 9:30 in India.
+      expect(html).toContain("As of 9:30 am");
+    },
+  );
 });
