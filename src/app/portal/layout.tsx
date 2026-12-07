@@ -1,3 +1,4 @@
+import { WordmarkMark } from "@/components/brand/wordmark";
 import { DemoBanner } from "@/components/shell/demo-banner";
 import { PortalNav } from "@/components/shell/portal-nav";
 import { getPortalCtx } from "@/server/identity";
@@ -12,8 +13,9 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
   const ctx = await getPortalCtx();
   return (
     <div className="flex flex-1 flex-col pb-20">
-      <header className="border-b bg-card">
+      <header className="border-b bg-sidebar">
         <div className="mx-auto flex min-h-14 w-full max-w-xl items-center px-4 sm:px-6">
+          <WordmarkMark className="mr-3 shrink-0" />
           <p className="truncate font-heading text-lg font-semibold tracking-tight">
             {ctx.orgName}
           </p>
@@ -24,7 +26,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         tabIndex={-1}
         className="mx-auto w-full max-w-xl flex-1 px-4 py-8 outline-none sm:px-6"
       >
-        {ctx.isDemo ? <DemoBanner className="mb-6 rounded-md border" /> : null}
+        {ctx.isDemo ? <DemoBanner className="mb-6" /> : null}
         {children}
       </main>
       <PortalNav />

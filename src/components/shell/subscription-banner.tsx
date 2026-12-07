@@ -64,7 +64,7 @@ export function SubscriptionBanner({ orgSlug, status, endsAt, readOnlyFrom, now 
   return (
     <div
       role="status"
-      className="flex items-start gap-2 border-b bg-muted px-4 py-2 text-sm sm:px-6 md:px-8"
+      className="flex items-start gap-3 rounded-2xl bg-muted px-4 py-3 text-sm sm:px-5"
     >
       <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <p>{message}</p>
@@ -80,7 +80,7 @@ export function SupportAccessBanner({ until }: { until: Date }) {
   return (
     <div
       role="status"
-      className="flex items-start gap-2 border-b bg-muted px-4 py-2 text-sm sm:px-6 md:px-8"
+      className="flex items-start gap-3 rounded-2xl bg-muted px-4 py-3 text-sm sm:px-5"
     >
       <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <p>

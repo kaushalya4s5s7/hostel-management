@@ -14,7 +14,7 @@ export function PortalNav() {
   return (
     <nav
       aria-label="Portal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
       <ul className="mx-auto grid max-w-xl grid-cols-2">
         {PORTAL_NAV.map((item) => (
@@ -22,9 +22,11 @@ export function PortalNav() {
             <Link
               href={item.href}
               aria-current={isCurrent(item, pathname) ? "page" : undefined}
-              className="relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-x-8 aria-[current=page]:before:top-0 aria-[current=page]:before:h-0.5 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary"
+              className="group/tab flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-xs text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
-              <NavItemIcon icon={item.icon} className="size-5" />
+              <span className="flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-150 group-aria-[current=page]/tab:bg-accent group-aria-[current=page]/tab:text-accent-foreground">
+                <NavItemIcon icon={item.icon} className="size-5" />
+              </span>
               {item.label}
             </Link>
           </li>

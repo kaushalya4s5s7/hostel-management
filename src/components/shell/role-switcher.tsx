@@ -9,7 +9,7 @@ import type { Result } from "@/server/errors";
 import { toast } from "@/components/ui/toast";
 
 const ITEM =
-  "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-3 text-sm outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
+  "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-sm outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
 
 export type SwitchRole = (input: {
   orgSlug: string;
@@ -58,7 +58,7 @@ export function RoleSwitcher({
       <DropdownMenu.Trigger
         disabled={pending}
         aria-label={`Role: ${active ? ORG_ROLE_LABELS[active.role] : ""}, switch role`}
-        className="-ml-1 flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
+        className="-ml-1 flex min-h-11 items-center gap-1.5 rounded-full px-1 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
       >
         <KeyRound aria-hidden="true" className="size-3.5 shrink-0" />
         <span>{active ? ORG_ROLE_LABELS[active.role] : ""}</span>
@@ -69,7 +69,7 @@ export function RoleSwitcher({
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="z-50 w-56 max-w-[calc(100vw-1rem)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+          className="z-50 w-56 max-w-[calc(100vw-1rem)] rounded-2xl border bg-popover p-1.5 text-popover-foreground shadow-float"
         >
           <DropdownMenu.Label className="px-3 py-2 text-sm font-medium">Work as</DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={activeMembershipId} onValueChange={choose}>
