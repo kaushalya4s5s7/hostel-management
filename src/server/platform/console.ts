@@ -74,6 +74,7 @@ export interface ConsoleRow {
   // subscriptions part 2: account closure
   closedAt: Date | null;
   purgeAfter: Date | null;
+  purgedAt: Date | null;
 }
 
 export interface ConsolePage {
@@ -152,6 +153,7 @@ export async function listOrganisations(
       usage: detail?.usage ?? null,
       closedAt: detail?.subscription.closedAt ?? null,
       purgeAfter: detail?.subscription.purgeAfter ?? null,
+      purgedAt: detail?.subscription.purgedAt ?? null,
     });
   }
   return { rows, total: totalRow?.n ?? 0, page: query.page, pageSize };

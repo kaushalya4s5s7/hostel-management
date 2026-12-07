@@ -68,6 +68,8 @@ export const DOCUMENT_STATUS_VALUES = [
   "uploaded",
   "verified",
   "rejected",
+  // subscriptions part 2: the file was deleted from storage when the organisation was purged
+  "purged",
 ] as const;
 export const DOCUMENT_CONTENT_TYPE_VALUES = [
   "application/pdf",
@@ -845,6 +847,9 @@ export const subscriptions = pgTable(
     closedBy: text("closed_by").references(() => user.id),
     purgeAfter: timestamp("purge_after", { withTimezone: true }),
     statusBeforeClosure: text("status_before_closure", { enum: STATUS_BEFORE_CLOSURE_VALUES }),
+    // Set once by the purge (platform console), after the retention window: files deleted,
+    // personal data anonymised (ADR-S1).
+    purgedAt: timestamp("purged_at", { withTimezone: true }),
   },
   (table) => [
     unique("subscriptions_org_key").on(table.orgId),
@@ -861,6 +866,10 @@ export const subscriptions = pgTable(
     check(
       "subscriptions_closure_all_or_none",
       sql`(${table.closedAt} is null) = (${table.purgeAfter} is null) and (${table.closedAt} is null) = (${table.statusBeforeClosure} is null)`,
+    ),
+    check(
+      "subscriptions_purged_only_when_closed",
+      sql`${table.purgedAt} is null or ${table.status} = 'closed'`,
     ),
     check(
       "subscriptions_status_before_closure_valid",

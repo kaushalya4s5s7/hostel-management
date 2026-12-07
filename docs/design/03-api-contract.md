@@ -150,6 +150,7 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `extendTrial` | `platform.manage` | orgId, days (1 to 30) | `INVALID_TRANSITION` (an active or closed subscription has no trial) |
 | `recordRenewal` | `platform.manage` | orgId, periodEnd (a future date) | `INVALID_TRANSITION` (closed) |
 | `setSubscriptionStatus` | `platform.manage` | orgId, status (`trialing`/`active`/`read_only`), reason | `INVALID_TRANSITION` (closed) |
+| `purgeOrganisation` | `platform.manage` (platform admin, TOTP) | orgId, confirmSlug | `INVALID_TRANSITION` (not closed, or before `purge_after`), `FORBIDDEN` (the demo organisation; an owner or a support operator), `VALIDATION_FAILED` (wrong slug), `NOT_FOUND` (unknown organisation); safe to retry after an interruption |
 | `openCase`, `replyToCase` | `support.open` (owner, admin; allowed while read-only) | subject, message (≤ 5,000 chars) / caseId, body | another organisation's case → `NOT_FOUND` |
 | `platformReply`, `setCaseStatus` | `support.case` (platform roles) | orgId, caseId, body / status (`open`, `waiting_on_customer`, `resolved`) | unknown organisation or case → `NOT_FOUND` |
 | `grantSupportAccess` | `org.owner` | email (must hold a platform role), hours (1 to `SUPPORT_ACCESS_MAX_HOURS`), reason | `CONFLICT` (the operator already has access), `VALIDATION_FAILED` |

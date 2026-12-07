@@ -5,6 +5,8 @@ import { getPlatformCtx } from "@/server/identity";
 import {
   changePlan,
   changePlanSchema,
+  purgeOrganisation,
+  purgeOrganisationSchema,
   extendTrial,
   extendTrialSchema,
   recordRenewal,
@@ -77,4 +79,20 @@ export async function platformReplyAction(input: unknown): Promise<Result<{ mess
 /** `setCaseStatus`: errors `NOT_FOUND`, `FORBIDDEN`. */
 export async function setCaseStatusAction(input: unknown): Promise<Result<{ status: string }>> {
   return caseStatus(input);
+}
+
+// subscriptions part 2
+const purge = action(purgeOrganisationSchema, async (input) =>
+  purgeOrganisation(await getPlatformCtx(), input),
+);
+
+/**
+ * `purgeOrganisation` (platform admin): errors `INVALID_TRANSITION` (not closed, or before
+ * `purge_after`), `FORBIDDEN` (the demo organisation), `VALIDATION_FAILED` (wrong slug),
+ * `NOT_FOUND`.
+ */
+export async function purgeOrganisationAction(
+  input: unknown,
+): Promise<Result<{ purged: boolean; deletedObjects: number }>> {
+  return purge(input);
 }

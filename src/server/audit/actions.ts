@@ -74,6 +74,7 @@ export const AUDIT_ACTIONS = {
   "org_export.downloaded": "Organisation export downloaded",
   "org.closed": "Organisation closed",
   "org.reopened": "Organisation reopened",
+  "org.purged": "Organisation data deleted",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

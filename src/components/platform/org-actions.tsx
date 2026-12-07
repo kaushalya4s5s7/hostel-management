@@ -27,6 +27,8 @@ interface Props {
   extendTrial: Submit;
   recordRenewal: Submit;
   setStatus: Submit;
+  /** Subscriptions part 2: shown only when the organisation is closed and its window has ended. */
+  purge?: { slug: string; submit: Submit };
 }
 
 /** One small form of the console: its own submit, message and focus handling. */
@@ -106,6 +108,7 @@ export function OrgActions({
   extendTrial,
   recordRenewal,
   setStatus,
+  purge,
 }: Props) {
   return (
     <Dialog>
@@ -192,6 +195,31 @@ export function OrgActions({
               {(id) => <input id={id} name="reason" maxLength={500} className={FIELD_CLASS} />}
             </Field>
           </MiniForm>
+          {purge ? (
+            <MiniForm
+              title="Delete data"
+              submitLabel="Delete data"
+              done={purge.submit}
+              build={(data) => ({ orgId, confirmSlug: data.get("confirmSlug") })}
+            >
+              <p className="basis-full text-sm text-muted-foreground">
+                The retention window has ended. This deletes the organisation&apos;s files and
+                anonymises its personal data. It cannot be undone.
+              </p>
+              <Field label={`Type ${purge.slug} to confirm`}>
+                {(id) => (
+                  <input
+                    id={id}
+                    name="confirmSlug"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className={FIELD_CLASS}
+                  />
+                )}
+              </Field>
+            </MiniForm>
+          ) : null}
         </div>
         <div className="flex justify-end">
           <DialogClose asChild>

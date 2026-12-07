@@ -145,7 +145,11 @@ export async function reopenOrganisation(
     async (tx) => {
       const subscription = await subscriptionFor(tx, ctx.orgId, "update");
       if (!subscription) throw new Error("organisation has no subscription");
-      if (subscription.storedStatus !== "closed" || !subscription.purgeAfter) {
+      if (
+        subscription.storedStatus !== "closed" ||
+        !subscription.purgeAfter ||
+        subscription.purgedAt
+      ) {
         throw new AppError("INVALID_TRANSITION", "This organisation isn't closed.");
       }
       if (now.getTime() >= subscription.purgeAfter.getTime()) {

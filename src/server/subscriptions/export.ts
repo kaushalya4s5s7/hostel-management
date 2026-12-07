@@ -18,6 +18,7 @@ export const SUBSCRIPTIONS_EXPORT: readonly ExportEntry[] = [
       "closed_by",
       "purge_after",
       "status_before_closure",
+      "purged_at",
     ],
     omit: {},
     orderBy: ["id"],

@@ -161,8 +161,9 @@ describe("organisation archive", () => {
       expect(everything).not.toContain(name);
     }
     expect(everything).not.toContain(a.documentKey);
-    expect(everything).not.toContain(`idem-${a.canaries.stem}`);
-    expect(everything).not.toContain(`hash-${a.canaries.stem}`);
+    expect(everything).not.toContain(a.omitted.idempotencyKey);
+    expect(everything).not.toContain(a.omitted.checkInKey);
+    expect(everything).not.toContain(a.omitted.tokenHash);
     // The file's record is listed: its name, type and size, but no key.
     const documents = parseCsv(strFromU8(files["documents.csv"]!));
     expect(documents[0]).toContain("file_name");

@@ -40,6 +40,7 @@ export interface SubscriptionView {
   closedBy: string | null;
   purgeAfter: Date | null;
   statusBeforeClosure: "trialing" | "active" | "read_only" | null;
+  purgedAt: Date | null;
 }
 
 export interface Usage {
@@ -88,6 +89,7 @@ export async function subscriptionFor(
       closedBy: subscriptions.closedBy,
       purgeAfter: subscriptions.purgeAfter,
       statusBeforeClosure: subscriptions.statusBeforeClosure,
+      purgedAt: subscriptions.purgedAt,
       plan: planColumns,
     })
     .from(subscriptions)

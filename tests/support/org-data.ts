@@ -27,9 +27,17 @@ export interface Canaries {
   words: string[];
 }
 
+/** Values of columns that are never exported (keys, hashes); not personal, so not canaries. */
+export interface OmittedValues {
+  idempotencyKey: string;
+  checkInKey: string;
+  tokenHash: string;
+}
+
 export interface OrgData {
   org: Org;
   canaries: Canaries;
+  omitted: OmittedValues;
   propertyId: string;
   residentId: string;
   ticketId: string;
@@ -54,6 +62,11 @@ export async function seedOrgData(
 ): Promise<OrgData> {
   const org = await newOrg(label);
   const stem = letters(12);
+  const omitted: OmittedValues = {
+    idempotencyKey: `idem-${letters(14)}`,
+    checkInKey: `checkin-${letters(14)}`,
+    tokenHash: `hash-${letters(14)}-${randomUUID()}`,
+  };
   const w = (field: string) => `${stem}${field}`;
   const canaries: Canaries = {
     stem,
@@ -185,8 +198,8 @@ export async function seedOrgData(
         checkedInAt: new Date(),
         transferReason: text("transferreason"),
         cancelReason: text("cancelreason"),
-        idempotencyKey: `idem-${stem}`,
-        checkInKey: `checkin-${stem}`,
+        idempotencyKey: omitted.idempotencyKey,
+        checkInKey: omitted.checkInKey,
         createdBy: org.ownerId,
       });
       const [ticket] = await tx
@@ -242,7 +255,7 @@ export async function seedOrgData(
         orgId: org.orgId,
         email: invitationEmail,
         role: "warden",
-        tokenHash: `hash-${stem}-${randomUUID()}`,
+        tokenHash: omitted.tokenHash,
         invitedBy: org.ownerId,
         expiresAt: new Date(Date.now() + 86_400_000),
       });
@@ -262,6 +275,7 @@ export async function seedOrgData(
   return {
     org,
     canaries,
+    omitted,
     ...ids,
     documentKey,
     invitationEmail,

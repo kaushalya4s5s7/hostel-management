@@ -3,12 +3,14 @@ import Link from "next/link";
 import { OrgActions } from "@/components/platform/org-actions";
 import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { systemClock } from "@/server/adapters/clock";
 import { authorizePlatform, getPlatformPageCtx } from "@/server/identity";
 import { listOrganisations } from "@/server/platform";
 import { listPlans, type EffectiveStatus } from "@/server/subscriptions";
 import {
   changePlanAction,
   extendTrialAction,
+  purgeOrganisationAction,
   recordRenewalAction,
   setSubscriptionStatusAction,
 } from "./actions";
@@ -123,7 +125,9 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
                     {row.status?.readOnlyFrom && row.status.status !== "read_only" ? (
                       <div>Read-only from {date.format(row.status.readOnlyFrom)}</div>
                     ) : null}
-                    {row.closedAt && row.purgeAfter ? (
+                    {row.purgedAt ? (
+                      <div>Deleted on {date.format(row.purgedAt)}</div>
+                    ) : row.closedAt && row.purgeAfter ? (
                       <div>
                         Closed {date.format(row.closedAt)}; data deleted from{" "}
                         {date.format(row.purgeAfter)}
@@ -140,6 +144,15 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
                       extendTrial={extendTrialAction}
                       recordRenewal={recordRenewalAction}
                       setStatus={setSubscriptionStatusAction}
+                      purge={
+                        row.purgeAfter &&
+                        !row.purgedAt &&
+                        !row.isDemo &&
+                        row.status?.status === "closed" &&
+                        row.purgeAfter.getTime() <= systemClock.now().getTime()
+                          ? { slug: row.slug, submit: purgeOrganisationAction }
+                          : undefined
+                      }
                     />
                   </td>
                 </tr>

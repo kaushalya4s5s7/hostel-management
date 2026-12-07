@@ -143,9 +143,9 @@ read revenue accounts only, so deposits never count as revenue (F11.3).
 | `import_batches` | kind (residents/beds/opening_balances), file_document_id, `file_sha256`, mapping, status (uploaded/validating/validated/committing/committed/failed), totals | **`UNIQUE(org_id, kind, file_sha256)`** (idempotent batch, F5.3) |
 | `import_rows` | batch_id, row_number, data, errors, action (create/skip/duplicate), target_id | `UNIQUE(batch_id, row_number)` |
 | `plans` | `code`, name, max_beds, max_properties, features | `UNIQUE(code)`; seeded (PRD §12 tiers) |
-| `subscriptions` | org_id, plan_id, status (trialing/active/grace/read_only/closed), trial_ends_at, current_period_end, grace_ends_at | `UNIQUE(org_id)` |
+| `subscriptions` | org_id, plan_id, status (trialing/active/read_only/closed; grace is computed), trial_ends_at, current_period_end, closed_at, closed_by, purge_after, status_before_closure, purged_at | `UNIQUE(org_id)`; `closed` if and only if the closure columns are set; `purged_at` only when closed |
 | `support_cases`, `support_messages` | org_id, opened_by, subject, status / body, author | — |
-| `org_exports` | requested_by, status, document_id | Export stays available in read-only (F17.3) |
+| `org_exports` | requested_by, status (running/ready/failed/purged), failure_reason, storage_key, size_bytes, sha256, row_counts, started_at, ready_at | `UNIQUE(org_id) WHERE status = 'running'`; no DELETE for `app_rw`; export stays available in read-only and closed (F17.3); the zip is in private storage, never in a document row |
 | `audit_log` | `bigserial` id, org_id, actor_user_id, actor_role, action, entity_type, entity_id, property_id, reason, before, after, request_id, created_at | **Append-only (trigger)**; written in the same transaction as the change (P35) |
 
 ### 4.2.10 Invariants (checked by constraints, services and `assertInvariants()` in tests)

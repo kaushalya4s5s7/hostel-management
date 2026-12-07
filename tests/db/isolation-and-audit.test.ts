@@ -98,6 +98,7 @@ import { createLogger } from "@/server/logger";
 // subscriptions part 2
 import { exportDownload, requestOrgExport } from "@/server/export/service";
 import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
+import { purgeOrganisation } from "@/server/platform";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 
 /**
@@ -1033,6 +1034,19 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   },
   reopenOrganisationAction: {
     noForeignId: "takes no id: it reopens the caller's own organisation (getCtx)",
+  },
+  // A platform admin names the organisation: one that doesn't exist is NOT_FOUND.
+  purgeOrganisationAction: {
+    foreignIds: () =>
+      purgeOrganisation(
+        PLATFORM_ADMIN,
+        { orgId: MISSING_ORG, confirmSlug: "missing" },
+        {
+          database,
+          storage,
+        },
+      ),
+    expected: "NOT_FOUND",
   },
 };
 
@@ -2321,6 +2335,37 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await reopenOrganisation(await ctxOf(org.ownerId, org.slug), closureDeps);
       return [ownerRow(org, "organization", org.orgId)];
+    },
+  },
+  {
+    action: "org.purged",
+    run: async () => {
+      const org = await auditOrg();
+      const closedAt = fakeClock("2026-01-01T00:00:00Z");
+      await requestClosure(
+        await ctxOf(org.ownerId, org.slug),
+        { confirmSlug: org.slug },
+        { ...closureDeps, clock: closedAt },
+      );
+      request.id = nextRequestId();
+      await purgeOrganisation(
+        {
+          userId: `platform-sweep-${run}`,
+          sessionId: "s",
+          name: "Operator",
+          email: "operator@platform.example",
+          roles: ["platform_admin"],
+        },
+        { orgId: org.orgId, confirmSlug: org.slug },
+        { database, storage, clock: fakeClock("2026-06-01T00:00:00Z") },
+      );
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: `platform-sweep-${run}`, role: "platform_admin" as unknown as Role },
+          entity: { type: "organization", id: org.orgId },
+        },
+      ];
     },
   },
 ];

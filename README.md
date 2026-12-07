@@ -38,6 +38,11 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
   console (plans, trials, renewal, status), support cases, and time-limited, audited,
   read-only support access granted by the owner.
+- **Organisation export and account closure** (subscriptions-and-support, part 2): an owner downloads
+  one zip of CSV files with every record (also while read-only or closed), can close the account and
+  reopen it within 30 days; afterwards a platform admin purges it (files deleted, personal data
+  anonymised, audit trail kept). Every tenant table is classified for export and purge in a registry
+  a test keeps complete.
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
 
