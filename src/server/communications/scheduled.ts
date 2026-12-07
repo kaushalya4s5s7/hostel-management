@@ -43,9 +43,7 @@ export interface ScheduledAnnouncementResult {
 
 const limitsOf = (deps: CommunicationsDeps) => ({
   perDay: deps.limits?.ANNOUNCEMENTS_PER_DAY ?? env().ANNOUNCEMENTS_PER_DAY,
-  maxDays:
-    deps.limits?.ANNOUNCEMENT_SCHEDULE_MAX_DAYS ??
-    (deps.limits ? 30 : env().ANNOUNCEMENT_SCHEDULE_MAX_DAYS),
+  maxDays: deps.limits?.ANNOUNCEMENT_SCHEDULE_MAX_DAYS ?? env().ANNOUNCEMENT_SCHEDULE_MAX_DAYS,
 });
 
 function publishAtError(message: string): AppError {

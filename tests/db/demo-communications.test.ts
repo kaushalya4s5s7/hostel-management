@@ -43,6 +43,10 @@ const deps = {
     ANNOUNCEMENT_EMAIL_BATCH: 30,
     MAIL_MAX_PER_SECOND: 1000,
     MAIL_MAX_ATTEMPTS: 5,
+    // communications part 2
+    JOB_MAX_ATTEMPTS: 5,
+    DUES_REMINDER_OFFSETS: [-3, 0, 3],
+    ANNOUNCEMENT_SCHEDULE_MAX_DAYS: 30,
   },
 };
 

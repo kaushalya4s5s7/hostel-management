@@ -42,13 +42,11 @@ function staffScope(ctx: AuthzCtx, permission: "ledger.view" | "billing.invoice"
 }
 
 function offsetsOf(deps: CommunicationsDeps): readonly number[] {
-  return (
-    deps.limits?.DUES_REMINDER_OFFSETS ?? (deps.limits ? [-3, 0, 3] : env().DUES_REMINDER_OFFSETS)
-  );
+  return deps.limits?.DUES_REMINDER_OFFSETS ?? env().DUES_REMINDER_OFFSETS;
 }
 
 const maxAttemptsOf = (deps: CommunicationsDeps) =>
-  deps.limits?.MAIL_MAX_ATTEMPTS ?? (deps.limits ? 5 : env().MAIL_MAX_ATTEMPTS);
+  deps.limits?.MAIL_MAX_ATTEMPTS ?? env().MAIL_MAX_ATTEMPTS;
 
 /* ---------- one invoice ---------- */
 

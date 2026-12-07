@@ -72,9 +72,9 @@ export type Scope = AuthzCtx["propertyScope"];
 export const EMAIL_DISPATCH_JOB = "communications.email_dispatch";
 
 /**
- * Attempts a job this module enqueues may take (`JOB_MAX_ATTEMPTS`). With test `limits` given
- * and the key missing, the env module's default, so part 1's tests need no configuration.
+ * Attempts a job this module enqueues may take (`JOB_MAX_ATTEMPTS`): the given limits, else the
+ * env module.
  */
 export function jobMaxAttempts(deps: CommunicationsDeps): number {
-  return deps.limits?.JOB_MAX_ATTEMPTS ?? (deps.limits ? 5 : env().JOB_MAX_ATTEMPTS);
+  return deps.limits?.JOB_MAX_ATTEMPTS ?? env().JOB_MAX_ATTEMPTS;
 }
