@@ -98,3 +98,11 @@ export function numberOrNull(value: string): number | null {
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 }
+
+/** A comma- or line-separated field as a list of trimmed, non-empty entries. */
+export function splitList(value: string): string[] {
+  return value
+    .split(/[,\n]/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}

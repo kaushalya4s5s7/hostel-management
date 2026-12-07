@@ -103,7 +103,7 @@ export default async function PropertiesPage({
               {list.properties.map((property) => (
                 <tr key={property.id} className="border-b">
                   <td className="py-3 pr-4">
-                    <Link href={`${base}/${property.id}/structure`} className={LINK_CLASS}>
+                    <Link href={`${base}/${property.id}/rooms`} className={LINK_CLASS}>
                       {property.name}
                     </Link>
                   </td>

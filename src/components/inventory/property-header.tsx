@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 
-export type PropertyTab = "structure" | "settings";
+export type PropertyTab = "rooms" | "structure" | "settings";
 
 const TABS: readonly { id: PropertyTab; label: string; path: string }[] = [
+  { id: "rooms", label: "Rooms", path: "/rooms" },
   { id: "structure", label: "Structure", path: "/structure" },
   { id: "settings", label: "Settings", path: "/settings" },
 ];

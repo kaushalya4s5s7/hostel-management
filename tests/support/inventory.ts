@@ -41,6 +41,8 @@ const auth = createAuth({
 });
 
 export const deps = { database };
+/** Deps for the room services: the bed limit is injected, the clock is the test's own. */
+export const roomDeps = { database, limits: { MAX_BEDS_PER_ROOM: 20 } };
 export const run = randomUUID().slice(0, 8);
 const PASSWORD = "blue mango rides daily";
 let counter = 0;
@@ -138,13 +140,14 @@ export async function codeOf(promise: Promise<unknown>): Promise<string> {
   return error.code;
 }
 
-/** Field errors of a failed validation. */
+/** The fields named by a failed validation (a ZodError, or an AppError carrying field errors). */
 export async function fieldErrorsOf(promise: Promise<unknown>): Promise<string[]> {
   const error = await promise.then(
     () => null,
     (e: unknown) => e,
   );
-  if (!(error instanceof Error) || !("issues" in error)) throw new Error("expected a ZodError");
+  if (error instanceof AppError && error.fieldErrors) return Object.keys(error.fieldErrors);
+  if (!(error instanceof Error) || !("issues" in error)) throw new Error("expected field errors");
   return (error as { issues: { path: PropertyKey[] }[] }).issues.map((issue) =>
     String(issue.path[0]),
   );

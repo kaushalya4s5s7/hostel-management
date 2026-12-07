@@ -4,6 +4,7 @@ import {
   bigserial,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -35,6 +36,7 @@ export const PLATFORM_ROLE_VALUES = ["platform_admin", "support_operator"] as co
 export const MEMBERSHIP_STATUS_VALUES = ["active", "revoked"] as const;
 export const PROPERTY_MODE_VALUES = ["pg", "hostel", "coliving"] as const;
 export const PROPERTY_STATUS_VALUES = ["active", "archived"] as const;
+export const BED_CONDITION_VALUES = ["ready", "cleaning", "maintenance", "blocked"] as const;
 
 /** `column in ('a', 'b')` for a check constraint over a fixed list of words. */
 function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
@@ -479,5 +481,143 @@ export const floors = pgTable(
     unique("floors_property_label_key").on(table.propertyId, table.label),
     unique("floors_id_property_key").on(table.id, table.propertyId),
     check("floors_label_not_blank", sql`length(btrim(${table.label})) > 0`),
+  ],
+);
+
+/** A kind of room in a property (capacity, amenities); rates hang off it as rate cards. */
+export const roomTypes = pgTable(
+  "room_types",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    name: text("name").notNull(),
+    capacity: integer("capacity").notNull(),
+    amenities: text("amenities")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "room_types_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("room_types_property_name_key").on(table.propertyId, table.name),
+    unique("room_types_id_property_key").on(table.id, table.propertyId),
+    unique("room_types_id_org_key").on(table.id, table.orgId),
+    check("room_types_name_not_blank", sql`length(btrim(${table.name})) > 0`),
+    check("room_types_capacity_valid", sql`${table.capacity} between 1 and 20`),
+  ],
+);
+
+/** Monthly rent and deposit (paise) of a room type from a date (P33: amounts are never negative). */
+export const rateCards = pgTable(
+  "rate_cards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    roomTypeId: uuid("room_type_id").notNull(),
+    monthlyPaise: bigint("monthly_paise", { mode: "number" }).notNull(),
+    depositPaise: bigint("deposit_paise", { mode: "number" }).notNull(),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "rate_cards_room_type_fk",
+      columns: [table.roomTypeId, table.orgId],
+      foreignColumns: [roomTypes.id, roomTypes.orgId],
+    }),
+    unique("rate_cards_type_date_key").on(table.roomTypeId, table.effectiveFrom),
+    check("rate_cards_monthly_valid", sql`${table.monthlyPaise} >= 0`),
+    check("rate_cards_deposit_valid", sql`${table.depositPaise} >= 0`),
+  ],
+);
+
+/** A room; its block and floor are optional. Never deleted. */
+export const rooms = pgTable(
+  "rooms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    blockId: uuid("block_id"),
+    floorId: uuid("floor_id"),
+    roomTypeId: uuid("room_type_id").notNull(),
+    number: text("number").notNull(),
+    accessible: boolean("accessible").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "rooms_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    // Same property on both sides: a room can't use another property's block, floor or type.
+    foreignKey({
+      name: "rooms_block_fk",
+      columns: [table.blockId, table.propertyId],
+      foreignColumns: [blocks.id, blocks.propertyId],
+    }),
+    foreignKey({
+      name: "rooms_floor_fk",
+      columns: [table.floorId, table.propertyId],
+      foreignColumns: [floors.id, floors.propertyId],
+    }),
+    foreignKey({
+      name: "rooms_room_type_fk",
+      columns: [table.roomTypeId, table.propertyId],
+      foreignColumns: [roomTypes.id, roomTypes.propertyId],
+    }),
+    unique("rooms_property_number_key").on(table.propertyId, table.number),
+    unique("rooms_id_property_key").on(table.id, table.propertyId),
+    check("rooms_number_not_blank", sql`length(btrim(${table.number})) > 0`),
+  ],
+);
+
+/**
+ * A bed (F2): its physical state is `condition`; occupied and reserved come from stays
+ * (feature 4). Archived beds keep their row and their code.
+ */
+export const beds = pgTable(
+  "beds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    code: text("code").notNull(),
+    condition: text("condition", { enum: BED_CONDITION_VALUES }).notNull().default("ready"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "beds_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "beds_room_fk",
+      columns: [table.roomId, table.propertyId],
+      foreignColumns: [rooms.id, rooms.propertyId],
+    }),
+    unique("beds_property_code_key").on(table.propertyId, table.code),
+    index("beds_org_property_condition_idx").on(table.orgId, table.propertyId, table.condition),
+    index("beds_room_idx").on(table.roomId),
+    check("beds_code_not_blank", sql`length(btrim(${table.code})) > 0`),
+    check("beds_condition_valid", oneOf(table.condition, BED_CONDITION_VALUES)),
   ],
 );

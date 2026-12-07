@@ -29,6 +29,13 @@ import {
 } from "@/server/identity/members";
 import { recordMfaChange } from "@/server/identity/mfa";
 import { archiveProperty, createProperty, updateProperty } from "@/server/inventory/properties";
+import {
+  addBeds,
+  archiveBed,
+  createRoom,
+  setRateCard,
+  upsertRoomType,
+} from "@/server/inventory/rooms";
 import { upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
@@ -101,7 +108,7 @@ const memberDeps: MemberDeps = {
   limits: { PRIVILEGED_SESSION_HOURS: 12 },
 };
 
-const inventoryDeps = { database };
+const inventoryDeps = { database, limits: { MAX_BEDS_PER_ROOM: 20 } };
 const PROPERTY = {
   name: "Sweep House",
   code: "SWEEP-1",
@@ -214,6 +221,9 @@ interface World {
     wardenId: string;
     wardenMembershipId: string;
     propertyId: string;
+    roomTypeId: string;
+    roomId: string;
+    bedId: string;
     invitationId: string;
     ownerSessionId: string;
   };
@@ -296,6 +306,53 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  upsertRoomTypeAction: {
+    foreignIds: (w) =>
+      upsertRoomType(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, name: "Sweep", capacity: 2 },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  setRateCardAction: {
+    foreignIds: (w) =>
+      setRateCard(
+        w.a.ownerCtx,
+        {
+          propertyId: w.b.propertyId,
+          roomTypeId: w.b.roomTypeId,
+          monthlyRupees: 1,
+          depositRupees: 1,
+          effectiveFrom: "2026-01-01",
+        },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  createRoomAction: {
+    foreignIds: (w) =>
+      createRoom(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, number: "99", roomTypeId: w.b.roomTypeId },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  addBedsAction: {
+    foreignIds: (w) =>
+      addBeds(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, roomId: w.b.roomId, bedCodes: ["SWEEP"] },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  archiveBedAction: {
+    foreignIds: (w) =>
+      archiveBed(w.a.ownerCtx, { bedId: w.b.bedId, reason: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
   setMemberPropertiesAction: {
     foreignIds: (w) =>
       setMemberProperties(
@@ -361,6 +418,14 @@ async function snapshotOf(w: World) {
         .from(schema.properties)
         .where(eq(schema.properties.orgId, orgId))
         .orderBy(asc(schema.properties.id)),
+      roomTypes: await tx.select().from(schema.roomTypes).where(eq(schema.roomTypes.orgId, orgId)),
+      rateCards: await tx.select().from(schema.rateCards).where(eq(schema.rateCards.orgId, orgId)),
+      rooms: await tx.select().from(schema.rooms).where(eq(schema.rooms.orgId, orgId)),
+      beds: await tx
+        .select()
+        .from(schema.beds)
+        .where(eq(schema.beds.orgId, orgId))
+        .orderBy(asc(schema.beds.id)),
       blocks: await tx.select().from(schema.blocks).where(eq(schema.blocks.orgId, orgId)),
       floors: await tx.select().from(schema.floors).where(eq(schema.floors.orgId, orgId)),
       invitations: await tx
@@ -395,6 +460,12 @@ describe("tenant isolation of every server action (AC15)", () => {
     const wardenMembershipId = await addMembership(b.orgId, wardenId, "warden");
     const bOwner = await ctxOf(b.ownerId, b.slug);
     const { propertyId } = await createProperty(bOwner, PROPERTY, inventoryDeps);
+    const { roomTypeId } = await upsertRoomType(
+      bOwner,
+      { propertyId, name: "Double", capacity: 2 },
+      inventoryDeps,
+    );
+    const room = await createRoom(bOwner, { propertyId, number: "1", roomTypeId }, inventoryDeps);
     const { invitationId } = await inviteStaff(
       bOwner,
       { email: freshEmail("beta-invitee"), role: "accountant" },
@@ -407,6 +478,9 @@ describe("tenant isolation of every server action (AC15)", () => {
         wardenId,
         wardenMembershipId,
         propertyId,
+        roomTypeId,
+        roomId: room.roomId,
+        bedId: room.bedIds[0]!,
         invitationId,
         ownerSessionId: await newSession(b.ownerId),
       },
@@ -672,6 +746,125 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await upsertFloor(owner, { propertyId, floorId, label: "Lower", level: -1 }, inventoryDeps);
       return [ownerRow(org, "floor", floorId)];
+    },
+  },
+  {
+    action: "room_type.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const { roomTypeId } = await upsertRoomType(
+        await ctxOf(org.ownerId, org.slug),
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room_type", roomTypeId)];
+    },
+  },
+  {
+    action: "room_type.updated",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await upsertRoomType(
+        owner,
+        { propertyId, roomTypeId, name: "Double AC", capacity: 2, amenities: ["AC"] },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room_type", roomTypeId)];
+    },
+  },
+  {
+    action: "rate_card.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      const { rateCardId } = await setRateCard(
+        owner,
+        {
+          propertyId,
+          roomTypeId,
+          monthlyRupees: 6000,
+          depositRupees: 6000,
+          effectiveFrom: "2026-12-01",
+        },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "rate_card", rateCardId)];
+    },
+  },
+  {
+    action: "room.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      const { roomId } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room", roomId)];
+    },
+  },
+  {
+    action: "bed.added",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Quad", capacity: 4 },
+        inventoryDeps,
+      );
+      const { roomId } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await addBeds(
+        owner,
+        { propertyId, roomId, bedCodes: ["101-X"], confirmOverCapacity: true },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room", roomId)];
+    },
+  },
+  {
+    action: "bed.archived",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      const { bedIds } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await archiveBed(owner, { bedId: bedIds[0]!, reason: "Scrapped" }, inventoryDeps);
+      return [{ ...ownerRow(org, "bed", bedIds[0]!), reason: "Scrapped" }];
     },
   },
   {

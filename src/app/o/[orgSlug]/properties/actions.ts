@@ -4,16 +4,26 @@ import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
 import {
+  addBeds,
+  addBedsSchema,
+  archiveBed,
+  archiveBedSchema,
   archiveProperty,
   archivePropertySchema,
   createProperty,
   createPropertySchema,
+  createRoom,
+  createRoomSchema,
+  setRateCard,
+  setRateCardSchema,
   updateProperty,
   updatePropertySchema,
   upsertBlock,
   upsertBlockSchema,
   upsertFloor,
   upsertFloorSchema,
+  upsertRoomType,
+  upsertRoomTypeSchema,
 } from "@/server/inventory";
 
 /*
@@ -72,4 +82,52 @@ export async function upsertBlockAction(input: unknown): Promise<Result<{ blockI
 /** `upsertFloor` (`inventory.manage`): add or change; errors `NAME_TAKEN`. */
 export async function upsertFloorAction(input: unknown): Promise<Result<{ floorId: string }>> {
   return floor(input);
+}
+
+const roomType = action(upsertRoomTypeSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  upsertRoomType(await getCtx(orgSlug), input),
+);
+
+const rate = action(setRateCardSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  setRateCard(await getCtx(orgSlug), input),
+);
+
+const room = action(createRoomSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) => {
+  const { roomId } = await createRoom(await getCtx(orgSlug), input);
+  return { roomId };
+});
+
+const beds = action(addBedsSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  addBeds(await getCtx(orgSlug), input),
+);
+
+const bedArchive = action(archiveBedSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  archiveBed(await getCtx(orgSlug), input),
+);
+
+/** `upsertRoomType` (`inventory.manage`): add or change; errors `NAME_TAKEN`. */
+export async function upsertRoomTypeAction(
+  input: unknown,
+): Promise<Result<{ roomTypeId: string }>> {
+  return roomType(input);
+}
+
+/** `setRateCard` (`inventory.manage`): errors `RATE_DATE_TAKEN`. */
+export async function setRateCardAction(input: unknown): Promise<Result<{ rateCardId: string }>> {
+  return rate(input);
+}
+
+/** `createRoom` with its beds in one transaction: errors `ROOM_NUMBER_TAKEN`, `BED_CODE_TAKEN`. */
+export async function createRoomAction(input: unknown): Promise<Result<{ roomId: string }>> {
+  return room(input);
+}
+
+/** `addBeds`: over the type's capacity needs `confirmOverCapacity`; error `BED_CODE_TAKEN`. */
+export async function addBedsAction(input: unknown): Promise<Result<{ bedIds: string[] }>> {
+  return beds(input);
+}
+
+/** `archiveBed`: needs a reason; error `BED_OCCUPIED`. */
+export async function archiveBedAction(input: unknown): Promise<Result<{ bedId: string }>> {
+  return bedArchive(input);
 }

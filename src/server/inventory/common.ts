@@ -2,7 +2,9 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/client";
-import { properties } from "../db/schema";
+import { beds, properties } from "../db/schema";
+import type { Clock } from "../adapters/clock";
+import { env, type Env } from "../env";
 import type { Transaction } from "../db/tenant";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
@@ -11,6 +13,14 @@ import type { Permission } from "../identity/permissions";
 /** What the inventory services need besides the request context; `database` is for tests. */
 export interface InventoryDeps {
   database?: Database;
+  /** The only source of "now" (rate dates in the property's time zone). */
+  clock?: Clock;
+  limits?: Pick<Env, "MAX_BEDS_PER_ROOM">;
+}
+
+/** Most beds in a room (`MAX_BEDS_PER_ROOM`); tests inject it, the app reads the env module. */
+export function maxBedsPerRoom(deps: InventoryDeps): number {
+  return (deps.limits ?? env()).MAX_BEDS_PER_ROOM;
 }
 
 export const NOT_FOUND_MESSAGE = "We couldn't find that.";
@@ -94,4 +104,30 @@ export async function assertPropertyWritable(
 export function authorizeProperty(ctx: AuthzCtx, permission: Permission, propertyId: string): void {
   if (!UUID.test(propertyId)) throw notFound();
   authorize(ctx, permission, { orgId: ctx.orgId, propertyId });
+}
+
+export type BedRecord = typeof beds.$inferSelect;
+
+/**
+ * A bed by id for `permission`, inside the tenant transaction. The role is checked first (a role
+ * without the permission never reaches the database); a bed of another organisation or of a
+ * property outside the caller's scope is `NOT_FOUND`. `lock: "update"` takes the bed row lock.
+ */
+export async function loadBed(
+  tx: Transaction,
+  ctx: AuthzCtx,
+  permission: Permission,
+  bedId: string,
+  lock?: "update",
+): Promise<BedRecord> {
+  authorize(ctx, permission);
+  if (!UUID.test(bedId)) throw notFound();
+  const query = tx
+    .select()
+    .from(beds)
+    .where(and(eq(beds.id, bedId), eq(beds.orgId, ctx.orgId)));
+  const [bed] = lock ? await query.for(lock) : await query;
+  if (!bed) throw notFound();
+  authorize(ctx, permission, { orgId: ctx.orgId, propertyId: bed.propertyId });
+  return bed;
 }

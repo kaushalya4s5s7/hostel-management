@@ -113,6 +113,13 @@
       "when": 1796607281324,
       "tag": "0015_blocks_and_floors",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796607531549,
+      "tag": "0016_rooms_and_beds",
+      "breakpoints": true
     }
   ]
 }

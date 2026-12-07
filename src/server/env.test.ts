@@ -66,6 +66,7 @@ describe("parseEnv", () => {
       DB_STATEMENT_TIMEOUT_MS: 10000,
       PAGE_SIZE: 20,
       MAX_PAGE_SIZE: 100,
+      MAX_BEDS_PER_ROOM: 20,
       MAIL_BACKEND: "capture",
       OTP_VALID_MINUTES: 10,
       INVITATION_VALID_DAYS: 7,

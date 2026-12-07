@@ -1,4 +1,5 @@
 import "server-only";
+import { env } from "../env";
 
 /** What pages, actions and components may use from inventory (ARCHITECTURE.md). */
 export {
@@ -26,3 +27,26 @@ export {
   upsertFloorSchema,
   type Structure,
 } from "./structure";
+export {
+  addBeds,
+  addBedsSchema,
+  archiveBed,
+  archiveBedSchema,
+  createRoom,
+  createRoomSchema,
+  currentRate,
+  listRooms,
+  listRoomTypes,
+  setRateCard,
+  setRateCardSchema,
+  upsertRoomType,
+  upsertRoomTypeSchema,
+  type RateCardView,
+  type RoomTypeView,
+  type RoomView,
+} from "./rooms";
+
+/** The most beds a room may have (`MAX_BEDS_PER_ROOM`), for forms that say so. */
+export function maxBedsPerRoomSetting(): number {
+  return env().MAX_BEDS_PER_ROOM;
+}

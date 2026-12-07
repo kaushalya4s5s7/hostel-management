@@ -133,6 +133,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |
 | `IMPORT_MAX_ROWS` / `IMPORT_CHUNK_SIZE` | `25000` / `1000` | Import cap / rows per commit transaction (doc 02 §2.9) | 12 |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination | 0 |
+| `MAX_BEDS_PER_ROOM` | `20` | Most beds in one room, and the largest room type capacity (properties-and-inventory) | 2 |
 | `DEMO_MODE` | `false` | `true`: "Try the demo as …" on `/sign-in` and `/api/auth/demo/sign-in` (404 when `false`); the demo organisation comes from `pnpm db:seed-demo` (identity-and-access-10; Amplify seeds it on deploy when `true`) | 1, 14 |
 
 Doc 02 derives the defaults whose value matters (batch seconds, upload cap, page sizes).

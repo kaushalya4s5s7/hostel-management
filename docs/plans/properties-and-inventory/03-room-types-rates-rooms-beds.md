@@ -2,7 +2,7 @@
 type: ticket
 id: properties-and-inventory-03
 feature: properties-and-inventory
-status: ready-for-agent
+status: resolved
 spec: docs/specs/properties-and-inventory.md
 depends_on: [properties-and-inventory-02]
 acs: [AC6, AC7]
