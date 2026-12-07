@@ -1,7 +1,7 @@
 import "server-only";
 import type { Clock } from "../adapters/clock";
 import type { Transaction } from "../db/tenant";
-import type { MailMessage } from "../mail";
+import type { MailMessage, MailResult } from "../mail";
 import type { JobPayload } from "./queue";
 
 /** The job row a handler is given. */
@@ -32,12 +32,23 @@ export interface JobLimits {
   JOB_MAX_ATTEMPTS?: number;
   JOB_BATCH_SECONDS?: number;
   JOB_KICK_SECONDS?: number;
+  // communications part 2
+  MAIL_DISPATCH_BATCH?: number;
+  MAIL_MAX_PER_SECOND?: number;
+  MAIL_MAX_ATTEMPTS?: number;
+  DUES_REMINDER_OFFSETS?: readonly number[];
+  DUES_REMINDER_HOUR_UTC?: number;
+  DUES_REMINDER_CATCH_UP_DAYS?: number;
+  DUES_REMINDER_CHUNK?: number;
+  ANNOUNCEMENT_MAX_RECIPIENTS?: number;
 }
 
 export interface JobServices {
   limits?: JobLimits;
   /** Mail delivery (default `sendMail`). */
   deliver?: (message: MailMessage) => Promise<boolean>;
+  /** Mail delivery that reports the outcome (default `deliverMail`): the delivery log's mail. */
+  deliverMail?: (message: MailMessage) => Promise<MailResult>;
   /** The public origin used in links (default `BETTER_AUTH_URL`). */
   baseUrl?: string;
 }
@@ -61,9 +72,19 @@ export type JobHandler = (
  */
 export type JobDeadHook = (tx: Transaction, job: JobRecord, errorLabel: string) => Promise<void>;
 
+/**
+ * A daily job type (ADR-026): the runner makes one job per organisation per UTC day once the
+ * hour has passed. The hour is a number, or read from the limits when the runner makes the job
+ * (so registering a type needs no configuration).
+ */
+export interface DailySchedule {
+  hourUtc: number | ((limits: JobLimits) => number);
+}
+
 interface Registration {
   handler: JobHandler;
   onDead?: JobDeadHook;
+  daily?: DailySchedule;
 }
 const handlers = new Map<string, Registration>();
 
@@ -71,9 +92,16 @@ const handlers = new Map<string, Registration>();
 export function registerJob(
   type: string,
   handler: JobHandler,
-  options: { onDead?: JobDeadHook } = {},
+  options: { onDead?: JobDeadHook; daily?: DailySchedule } = {},
 ): void {
-  handlers.set(type, { handler, onDead: options.onDead });
+  handlers.set(type, { handler, onDead: options.onDead, daily: options.daily });
+}
+
+/** The registered daily types and their schedules. */
+export function dailyTypes(): { type: string; schedule: DailySchedule }[] {
+  return [...handlers.entries()].flatMap(([type, registration]) =>
+    registration.daily ? [{ type, schedule: registration.daily }] : [],
+  );
 }
 
 export function handlerFor(type: string): JobHandler | undefined {

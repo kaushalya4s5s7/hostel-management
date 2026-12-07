@@ -131,6 +131,9 @@ export default async function BillingPage({
                 New invoice
               </Link>
             ) : null}
+            <Link href={`${base}/reminders`} className={buttonVariants({ variant: "outline" })}>
+              Reminder emails
+            </Link>
             {roleAllows(ctx.role, "billing.adjust") ? (
               <Link href={`${base}/approvals`} className={buttonVariants({ variant: "outline" })}>
                 Approvals

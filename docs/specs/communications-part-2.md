@@ -294,7 +294,8 @@ maintenance member or resident has neither.
   `cancelled`, `failed` with the reason label), and "Cancel" for publishers.
 - **Immutable text:** the database lets `app_rw` update only `status`, `failure_code`,
   `announcement_id`, `cancelled_by_user_id`, `cancelled_at` and `updated_at` of a scheduled row,
-  and never delete one.
+  and never delete one. Title and body never change, except that purge (and only purge, flagged
+  by `app.purging`) replaces them with 'Removed' (human decision 2026-12-07).
 
 ### SES bounces and complaints (ADR-027 proposed; closes TD92)
 - **Sending:** with `SES_CONFIGURATION_SET` set, the SES mailer passes it and two message tags,

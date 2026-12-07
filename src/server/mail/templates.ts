@@ -170,3 +170,49 @@ export function announcementMail(input: {
     html: `<!DOCTYPE html>\n<html lang="en-IN"><body style="font-family: sans-serif; line-height: 1.5">\n${htmlBody}\n</body></html>`,
   };
 }
+
+/**
+ * A dues reminder (communications part 2): the fixed title, the invoice number, the due date,
+ * the property and a link to the invoice after sign-in. Never the amount, the resident's name,
+ * phone or address (F13.3, doc 05 §5.11: an email is read on a lock screen).
+ */
+export function duesReminderMail(input: {
+  organizationName: string;
+  /** The fixed title of the stage ("A payment is due soon"). */
+  title: string;
+  invoiceNumber: string;
+  /** The due date as it reads ("12 Jan 2027"). */
+  dueDate: string;
+  propertyName: string;
+  /** The absolute link to the invoice in the portal. */
+  link: string;
+}): MailContent {
+  const footer = "You can turn dues reminder emails off in your inbox preferences.";
+  const details = [
+    `Invoice ${input.invoiceNumber}`,
+    `Due date: ${input.dueDate}`,
+    `Property: ${input.propertyName}`,
+  ];
+  const paragraphs = [
+    input.organizationName,
+    input.title,
+    ...details,
+    `See the details after you sign in: ${input.link}`,
+    footer,
+    `— ${PRODUCT}`,
+  ];
+  const htmlBody = [
+    `<p>${escapeHtml(input.organizationName)}</p>`,
+    `<h1 style="font-size: 18px">${escapeHtml(input.title)}</h1>`,
+    ...details.map((line) => `<p>${escapeHtml(line)}</p>`),
+    `<p>${escapeHtml("See the details after you sign in:")} <a href="${escapeHtml(input.link)}">${escapeHtml(input.link)}</a></p>`,
+    `<p>${escapeHtml(footer)}</p>`,
+    `<p>${escapeHtml(`— ${PRODUCT}`)}</p>`,
+  ].join("\n");
+  return {
+    kind: "dues_reminder",
+    subject: `${input.organizationName}: ${input.title}`,
+    text: paragraphs.join("\n\n"),
+    html: `<!DOCTYPE html>\n<html lang="en-IN"><body style="font-family: sans-serif; line-height: 1.5">\n${htmlBody}\n</body></html>`,
+  };
+}

@@ -8,12 +8,15 @@ import { seedDemoCommunications } from "@/server/communications/demo";
 import { deliverySummary, listFailures } from "@/server/communications/deliveries";
 import { listInbox, unreadCount } from "@/server/communications/inbox";
 import { listPreferences } from "@/server/communications/preferences";
+import { listReminderFailures } from "@/server/communications/reminder-log";
+import { listScheduledAnnouncements } from "@/server/communications/scheduled";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { resolveCtx, resolvePortalCtx, type SessionUser } from "@/server/identity/ctx";
 import { seedDemo, type DemoSite } from "@/server/identity/demo";
 import { seedDemoResidents } from "@/server/residents/demo";
 import { appDatabaseUrl } from "../support/database";
+import { insertInvoice } from "../support/communications";
 
 /**
  * The demo announcements (communications-05, AC13), against the real database as app_rw: after
@@ -40,6 +43,10 @@ const deps = {
     ANNOUNCEMENT_EMAIL_BATCH: 30,
     MAIL_MAX_PER_SECOND: 1000,
     MAIL_MAX_ATTEMPTS: 5,
+    // communications part 2
+    JOB_MAX_ATTEMPTS: 5,
+    DUES_REMINDER_OFFSETS: [-3, 0, 3],
+    ANNOUNCEMENT_SCHEDULE_MAX_DAYS: 30,
   },
 };
 
@@ -218,5 +225,112 @@ describe("demo communications seed (AC13)", () => {
     const again = await seed();
     expect(again.result).toEqual({ announcementsCreated: 0 });
     expect(await snapshot(demo.orgId)).toEqual(before);
+  });
+});
+
+// communications part 2
+describe("demo reminders and a scheduled announcement (AC16)", () => {
+  const part2: DemoSite = {
+    name: `Demo Comms2 ${run}`,
+    slug: `demo-comms2-${run}`,
+    emailDomain: `demo-comms2-${run}.example`,
+  };
+
+  async function seedWithInvoice() {
+    const demo = await seedDemo(database, part2);
+    const account = (role: string) => demo.accounts.find((a) => a.role === role)!;
+    await seedDemoResidents(database, {
+      orgId: demo.orgId,
+      residentUserId: account("resident").userId,
+      residentEmail: account("resident").email,
+      emailDomain: part2.emailDomain,
+    });
+    const found = await withTenant(
+      { orgId: demo.orgId },
+      async (tx) =>
+        (
+          await tx.execute<{ id: string; property_id: string; resident_id: string }>(sql`
+            select p.id as property_id, r.id as resident_id, (select id from invoices limit 1) as id
+              from residents r join properties p on p.org_id = r.org_id
+             where r.user_id = ${account("resident").userId} limit 1`)
+        ).rows[0]!,
+      database,
+    );
+    const hasInvoice = await withTenant(
+      { orgId: demo.orgId },
+      async (tx) =>
+        (
+          await tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from invoices where resident_id = ${found.resident_id}::uuid`,
+          )
+        ).rows[0]!.n,
+      database,
+    );
+    if (!hasInvoice) {
+      await insertInvoice(
+        { orgId: demo.orgId },
+        {
+          propertyId: found.property_id,
+          residentId: found.resident_id,
+          kind: "cycle",
+          dueDate: "2099-01-10",
+        },
+      );
+    }
+    await seedDemoCommunications(database, { orgId: demo.orgId, accounts: demo.accounts });
+    return { demo, account };
+  }
+
+  // AC16
+  it("has an unread due-soon reminder with a sent email, a failed reminder email and a scheduled announcement", async () => {
+    const { demo, account } = await seedWithInvoice();
+    const resident = await resolvePortalCtx(
+      database,
+      session(account("resident").userId, account("resident").email),
+    );
+    if (resident.status !== "ok") throw new Error("no portal context");
+    const inbox = await listInbox(resident.ctx, {}, deps);
+    expect(inbox.items.find((i) => i.title === "A payment is due soon")).toMatchObject({
+      read: false,
+    });
+    const owner = await resolveCtx(
+      database,
+      session(account("owner").userId, account("owner").email),
+      part2.slug,
+    );
+    if (owner.status !== "ok") throw new Error("no owner context");
+    const failures = await listReminderFailures(owner.ctx, {}, deps);
+    expect(failures.failures).toHaveLength(1);
+    expect(failures.failures[0]).toMatchObject({ errorCode: "MAIL_REJECTED", stage: 0 });
+    expect(failures.counts.sent).toBe(1);
+    const scheduled = await listScheduledAnnouncements(owner.ctx, {}, deps);
+    expect(scheduled.scheduled).toHaveLength(1);
+    expect(scheduled.scheduled[0]).toMatchObject({ status: "scheduled", roles: ["resident"] });
+    const days = (scheduled.scheduled[0]!.publishAt.getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.1);
+    expect(demo.orgId).toBeTruthy();
+  });
+
+  // AC16
+  it("changes nothing when seeded again", async () => {
+    const { demo, account } = await seedWithInvoice();
+    const count = async () =>
+      withTenant(
+        { orgId: demo.orgId },
+        async (tx) =>
+          (
+            await tx.execute<Record<string, number>>(sql`
+              select (select count(*) from notifications)::int as n,
+                     (select count(*) from email_deliveries)::int as d,
+                     (select count(*) from scheduled_announcements)::int as s,
+                     (select count(*) from jobs)::int as j`)
+          ).rows[0]!,
+        database,
+      );
+    const before = await count();
+    await seedDemoCommunications(database, { orgId: demo.orgId, accounts: demo.accounts });
+    expect(await count()).toEqual(before);
+    expect(account("resident").userId).toBeTruthy();
   });
 });

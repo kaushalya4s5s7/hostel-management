@@ -17,6 +17,8 @@ describe("the notification catalogue (communications-03)", () => {
     expect(channelRule("ticket_update", "in_app")).toBe("essential");
     expect(channelRule("ticket_update", "email")).toBe("not_offered");
     expect(channelRule("dues_reminder", "in_app")).toBe("essential");
+    // Part 2: reminder email is optional, on by default.
+    expect(channelRule("dues_reminder", "email")).toBe("optional");
   });
 
   // AC9: in-app is always essential.
@@ -27,7 +29,7 @@ describe("the notification catalogue (communications-03)", () => {
   });
 
   // AC9: every essential channel carries the reason shown beside its disabled switch.
-  it("gives every essential channel a reason, and keeps part 2 off the pages", () => {
+  it("gives every essential channel a reason, and lists every kind on the pages", () => {
     for (const kind of NOTIFICATION_KINDS) {
       for (const channel of ["in_app", "email"] as const) {
         if (channelRule(kind, channel) === "essential") {
@@ -35,7 +37,12 @@ describe("the notification catalogue (communications-03)", () => {
         }
       }
     }
-    expect(PREFERENCE_KINDS).toEqual(["announcement", "announcement_urgent", "ticket_update"]);
+    expect(PREFERENCE_KINDS).toEqual([
+      "announcement",
+      "announcement_urgent",
+      "ticket_update",
+      "dues_reminder",
+    ]);
   });
 
   // AC8: reasons are plain language for codes, and never a provider message.

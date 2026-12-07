@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  duesReminderMail,
   resetCodeMail,
   staffInvitationMail,
   ticketEmergencyMail,
@@ -98,6 +99,44 @@ describe("ticket emergency mail", () => {
   // AC11: the title is user input; the HTML part must not carry markup from it.
   it("escapes values in the HTML part", () => {
     const mail = ticketEmergencyMail({ ...input, title: "<img src=x onerror=alert(1)>" });
+    expect(mail.html).not.toContain("<img");
+    expect(mail.html).toContain("&lt;img");
+  });
+});
+
+// communications part 2
+describe("dues reminder mail", () => {
+  const input = {
+    organizationName: "Sunrise PG",
+    title: "A payment is due today",
+    invoiceNumber: "INV-000042",
+    dueDate: "10 Feb 2027",
+    propertyName: "Lake House",
+    link: "https://app.example/portal/invoices/abc",
+  };
+
+  // AC5
+  it("names the organisation, title, invoice number, due date and property, with the link", () => {
+    const mail = duesReminderMail(input);
+    expect(mail.kind).toBe("dues_reminder");
+    expect(mail.subject).toBe("Sunrise PG: A payment is due today");
+    for (const body of [mail.text, mail.html ?? ""]) {
+      for (const value of Object.values(input)) expect(body).toContain(value);
+      expect(body).toContain("turn dues reminder emails off");
+    }
+  });
+
+  // AC5: the template has no place for an amount, a name, a phone or an address.
+  it("takes no amount, resident name, phone or address", () => {
+    const keys = Object.keys(input).sort();
+    expect(keys).toEqual(
+      ["dueDate", "invoiceNumber", "link", "organizationName", "propertyName", "title"].sort(),
+    );
+  });
+
+  // AC5
+  it("escapes values in the HTML part", () => {
+    const mail = duesReminderMail({ ...input, propertyName: "<img src=x onerror=alert(1)>" });
     expect(mail.html).not.toContain("<img");
     expect(mail.html).toContain("&lt;img");
   });

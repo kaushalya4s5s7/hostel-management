@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type FormEvent,
+} from "react";
 import { TextField } from "@/components/auth/text-field";
 import {
   FIELD_CLASS,
@@ -40,11 +47,15 @@ export function AnnouncementForm({
   properties,
   preview,
   submit,
+  schedule,
 }: {
   orgSlug: string;
   properties: readonly PropertyOption[];
   preview: (input: Record<string, unknown>) => Promise<Result<AudiencePreview>>;
   submit: (input: Record<string, unknown>) => Promise<Result<{ announcementId: string }>>;
+  schedule: (
+    input: Record<string, unknown>,
+  ) => Promise<Result<{ scheduledAnnouncementId: string }>>;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -59,6 +70,14 @@ export function AnnouncementForm({
   const [countsError, setCountsError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [later, setLater] = useState(false);
+  const [when, setWhen] = useState("");
+  // The browser's time zone, named beside the field (known only on the client).
+  const zone = useSyncExternalStore(
+    () => () => {},
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => "",
+  );
 
   // The live audience preview: the same query the publish uses, after a short pause.
   useEffect(() => {
@@ -93,6 +112,9 @@ export function AnnouncementForm({
     if (roles.length === 0) problems.roles = "Choose at least one role.";
     if (!title.trim()) problems.title = "Enter a title.";
     if (!body.trim()) problems.body = "Write the announcement.";
+    if (later && (!when || Number.isNaN(new Date(when).getTime()))) {
+      problems.publishAt = "Pick a date and time.";
+    }
     setErrors(problems);
     if (Object.keys(problems).length > 0) {
       focusFirstProblem(formRef.current);
@@ -103,6 +125,28 @@ export function AnnouncementForm({
 
   function publish() {
     startTransition(async () => {
+      if (later) {
+        const scheduled = await schedule({
+          orgSlug,
+          propertyIds,
+          roles,
+          title,
+          body,
+          urgent,
+          idempotencyKey: key,
+          publishAt: new Date(when).toISOString(),
+        });
+        if (scheduled.ok) {
+          setErrors({});
+          toast({ title: "Announcement scheduled." });
+          router.push(`/o/${orgSlug}/announcements`);
+          return;
+        }
+        setConfirming(false);
+        setErrors(messagesOf(scheduled));
+        focusFirstProblem(formRef.current);
+        return;
+      }
       const result = await submit({
         orgSlug,
         propertyIds,
@@ -115,7 +159,7 @@ export function AnnouncementForm({
       if (result.ok) {
         setErrors({});
         toast({ title: "Announcement published." });
-        router.push(`/o/${orgSlug}/announcements/${result.data.announcementId}?send=1`);
+        router.push(`/o/${orgSlug}/announcements/${result.data.announcementId}`);
         return;
       }
       setConfirming(false);
@@ -245,9 +289,56 @@ export function AnnouncementForm({
           </span>
         </label>
 
+        <fieldset className="flex flex-col gap-3">
+          <legend className="text-sm font-medium">When</legend>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              type="radio"
+              name="when"
+              className="size-5"
+              checked={!later}
+              onChange={() => setLater(false)}
+            />
+            Send now
+          </label>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              type="radio"
+              name="when"
+              className="size-5"
+              checked={later}
+              onChange={() => setLater(true)}
+            />
+            Send later
+          </label>
+          {later ? (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="publishAt">Date and time{zone ? ` (${zone})` : ""}</Label>
+              <input
+                id="publishAt"
+                name="publishAt"
+                type="datetime-local"
+                value={when}
+                onChange={(event) => setWhen(event.target.value)}
+                aria-invalid={errors.publishAt ? true : undefined}
+                aria-describedby="publishAt-hint"
+                className={FIELD_CLASS}
+              />
+              <p id="publishAt-hint" className="text-sm text-muted-foreground">
+                At least 5 minutes from now. The audience is counted again when it is sent.
+              </p>
+              {errors.publishAt ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {errors.publishAt}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </fieldset>
+
         <div>
           <Button type="submit" disabled={pending}>
-            {pending ? "Publishing…" : "Review and publish"}
+            {pending ? "Saving…" : later ? "Review and schedule" : "Review and publish"}
           </Button>
         </div>
       </form>
@@ -255,12 +346,16 @@ export function AnnouncementForm({
       <Dialog open={confirming} onOpenChange={(next) => !pending && setConfirming(next)}>
         <DialogContent>
           <DialogTitle>
-            {total === null
-              ? "Send this announcement?"
-              : `Send to ${total} ${total === 1 ? "person" : "people"}?`}
+            {later
+              ? `Send on ${when ? new Date(when).toLocaleString("en-IN") : "…"}${zone ? ` (${zone})` : ""}?`
+              : total === null
+                ? "Send this announcement?"
+                : `Send to ${total} ${total === 1 ? "person" : "people"}?`}
           </DialogTitle>
           <DialogDescription>
-            An announcement can&apos;t be edited or withdrawn once it is published.
+            {later
+              ? "Until then you can cancel it from the Scheduled list; it can't be edited. Who receives it is counted again when it is sent."
+              : "An announcement can&apos;t be edited or withdrawn once it is published."}
             {urgent
               ? " Sends email to everyone, even those who turned announcement emails off."
               : ""}
@@ -272,7 +367,7 @@ export function AnnouncementForm({
               </Button>
             </DialogClose>
             <Button type="button" onClick={publish} disabled={pending}>
-              {pending ? "Publishing…" : "Publish"}
+              {pending ? "Saving…" : later ? "Schedule" : "Publish"}
             </Button>
           </div>
         </DialogContent>

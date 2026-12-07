@@ -23,6 +23,10 @@ export interface CommunicationsDeps {
     MAIL_MAX_PER_SECOND?: number;
     MAIL_MAX_ATTEMPTS?: number;
     BETTER_AUTH_URL?: string;
+    // part 2
+    JOB_MAX_ATTEMPTS?: number;
+    DUES_REMINDER_OFFSETS?: readonly number[];
+    ANNOUNCEMENT_SCHEDULE_MAX_DAYS?: number;
   };
   /** Email delivery (ticket 02); tests pass a fake, the app uses the configured mailer. */
   deliver?: (message: MailMessage) => Promise<MailResult>;
@@ -63,3 +67,14 @@ export function requireSelf(ctx: Pick<AuthzCtx, "support">): void {
 
 /** The scope of a membership as SQL: announcements whose properties are all inside it. */
 export type Scope = AuthzCtx["propertyScope"];
+
+/** The job type that sends queued deliveries of an organisation (`dispatch.ts`, part 2). */
+export const EMAIL_DISPATCH_JOB = "communications.email_dispatch";
+
+/**
+ * Attempts a job this module enqueues may take (`JOB_MAX_ATTEMPTS`): the given limits, else the
+ * env module.
+ */
+export function jobMaxAttempts(deps: CommunicationsDeps): number {
+  return deps.limits?.JOB_MAX_ATTEMPTS ?? env().JOB_MAX_ATTEMPTS;
+}

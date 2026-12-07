@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { parseReminderOffsets } from "@/lib/reminders";
 import { requiresVerifiedTls } from "./db/tls";
 
 /**
@@ -155,6 +156,47 @@ const schema = z
     ONLINE_PAYMENT_EXPIRY_MINUTES: boundedInt(15, 1440).default(30),
     PAYMENT_CLAIMS_MAX_PENDING: boundedInt(1, 20).default(3),
     SETTLEMENT_EXPECTED_DAYS: boundedInt(1, 30).default(3),
+    // communications part 2
+    // Deliveries one email dispatch job claims and sends per run (about 3 s at 10 a second).
+    MAIL_DISPATCH_BATCH: positiveInt.default(30),
+    // Reminder stages: days relative to the due date (1 to 5 distinct integers in -30..30).
+    DUES_REMINDER_OFFSETS: z
+      .string()
+      .refine((value) => parseReminderOffsets(value) !== null, {
+        error: "must be 1 to 5 distinct whole days between -30 and 30, like -3,0,3",
+      })
+      .transform((value) => parseReminderOffsets(value)!)
+      .default([-3, 0, 3]),
+    // The UTC hour from which the daily reminder job is created (4 = 09:30 in India).
+    DUES_REMINDER_HOUR_UTC: z
+      .string()
+      .regex(/^(0|[1-9][0-9]?)$/, { error: "must be a whole hour from 0 to 23" })
+      .transform(Number)
+      .refine((value) => value <= 23, { error: "must be a whole hour from 0 to 23" })
+      .default(4),
+    // How many days late a missed stage may still be sent.
+    DUES_REMINDER_CATCH_UP_DAYS: z
+      .string()
+      .regex(/^(0|[1-9][0-9]?)$/, { error: "must be a whole number of days from 0 to 30" })
+      .transform(Number)
+      .refine((value) => value <= 30, { error: "must be a whole number of days from 0 to 30" })
+      .default(2),
+    // Invoices per reminder sweep transaction.
+    DUES_REMINDER_CHUNK: boundedInt(1, 5000).default(500),
+    // How far ahead an announcement may be scheduled (days).
+    ANNOUNCEMENT_SCHEDULE_MAX_DAYS: boundedInt(1, 365).default(30),
+    // SES events (ADR-027): the configuration set delivery-log mail is sent with, and the one SNS
+    // topic `/api/mail/events` accepts (unset: the route is 404).
+    SES_CONFIGURATION_SET: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/, { error: "must be an SES configuration set name" })
+      .optional(),
+    SES_EVENTS_TOPIC_ARN: z
+      .string()
+      .regex(/^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$/, {
+        error: "must be an SNS topic ARN",
+      })
+      .optional(),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

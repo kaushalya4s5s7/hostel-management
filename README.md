@@ -55,7 +55,11 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   portal, one email per recipient sent in small batches with a delivery log (counts by status,
   failures with a reason, retry), notification preferences with essential and optional channels
   (announcement email on by default with opt-out, urgent ones always sent), in-app notices for
-  ticket changes, and demo announcements. Scheduled dues reminders come with part 2.
+  ticket changes, and demo announcements. Part 2: email goes out through the job outbox with automatic
+  retry of temporary failures, a daily dues reminder sweep (3 days before, on and 3 days after a
+  due date, once per invoice and stage, stopped when nothing is left to pay, reminder email
+  optional), a reminder log and retry for finance staff, announcements scheduled for later, and
+  SES bounces and complaints marked on the delivery log.
 - **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -183,6 +187,14 @@ never in the repository.
 | `ANNOUNCEMENT_EMAIL_BATCH` | `30` | Emails sent per send request, claimed with a lease (about 3 s at the rate below) (communications) |
 | `MAIL_MAX_PER_SECOND` | `10` | Pacing of delivery-log email (communications; doc 02 §2.7) |
 | `MAIL_MAX_ATTEMPTS` | `5` | Send attempts before a failed email delivery is given up and no longer re-queued by a retry (communications) |
+| `MAIL_DISPATCH_BATCH` | `30` | Deliveries one email dispatch job sends per run (communications part 2) |
+| `DUES_REMINDER_OFFSETS` | `-3,0,3` | Reminder stages: days relative to the due date, 1 to 5 distinct integers in -30..30 (communications part 2) |
+| `DUES_REMINDER_HOUR_UTC` | `4` | UTC hour from which the daily reminder job is created (09:30 in India) |
+| `DUES_REMINDER_CATCH_UP_DAYS` | `2` | How many days late a missed reminder stage may still be sent |
+| `DUES_REMINDER_CHUNK` | `500` | Invoices per reminder sweep transaction |
+| `ANNOUNCEMENT_SCHEDULE_MAX_DAYS` | `30` | How far ahead an announcement may be scheduled |
+| `SES_CONFIGURATION_SET` | unset | SES configuration set for delivery-log mail, whose events go to SNS (optional) |
+| `SES_EVENTS_TOPIC_ARN` | unset | The SNS topic `POST /api/mail/events` accepts; unset: the route is 404 (optional) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

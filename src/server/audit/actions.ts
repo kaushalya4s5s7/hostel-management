@@ -104,6 +104,12 @@ export const AUDIT_ACTIONS = {
   "payment.proof_reviewed": "Payment proof reviewed",
   "provider_settlement.synced": "Provider settlements fetched",
   "provider_settlement.matched": "Provider settlement matched",
+  // communications part 2
+  "reminders.queued": "Dues reminders queued",
+  "reminders.emails_retried": "Reminder emails retried",
+  "announcement.scheduled": "Announcement scheduled",
+  "announcement.schedule_cancelled": "Scheduled announcement cancelled",
+  "announcement.schedule_failed": "Scheduled announcement not published",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

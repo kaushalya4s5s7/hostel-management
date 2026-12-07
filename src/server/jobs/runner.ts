@@ -7,6 +7,7 @@ import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
 import { AppError } from "../errors";
 import { logger, type Logger } from "../logger";
+import { ensureDailyJobs } from "./daily";
 import "./handlers";
 import type { JobPayload } from "./queue";
 import {
@@ -28,6 +29,11 @@ export interface RunOptions {
   database?: Database;
   limits?: { JOB_BATCH_SECONDS?: number; JOB_KICK_SECONDS?: number };
   services?: JobServices;
+  /**
+   * Make today's job of every daily type first (ADR-026). Default: yes for the scheduler's call,
+   * no when the call names jobs (`only`, a kick).
+   */
+  ensureDaily?: boolean;
   /** Where outcomes are logged; default: the process logger (nothing if unconfigured). */
   log?: Pick<Logger, "info" | "warn" | "error">;
 }
@@ -173,6 +179,7 @@ export async function runJobs(options: RunOptions): Promise<RunResult> {
   const deadline = Date.now() + options.budgetMs;
   const lease = leaseSeconds(options);
   const services = options.services ?? {};
+  const ensureDaily = options.ensureDaily ?? !options.only;
 
   const { rows: orgRows } = await database.execute<{ id: string }>(
     options.orgId
@@ -190,11 +197,17 @@ export async function runJobs(options: RunOptions): Promise<RunResult> {
   for (const orgId of orgIds) {
     if (Date.now() >= deadline) break;
     visited.push(orgId);
+    let first = true;
     while (Date.now() < deadline) {
       const now = clock.now();
+      const makeDaily = ensureDaily && first;
+      first = false;
       const job = await withTenant(
         { orgId },
-        (tx) => claim(tx, orgId, now, new Date(now.getTime() + lease * 1000), options.only),
+        async (tx) => {
+          if (makeDaily) await ensureDailyJobs(tx, orgId, now, services.limits);
+          return claim(tx, orgId, now, new Date(now.getTime() + lease * 1000), options.only);
+        },
         database,
       );
       if (!job) break;

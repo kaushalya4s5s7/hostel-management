@@ -102,7 +102,7 @@ export default async function AnnouncementPage({
           <StatTile label="Sending" value={summary.sending} />
           <StatTile label="Sent" value={summary.sent} />
           <StatTile label="Failed" value={summary.failed} />
-          <StatTile label="Skipped (opted out)" value={summary.skipped} />
+          <StatTile label="Skipped" value={summary.skipped} />
         </div>
         {canPublish ? (
           <EmailPanelActions

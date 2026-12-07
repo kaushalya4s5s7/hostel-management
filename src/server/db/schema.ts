@@ -2081,6 +2081,10 @@ export const emailDeliveries = pgTable(
     check("email_deliveries_kind_valid", oneOf(table.kind, DELIVERY_KIND_VALUES)),
     check("email_deliveries_status_valid", oneOf(table.status, DELIVERY_STATUS_VALUES)),
     check("email_deliveries_attempts_valid", sql`${table.attempts} >= 0`),
+    // communications part 2: the dispatcher's automatic retries and the failure lists.
+    index("email_deliveries_failed_idx")
+      .on(table.orgId, table.lastAttemptAt)
+      .where(sql`${table.status} = 'failed'`),
   ],
 );
 export const NOTIFICATION_CHANNEL_VALUES = ["in_app", "email"] as const;
@@ -2117,6 +2121,81 @@ export const notificationPreferences = pgTable(
   ],
 );
 /* ===== end feature 11 (communications) ===== */
+
+/* ===== communications part 2 (appended; see docs/plans/PARALLEL.md) ===== */
+// communications part 2
+
+export const SCHEDULED_ANNOUNCEMENT_STATUS_VALUES = [
+  "scheduled",
+  "published",
+  "cancelled",
+  "failed",
+] as const;
+
+/**
+ * An announcement waiting for its time (F13.1 with `publishAt`). The job at `publish_at` re-checks
+ * and publishes through part 1's core into `announcements` (which stays immutable). `app_rw` may
+ * update only the status columns, never the text, audience or time, and never delete (custom
+ * migration `communications_scheduled_rls`, which also enables forced RLS).
+ */
+export const scheduledAnnouncements = pgTable(
+  "scheduled_announcements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyIds: uuid("property_ids").array().notNull(),
+    audienceRoles: text("audience_roles").array().notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    urgent: boolean("urgent").notNull().default(false),
+    publishAt: timestamp("publish_at", { withTimezone: true }).notNull(),
+    status: text("status", { enum: SCHEDULED_ANNOUNCEMENT_STATUS_VALUES })
+      .notNull()
+      .default("scheduled"),
+    failureCode: text("failure_code"),
+    announcementId: uuid("announcement_id"),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    createdByRole: text("created_by_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    cancelledByUserId: text("cancelled_by_user_id").references(() => user.id),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "scheduled_announcements_announcement_fk",
+      columns: [table.announcementId, table.orgId],
+      foreignColumns: [announcements.id, announcements.orgId],
+    }),
+    unique("scheduled_announcements_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("scheduled_announcements_status_idx").on(table.orgId, table.status, table.publishAt),
+    check(
+      "scheduled_announcements_status_valid",
+      oneOf(table.status, SCHEDULED_ANNOUNCEMENT_STATUS_VALUES),
+    ),
+    check("scheduled_announcements_properties_valid", sql`cardinality(${table.propertyIds}) > 0`),
+    check(
+      "scheduled_announcements_roles_valid",
+      sql`cardinality(${table.audienceRoles}) > 0 and ${table.audienceRoles} <@ array[${sql.raw(
+        ORG_ROLE_VALUES.map((role) => `'${role}'`).join(", "),
+      )}]::text[]`,
+    ),
+    check(
+      "scheduled_announcements_title_length",
+      sql`length(btrim(${table.title})) between 1 and 120`,
+    ),
+    check(
+      "scheduled_announcements_body_length",
+      sql`length(btrim(${table.body})) between 1 and 5000`,
+    ),
+  ],
+);
+/* ===== end communications part 2 ===== */
 
 /* ===== subscriptions part 2: organisation export (appended; see docs/plans/PARALLEL.md) ===== */
 // subscriptions part 2

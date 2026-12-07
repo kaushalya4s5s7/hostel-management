@@ -2,8 +2,13 @@
 
 import { z } from "zod";
 import {
+  cancelScheduledAnnouncement,
+  cancelScheduledAnnouncementSchema,
   previewAudience,
   previewAudienceSchema,
+  scheduleAnnouncement,
+  scheduleAnnouncementSchema,
+  type ScheduledAnnouncementResult,
   publishAnnouncement,
   retryFailedEmails,
   retryFailedEmailsSchema,
@@ -72,4 +77,37 @@ export async function retryFailedEmailsAction(
   input: unknown,
 ): Promise<Result<{ requeued: number }>> {
   return retry(input);
+}
+
+const schedule = action(
+  scheduleAnnouncementSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) =>
+    scheduleAnnouncement(await getCtx(orgSlug), {
+      ...input,
+      publishAt: input.publishAt.toISOString(),
+    }),
+);
+
+/**
+ * `scheduleAnnouncement` (`announcement.publish`): like publish, with `publishAt` (an ISO instant,
+ * 5 minutes to 30 days ahead). Errors `VALIDATION_FAILED` (on `publishAt` too), `FORBIDDEN`,
+ * `ORG_READ_ONLY`, `NOT_FOUND`, `RATE_LIMITED`. A retry with the same `idempotencyKey` returns
+ * the first one.
+ */
+export async function scheduleAnnouncementAction(
+  input: unknown,
+): Promise<Result<ScheduledAnnouncementResult>> {
+  return schedule(input);
+}
+
+const cancelScheduled = action(
+  cancelScheduledAnnouncementSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => cancelScheduledAnnouncement(await getCtx(orgSlug), input),
+);
+
+/** `cancelScheduledAnnouncement`: errors `NOT_FOUND`, `FORBIDDEN`, `ORG_READ_ONLY`, `INVALID_TRANSITION`. */
+export async function cancelScheduledAnnouncementAction(
+  input: unknown,
+): Promise<Result<{ cancelled: boolean }>> {
+  return cancelScheduled(input);
 }

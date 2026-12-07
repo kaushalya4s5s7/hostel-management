@@ -6,6 +6,8 @@ import { properties } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { DEMO_PROPERTY_CODE } from "../residents/demo";
 import { audienceSql, countAudience } from "./audience-sql";
+import type { Transaction } from "../db/tenant";
+import { enqueue } from "../jobs/queue";
 import { queueAnnouncementEmails } from "./queue";
 
 /*
@@ -176,8 +178,92 @@ export async function seedDemoCommunications(
         }
         announcementsCreated += 1;
       }
+      await seedDemoReminders(tx, orgId, residentUser);
+      await seedDemoScheduled(tx, orgId, property.id, userOf("admin"));
       return { announcementsCreated };
     },
     database,
   );
+}
+
+const SCHEDULED_KEY = "00000000-0000-4000-8000-00000000e100";
+
+/**
+ * The demo resident's reminders (communications part 2, AC16): on one of their issued invoices a
+ * "due soon" reminder, unread in the inbox with a `sent` email, and a "due today" one whose email
+ * `failed` (`MAIL_REJECTED`), so the failures page has a row. Nothing when they have no issued
+ * invoice (billing's demo seeds them). The dedup keys are the sweep's own, so a real sweep adds
+ * nothing for these stages and a second seed changes nothing.
+ */
+async function seedDemoReminders(tx: Transaction, orgId: string, residentUser: string) {
+  const { rows } = await tx.execute<{ id: string; dueDate: string }>(sql`
+    select i.id, i.due_date::text as "dueDate"
+      from invoices i join residents r on r.id = i.resident_id and r.org_id = i.org_id
+     where i.org_id = ${orgId}::uuid and r.user_id = ${residentUser}
+       and i.kind in ('cycle', 'adhoc', 'deposit') and i.status = 'issued'
+     order by i.due_date desc, i.id limit 1`);
+  const invoice = rows[0];
+  if (!invoice) return;
+  const now = new Date();
+  const soon = new Date(now.getTime() - 2 * DAY);
+  const today = new Date(now.getTime() - DAY);
+  const stages = [
+    { stage: -3, title: "A payment is due soon", at: soon, status: "sent" },
+    { stage: 0, title: "A payment is due today", at: today, status: "failed" },
+  ] as const;
+  for (const { stage, title, at, status } of stages) {
+    await tx.execute(sql`
+      insert into notifications (org_id, user_id, kind, title, link, dedup_key, created_at)
+      values (${orgId}::uuid, ${residentUser}, 'dues_reminder', ${title},
+              ${`/portal/invoices/${invoice.id}`}, ${`reminder:${invoice.id}:${stage}`},
+              ${at}::timestamptz)
+      on conflict (org_id, user_id, dedup_key) do nothing`);
+    await tx.execute(sql`
+      insert into email_deliveries
+        (org_id, source_type, source_id, user_id, to_masked, kind, status, attempts, error_code,
+         provider_message_id, sent_at, last_attempt_at, dedup_key, created_at, updated_at)
+      select ${orgId}::uuid, 'invoice', ${invoice.id}::uuid, u.id,
+             left(u.email, 1) || '•••@' || split_part(u.email, '@', 2), 'dues_reminder',
+             ${status}, 1, ${status === "failed" ? "MAIL_REJECTED" : null},
+             ${status === "sent" ? "captured" : null},
+             ${status === "sent" ? at : null}::timestamptz, ${at}::timestamptz,
+             ${`reminder:${invoice.id}:${stage}:${residentUser}:email`},
+             ${at}::timestamptz, ${at}::timestamptz
+        from "user" u where u.id = ${residentUser}
+      on conflict (org_id, dedup_key) do nothing`);
+  }
+}
+
+/** One announcement scheduled a week ahead, so the Scheduled list is not empty in the demo. */
+async function seedDemoScheduled(
+  tx: Transaction,
+  orgId: string,
+  propertyId: string,
+  publisher: string | undefined,
+) {
+  if (!publisher) return;
+  const { rows: present } = await tx.execute<{ id: string }>(
+    sql`select id from scheduled_announcements
+         where org_id = ${orgId}::uuid and idempotency_key = ${SCHEDULED_KEY}`,
+  );
+  if (present[0]) return;
+  const publishAt = new Date(Date.now() + 7 * DAY);
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    insert into scheduled_announcements
+      (org_id, property_ids, audience_roles, title, body, urgent, publish_at, created_by_user_id,
+       created_by_role, idempotency_key)
+    values (${orgId}::uuid, array[${propertyId}::uuid], array['resident']::text[],
+            'Rooftop cleaning next week',
+            'The rooftop will be closed for cleaning next Sunday from 9 am to noon.', false,
+            ${publishAt}::timestamptz, ${publisher}, 'admin', ${SCHEDULED_KEY})
+    returning id`);
+  const id = rows[0]!.id;
+  await enqueue(tx, {
+    orgId,
+    type: "communications.publish_scheduled",
+    payload: { scheduledAnnouncementId: id },
+    dedupKey: `scheduled_announcement:${id}`,
+    runAfter: publishAt,
+    maxAttempts: 5,
+  });
 }

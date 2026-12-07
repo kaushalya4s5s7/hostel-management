@@ -48,7 +48,7 @@ export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   sending: "Sending",
   sent: "Sent",
   failed: "Failed",
-  skipped: "Skipped (opted out)",
+  skipped: "Skipped",
   bounced: "Bounced",
 };
 
@@ -59,6 +59,11 @@ export const DELIVERY_ERROR_LABELS: Record<string, string> = {
   NO_ADDRESS: "No email address on file",
   OPTED_OUT: "Turned announcement emails off",
   REVOKED: "No longer a member",
+  // part 2
+  NOT_DUE: "Nothing left to pay",
+  ORG_CLOSED: "The organisation is closed",
+  MAIL_BOUNCED: "The address bounced",
+  MAIL_COMPLAINT: "The recipient marked it as spam",
 };
 
 export function deliveryErrorLabel(code: string | null): string {
@@ -87,8 +92,6 @@ export interface CatalogueEntry {
   email: ChannelRule;
   /** Why an essential channel can't be turned off, in words (shown beside the disabled switch). */
   reasons: Partial<Record<NotificationChannel, string>>;
-  /** Listed in the catalogue but not on the pages yet (part 2 decides its channels). */
-  part2?: boolean;
 }
 
 const INBOX_REASON = "Required: the inbox is the record of what your hostel told you.";
@@ -125,11 +128,10 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, Catalogue
   },
   dues_reminder: {
     label: "Dues reminders",
-    description: "Reminders before and after a due date.",
+    description: "Before, on and after a due date.",
     in_app: "essential",
-    email: "not_offered",
+    email: "optional",
     reasons: { in_app: INBOX_REASON },
-    part2: true,
   },
   payment: {
     label: "Payments",
@@ -147,7 +149,5 @@ export function channelRule(kind: NotificationKind, channel: NotificationChannel
   return NOTIFICATION_CATALOGUE[kind][channel];
 }
 
-/** The kinds shown on the preference pages, in catalogue order (part 2's are left out). */
-export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.filter(
-  (kind) => !NOTIFICATION_CATALOGUE[kind].part2,
-);
+/** The kinds shown on the preference pages, in catalogue order. */
+export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS;

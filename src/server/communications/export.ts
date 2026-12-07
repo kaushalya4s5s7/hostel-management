@@ -114,4 +114,33 @@ export const COMMUNICATIONS_EXPORT: readonly ExportEntry[] = [
         "no personal text.",
     },
   },
+  // communications part 2
+  {
+    table: "scheduled_announcements",
+    file: "scheduled_announcements.csv",
+    columns: [
+      "id",
+      "org_id",
+      "property_ids",
+      "audience_roles",
+      "title",
+      "body",
+      "urgent",
+      "publish_at",
+      "status",
+      "failure_code",
+      "announcement_id",
+      "created_by_user_id",
+      "created_by_role",
+      "cancelled_by_user_id",
+      "cancelled_at",
+      "created_at",
+      "updated_at",
+    ],
+    omit: { idempotency_key: "A retry key: internal, never exported." },
+    orderBy: ["id"],
+    personal: ["title", "body"],
+    // The database lets the purge overwrite the text with exactly this placeholder, nothing else.
+    purge: { kind: "anonymise", set: { title: "Removed", body: "Removed" } },
+  },
 ];

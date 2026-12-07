@@ -2,7 +2,7 @@
 type: ticket
 id: communications-part-2-02
 feature: communications-part-2
-status: ready-for-agent
+status: resolved
 spec: docs/specs/communications-part-2.md
 depends_on: [communications-part-2-01]
 acs: [AC4, AC5, AC6, AC8]

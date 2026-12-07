@@ -6,11 +6,21 @@ import { db } from "../db/client";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
 import { authorize, type AuthzCtx } from "../identity/authorize";
-import { announcementMail, deliverMail, type MailMessage } from "../mail";
+import { enqueue } from "../jobs/queue";
+import { announcementMail, deliverMail, duesReminderMail, type MailMessage } from "../mail";
+import { reminderTitle } from "@/lib/reminders";
 import { loadAnnouncement } from "./access";
 export { queueAnnouncementEmails, type QueuedEmails } from "./queue";
+import { stageOfDedupKey, type ReminderInvoice } from "./reminders";
 import { wantsEmailSql } from "./wants-email";
-import { clockOf, idField, pageSizeOf, type CommunicationsDeps } from "./common";
+import {
+  clockOf,
+  EMAIL_DISPATCH_JOB,
+  idField,
+  jobMaxAttempts,
+  pageSizeOf,
+  type CommunicationsDeps,
+} from "./common";
 
 /*
  * The email channel and the delivery log (spec F13.2). Publishing queues one row per recipient
@@ -30,42 +40,43 @@ function limitsOf(deps: CommunicationsDeps) {
   };
 }
 
-export interface ClaimedDelivery {
+export type ClaimedDelivery = {
   id: string;
   userId: string;
   kind: "announcement" | "announcement_urgent" | "dues_reminder";
+  sourceType: "announcement" | "invoice";
   sourceId: string;
   attempts: number;
-}
+};
 
 /**
  * Claims up to `limit` deliveries of an organisation: `queued`, or `sending` with an expired
  * lease. `FOR UPDATE SKIP LOCKED` makes two concurrent callers take disjoint rows; the winner
- * sets `sending`, `attempts + 1` and a 60 s lease. Reusable by part 2's outbox job.
+ * sets `sending`, `attempts + 1` and a 60 s lease. Part 2's outbox job claims every source
+ * (`sourceType` left out) and, with `retryable`, also the `failed` rows a temporary provider
+ * failure left (`MAIL_UNAVAILABLE`, under `maxAttempts`, after `min(2^attempts, 60)` minutes).
  */
 export async function claimDeliveries(
   tx: Transaction,
   input: {
     orgId: string;
-    sourceType: "announcement" | "invoice";
+    sourceType?: "announcement" | "invoice";
     sourceId?: string;
     limit: number;
     now: Date;
+    retryable?: { maxAttempts: number };
   },
 ): Promise<ClaimedDelivery[]> {
   const lease = new Date(input.now.getTime() + LEASE_MS);
-  const { rows } = await tx.execute<{
-    id: string;
-    userId: string;
-    kind: ClaimedDelivery["kind"];
-    sourceId: string;
-    attempts: number;
-  }>(sql`
+  const retry = input.retryable ? retryableSql(input.retryable.maxAttempts, input.now) : sql`false`;
+  const { rows } = await tx.execute<ClaimedDelivery>(sql`
     with picked as (
       select id from email_deliveries
-       where org_id = ${input.orgId}::uuid and source_type = ${input.sourceType}
+       where org_id = ${input.orgId}::uuid
+         and (${input.sourceType ?? null}::text is null or source_type = ${input.sourceType ?? null})
          and (${input.sourceId ?? null}::uuid is null or source_id = ${input.sourceId ?? null}::uuid)
-         and (status = 'queued' or (status = 'sending' and locked_until < ${input.now}::timestamptz))
+         and (status = 'queued' or (status = 'sending' and locked_until < ${input.now}::timestamptz)
+              or ${retry})
        order by created_at, id
        limit ${input.limit}
        for update skip locked)
@@ -75,8 +86,20 @@ export async function claimDeliveries(
            updated_at = ${input.now}::timestamptz
       from picked
      where d.id = picked.id
-    returning d.id, d.user_id as "userId", d.kind, d.source_id as "sourceId", d.attempts`);
+    returning d.id, d.user_id as "userId", d.kind, d.source_type as "sourceType",
+              d.source_id as "sourceId", d.attempts`);
   return rows;
+}
+
+/**
+ * A `failed` row the dispatcher may send again by itself: the provider was unavailable, attempts
+ * are left, and the backoff `min(2^attempts, 60)` minutes (the runner's own formula) has passed.
+ */
+export function retryableSql(maxAttempts: number, now: Date, alias = "email_deliveries") {
+  const t = sql.raw(alias);
+  return sql`(${t}.status = 'failed' and ${t}.error_code = 'MAIL_UNAVAILABLE'
+        and ${t}.attempts < ${maxAttempts}
+        and ${t}.last_attempt_at + least(2 ^ ${t}.attempts, 60) * interval '1 minute' <= ${now}::timestamptz)`;
 }
 
 export const sendAnnouncementEmailsSchema = z.strictObject({ announcementId: idField });
@@ -93,20 +116,205 @@ export interface SendResult {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** What a send needs per claimed row, read once the batch is claimed. */
-type Prepared = {
+export type Prepared = {
   id: string;
   email: string;
   isStaff: boolean;
   active: boolean;
   wants: boolean;
+  kind: ClaimedDelivery["kind"];
+  sourceType: ClaimedDelivery["sourceType"];
+  sourceId: string;
+  dedupKey: string;
 };
+
+export type SkipReason = "REVOKED" | "OPTED_OUT" | "NOT_DUE" | "ORG_CLOSED";
+
+/** Marks claimed (or queued) rows `skipped` with a reason and gives the attempt back. */
+export async function skipDeliveries(
+  tx: Transaction,
+  orgId: string,
+  ids: readonly string[],
+  reason: SkipReason,
+  now: Date,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await tx.execute(sql`
+    update email_deliveries
+       set status = 'skipped', error_code = ${reason}, locked_until = null,
+           attempts = greatest(attempts - 1, 0), updated_at = ${now}::timestamptz
+     where org_id = ${orgId}::uuid and id in (${sql.join(
+       ids.map((id) => sql`${id}::uuid`),
+       sql`, `,
+     )})`);
+}
+
+/**
+ * Reads what each claimed row needs to be sent (address, staff flag, active membership,
+ * preference) and re-checks it: a revoked recipient is `skipped`/`REVOKED`, an opted-out one
+ * `skipped`/`OPTED_OUT`, each giving its attempt back. Returns the rows still to send.
+ */
+export async function prepareClaimed(
+  tx: Transaction,
+  orgId: string,
+  claimed: readonly ClaimedDelivery[],
+  now: Date,
+): Promise<{ rows: Prepared[]; skipped: number }> {
+  if (claimed.length === 0) return { rows: [], skipped: 0 };
+  const ids = sql.join(
+    claimed.map((row) => sql`${row.id}::uuid`),
+    sql`, `,
+  );
+  const { rows } = await tx.execute<Prepared>(sql`
+    select d.id, u.email, d.kind, d.source_type as "sourceType", d.source_id as "sourceId",
+           d.dedup_key as "dedupKey",
+           exists (select 1 from memberships m
+                    where m.org_id = d.org_id and m.user_id = d.user_id
+                      and m.status = 'active' and m.role <> 'resident') as "isStaff",
+           exists (select 1 from memberships m
+                    where m.org_id = d.org_id and m.user_id = d.user_id
+                      and m.status = 'active') as active,
+           ${wantsEmailSql(orgId, sql`d.user_id`, sql`d.kind`)} as wants
+      from email_deliveries d
+      join "user" u on u.id = d.user_id
+     where d.org_id = ${orgId}::uuid and d.id in (${ids})`);
+  const revoked = rows.filter((row) => !row.active);
+  const optedOut = rows.filter((row) => row.active && !row.wants);
+  await skipDeliveries(
+    tx,
+    orgId,
+    revoked.map((row) => row.id),
+    "REVOKED",
+    now,
+  );
+  await skipDeliveries(
+    tx,
+    orgId,
+    optedOut.map((row) => row.id),
+    "OPTED_OUT",
+    now,
+  );
+  return {
+    rows: rows.filter((row) => row.active && row.wants),
+    skipped: revoked.length + optedOut.length,
+  };
+}
+
+export type DeliveryOrg = {
+  id: string;
+  name: string;
+  slug: string;
+  isDemo: boolean;
+};
+
+/** What the mail of each kind is made from, read once per batch. */
+export interface RenderSources {
+  base: string;
+  announcements: ReadonlyMap<string, { title: string; body: string; urgent: boolean }>;
+  /** The invoices of reminder deliveries that are still due (`loadReminderInvoices`). */
+  invoices?: ReadonlyMap<string, ReminderInvoice>;
+}
+
+/**
+ * The mail of one delivery, from current rows: an announcement's own words with a link to the
+ * recipient's inbox. `null` when the delivery's kind has no source here (the caller records it).
+ */
+export function renderDelivery(
+  row: Prepared,
+  org: DeliveryOrg,
+  sources: RenderSources,
+): MailMessage | null {
+  if (row.kind === "announcement" || row.kind === "announcement_urgent") {
+    const announcement = sources.announcements.get(row.sourceId);
+    if (!announcement) return null;
+    return {
+      ...announcementMail({
+        organizationName: org.name,
+        title: announcement.title,
+        body: announcement.body,
+        link: `${sources.base}${row.isStaff ? `/o/${org.slug}/inbox` : "/portal/inbox"}`,
+        urgent: announcement.urgent,
+      }),
+      kind: announcement.urgent ? "announcement_urgent" : "announcement",
+      to: row.email,
+      orgId: org.id,
+      demo: org.isDemo,
+      tags: { org: org.id, delivery: row.id },
+    };
+  }
+  if (row.kind === "dues_reminder") {
+    const invoice = sources.invoices?.get(row.sourceId);
+    const stage = stageOfDedupKey(row.dedupKey);
+    if (!invoice || stage === null) return null;
+    return {
+      ...duesReminderMail({
+        organizationName: org.name,
+        title: reminderTitle(stage),
+        invoiceNumber: invoice.number,
+        dueDate: formatDueDate(invoice.dueDate),
+        propertyName: invoice.propertyName,
+        link: `${sources.base}/portal/invoices/${row.sourceId}`,
+      }),
+      to: row.email,
+      orgId: org.id,
+      demo: org.isDemo,
+      tags: { org: org.id, delivery: row.id },
+    };
+  }
+  return null;
+}
+
+/** "2027-01-12" as "12 Jan 2027". */
+function formatDueDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export type Outcome = { id: string; result: Awaited<ReturnType<typeof deliverMail>> };
+
+/** Records each send's outcome: `sent` with the provider message id, or `failed` with the code. */
+export async function recordOutcomes(
+  tx: Transaction,
+  orgId: string,
+  outcomes: readonly Outcome[],
+  now: Date,
+): Promise<void> {
+  for (const { id, result } of outcomes) {
+    if (result.ok) {
+      await tx.execute(sql`
+        update email_deliveries
+           set status = 'sent', sent_at = ${now}::timestamptz, locked_until = null,
+               provider_message_id = ${result.providerMessageId}, error_code = null,
+               updated_at = ${now}::timestamptz
+         where org_id = ${orgId}::uuid and id = ${id}::uuid and status = 'sending'`);
+    } else {
+      await tx.execute(sql`
+        update email_deliveries
+           set status = 'failed', locked_until = null, error_code = ${result.errorCode},
+               updated_at = ${now}::timestamptz
+         where org_id = ${orgId}::uuid and id = ${id}::uuid and status = 'sending'`);
+    }
+  }
+}
+
+/** Sleeps so sends keep to `perSecond`; the caller measures each send. */
+export async function pace(startedAt: number, perSecond: number): Promise<void> {
+  const spacing = perSecond > 0 ? 1000 / perSecond : 0;
+  const wait = spacing - (performance.now() - startedAt);
+  if (wait > 0) await sleep(wait);
+}
 
 /**
  * `sendAnnouncementEmails` (`announcement.publish`, scoped like the viewer): claims one batch,
  * commits, sends paced at `MAIL_MAX_PER_SECOND`, records `sent` (with the provider message id)
  * or `failed` (with an error code) and returns the counts. At send time an opted-out recipient is
  * `skipped` (`OPTED_OUT`) and a revoked one `skipped` (`REVOKED`). A read-only organisation is
- * refused (`ORG_READ_ONLY`): queued mail waits for the plan to be renewed.
+ * refused (`ORG_READ_ONLY`): queued mail waits for the plan to be renewed. Part 2's dispatch job
+ * sends the same rows without a page; the two claim disjoint rows.
  */
 export async function sendAnnouncementEmails(
   ctx: AuthzCtx,
@@ -134,76 +342,28 @@ export async function sendAnnouncementEmails(
         limit: limits.batch,
         now: clock.now(),
       });
-      const { rows: orgRows } = await tx.execute<{ name: string; slug: string; isDemo: boolean }>(
-        sql`select name, slug, is_demo as "isDemo" from organizations where id = ${ctx.orgId}::uuid`,
+      const { rows: orgRows } = await tx.execute<DeliveryOrg>(
+        sql`select id, name, slug, is_demo as "isDemo" from organizations where id = ${ctx.orgId}::uuid`,
       );
       const org = orgRows[0]!;
-      if (claimed.length === 0) return { announcement, org, rows: [] as Prepared[], skipped: 0 };
-      const ids = sql.join(
-        claimed.map((row) => sql`${row.id}::uuid`),
-        sql`, `,
-      );
-      const { rows } = await tx.execute<Prepared>(sql`
-        select d.id, u.email,
-               exists (select 1 from memberships m
-                        where m.org_id = d.org_id and m.user_id = d.user_id
-                          and m.status = 'active' and m.role <> 'resident') as "isStaff",
-               exists (select 1 from memberships m
-                        where m.org_id = d.org_id and m.user_id = d.user_id
-                          and m.status = 'active') as active,
-               ${wantsEmailSql(ctx.orgId, sql`d.user_id`, sql`d.kind`)} as wants
-          from email_deliveries d
-          join "user" u on u.id = d.user_id
-         where d.org_id = ${ctx.orgId}::uuid and d.id in (${ids})`);
-      // Re-check at send time: a revoked or opted-out recipient is skipped, not sent.
-      const skip = (reason: "REVOKED" | "OPTED_OUT", list: Prepared[]) =>
-        list.length === 0
-          ? Promise.resolve()
-          : tx.execute(sql`
-              update email_deliveries
-                 set status = 'skipped', error_code = ${reason}, locked_until = null,
-                     attempts = attempts - 1, updated_at = ${clock.now()}::timestamptz
-               where org_id = ${ctx.orgId}::uuid and id in (${sql.join(
-                 list.map((row) => sql`${row.id}::uuid`),
-                 sql`, `,
-               )})`);
-      const revoked = rows.filter((row) => !row.active);
-      const optedOut = rows.filter((row) => row.active && !row.wants);
-      await skip("REVOKED", revoked);
-      await skip("OPTED_OUT", optedOut);
-      return {
-        announcement,
-        org,
-        rows: rows.filter((row) => row.active && row.wants),
-        skipped: revoked.length + optedOut.length,
-      };
+      const prepared = await prepareClaimed(tx, ctx.orgId, claimed, clock.now());
+      return { announcement, org, rows: prepared.rows, skipped: prepared.skipped };
     },
     database,
   );
 
   // 2. Send, paced, with no transaction open.
-  const outcomes: { id: string; result: Awaited<ReturnType<typeof deliverMail>> }[] = [];
+  const outcomes: Outcome[] = [];
   const deliver = deps.deliver ?? deliverMail;
-  const spacing = limits.perSecond > 0 ? 1000 / limits.perSecond : 0;
+  const sources: RenderSources = {
+    base,
+    announcements: new Map([[announcementId, batch.announcement]]),
+  };
   for (const row of batch.rows) {
     const started = performance.now();
-    const kind = batch.announcement.urgent ? "announcement_urgent" : "announcement";
-    const message: MailMessage = {
-      ...announcementMail({
-        organizationName: batch.org.name,
-        title: batch.announcement.title,
-        body: batch.announcement.body,
-        link: `${base}${row.isStaff ? `/o/${batch.org.slug}/inbox` : "/portal/inbox"}`,
-        urgent: batch.announcement.urgent,
-      }),
-      kind,
-      to: row.email,
-      orgId: ctx.orgId,
-      demo: batch.org.isDemo,
-    };
+    const message = renderDelivery(row, batch.org, sources)!;
     outcomes.push({ id: row.id, result: await deliver(message) });
-    const wait = spacing - (performance.now() - started);
-    if (wait > 0) await sleep(wait);
+    await pace(started, limits.perSecond);
   }
 
   // 3. Record each outcome, and count what is still waiting.
@@ -211,22 +371,7 @@ export async function sendAnnouncementEmails(
   const counts = await withTenant(
     ctx,
     async (tx) => {
-      for (const { id, result } of outcomes) {
-        if (result.ok) {
-          await tx.execute(sql`
-            update email_deliveries
-               set status = 'sent', sent_at = ${now}::timestamptz, locked_until = null,
-                   provider_message_id = ${result.providerMessageId}, error_code = null,
-                   updated_at = ${now}::timestamptz
-             where org_id = ${ctx.orgId}::uuid and id = ${id}::uuid and status = 'sending'`);
-        } else {
-          await tx.execute(sql`
-            update email_deliveries
-               set status = 'failed', locked_until = null, error_code = ${result.errorCode},
-                   updated_at = ${now}::timestamptz
-             where org_id = ${ctx.orgId}::uuid and id = ${id}::uuid and status = 'sending'`);
-        }
-      }
+      await recordOutcomes(tx, ctx.orgId, outcomes, now);
       return remainingOf(tx, ctx.orgId, announcementId, now);
     },
     database,
@@ -283,6 +428,14 @@ export async function retryFailedEmails(
           returning id)
         select count(*)::int as n from requeued`);
       const requeued = rows[0]?.n ?? 0;
+      // The outbox sends them without a page (part 2); each retry gets its own job.
+      if (requeued > 0) {
+        await enqueue(tx, {
+          orgId: ctx.orgId,
+          type: EMAIL_DISPATCH_JOB,
+          maxAttempts: jobMaxAttempts(deps),
+        });
+      }
       await recordAudit(tx, {
         orgId: ctx.orgId,
         actor: { userId: ctx.userId, role: ctx.role },

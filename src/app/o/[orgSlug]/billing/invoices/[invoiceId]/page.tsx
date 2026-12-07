@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { InvoiceActions } from "@/components/billing/invoice-actions";
+import { ReminderPanel } from "@/components/communications/reminder-panel";
+import { RetryReminders } from "@/components/communications/retry-reminders";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
@@ -19,9 +21,11 @@ import { env } from "@/server/env";
 import { getInvoice } from "@/server/billing";
 import { InvoiceAllocations } from "@/components/payments/invoice-allocations";
 import { invoiceAllocations } from "@/server/payments";
+import { reminderLog } from "@/server/communications";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { orNotFound } from "../../../properties/page-guard";
 import { createAdjustmentAction, voidInvoiceAction } from "../../actions";
+import { retryReminderEmailsAction } from "../../reminders/actions";
 
 async function load(orgSlug: string, invoiceId: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -49,6 +53,10 @@ export default async function InvoicePage({
   const { orgSlug, invoiceId } = await params;
   const { ctx, invoice, allocations } = await load(orgSlug, invoiceId);
   const base = `/o/${ctx.orgSlug}/billing`;
+  // The reminders panel: finance staff only (a role with `ledger.view` at `all`); an adjustment
+  // is never reminded on its own.
+  const reminders =
+    invoice.kind === "adjustment" ? null : await orNotFound(reminderLog(ctx, { invoiceId }));
   return (
     <div className="flex max-w-4xl flex-col gap-8">
       <div>
@@ -235,6 +243,23 @@ export default async function InvoicePage({
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {reminders ? (
+        <ReminderPanel
+          log={reminders}
+          retry={
+            roleAllows(ctx.role, "billing.invoice") ? (
+              <RetryReminders
+                orgSlug={ctx.orgSlug}
+                invoiceId={invoice.id}
+                retryable={reminders.retryable}
+                label="Retry failed reminder emails"
+                retry={retryReminderEmailsAction}
+              />
+            ) : null
+          }
+        />
       ) : null}
     </div>
   );

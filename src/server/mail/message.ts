@@ -11,6 +11,8 @@ export const MAIL_KINDS = [
   // communications
   "announcement",
   "announcement_urgent",
+  // communications part 2
+  "dues_reminder",
 ] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 
@@ -31,6 +33,11 @@ export type MailMessage = MailContent & {
    * environment and never handed to SES. The caller knows the organisation, so it sets this.
    */
   demo?: boolean;
+  /**
+   * Delivery-log mail only (communications part 2): the ids SES echoes back in bounce events,
+   * so the event reaches one delivery of one organisation. Ids only, never names or addresses.
+   */
+  tags?: { org: string; delivery: string };
 };
 
 /**

@@ -169,6 +169,12 @@ refundable. _Avoid_: final bill, F&F
 
 **Notification preference**: A user's choice, per organisation, kind and channel (in-app or email), whether to receive it. Every change is audited as the record of consent. _Avoid_: setting, subscription
 
+**Stage (reminder)**: One day relative to an invoice's due date (`-3`, `0`, `3`) on which a dues reminder is due; the current stage is the largest whose day has come. _Avoid_: step, level, nudge
+
+**Scheduled announcement**: An announcement written now and published by a job at `publishAt`; cancel it until then. _Avoid_: draft, queued announcement
+
+**Bounce**: SES telling us a message could not be delivered (permanent) or the recipient marked it as spam (complaint); the delivery becomes `bounced` and is never retried. _Avoid_: undelivered, rejected (that is the provider refusing at send)
+
 **Essential (notification)**: A kind and channel that is always on and can't be turned off: the inbox itself and urgent announcements. _Avoid_: mandatory, forced
 
 **Reminder**: A scheduled dues notification for an open invoice (before, on, after the due date). _Avoid_: nudge, follow-up

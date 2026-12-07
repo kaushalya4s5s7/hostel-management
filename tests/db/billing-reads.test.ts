@@ -299,6 +299,8 @@ describe("the billing pages (AC22)", () => {
     "billing/invoices/new/page.tsx": "billing.invoice",
     "billing/approvals/page.tsx": "billing.adjust",
     "billing/settings/page.tsx": "billing.configure",
+    // communications part 2
+    "billing/reminders/page.tsx": "ledger.view",
   };
   const root = join(process.cwd(), "src/app/o/[orgSlug]");
 
