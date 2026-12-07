@@ -65,7 +65,8 @@ export async function authorizeExportDownload(
       if (!mayExport(ctx, row.report)) throw notFound();
       const { scope } = row.filters as { scope: StoredScope };
       if (!scopeCovers(ctx, scope)) throw notFound();
-      if (row.status === "queued" || row.status === "running") return { row, pending: true };
+      if (row.status === "queued" || row.status === "running")
+        return { row, pending: true as const, url: null };
       const keepMs = limits.EXPORT_KEEP_DAYS * DAY_MS;
       if (
         row.status !== "ready" ||
@@ -75,6 +76,13 @@ export async function authorizeExportDownload(
       ) {
         throw notFound();
       }
+      // Presign first: if storage fails, the transaction rolls back and no download is audited.
+      const url = await (deps.storage ?? getStorage()).presignDownload({
+        key: row.storageKey,
+        fileName: fileNameOf(row.report, row.format, row.asOf),
+        contentType: FORMAT_TYPES[row.format].contentType,
+        expiresInSeconds: EXPORT_LINK_SECONDS,
+      });
       await recordAudit(tx, {
         orgId: ctx.orgId,
         actor: { userId: ctx.userId, role: ctx.role },
@@ -82,19 +90,12 @@ export async function authorizeExportDownload(
         entity: { type: "report_export", id: row.id },
         after: { report: row.report, format: row.format },
       });
-      return { row, pending: false };
+      return { row, pending: false, url };
     },
     deps.database ?? db(),
   );
   if (found.pending) return { status: "pending" };
-  const { row } = found;
-  const url = await (deps.storage ?? getStorage()).presignDownload({
-    key: row.storageKey!,
-    fileName: fileNameOf(row.report, row.format, row.asOf),
-    contentType: FORMAT_TYPES[row.format].contentType,
-    expiresInSeconds: EXPORT_LINK_SECONDS,
-  });
-  return { status: "ready", url };
+  return { status: "ready", url: found.url };
 }
 
 export const listOwnExportsSchema = z.strictObject({

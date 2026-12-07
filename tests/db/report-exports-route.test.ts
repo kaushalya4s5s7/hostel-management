@@ -258,3 +258,30 @@ describe("GET /api/exports/:id (AC15)", () => {
     expect((await call(id, `?org=${org.slug}`)).status).toBe(404);
   });
 });
+
+describe("a storage failure while presigning (AC15)", () => {
+  it("writes no report_export.downloaded audit row", async () => {
+    const id = await made(org.ownerCtx, true);
+    const before = (await auditRows(org, "report_export.downloaded", id)).length;
+    const original = testDeps.value;
+    testDeps.value = {
+      ...(original as object),
+      storage: {
+        ...storage,
+        presignDownload: async () => {
+          throw new Error("storage down");
+        },
+      },
+    };
+    try {
+      const response = await call(id, `?org=${org.slug}`);
+      expect(response.status).toBe(500);
+    } finally {
+      testDeps.value = original;
+    }
+    expect((await auditRows(org, "report_export.downloaded", id)).length).toBe(before);
+    // With storage back, the download works and is audited once.
+    expect((await call(id, `?org=${org.slug}`)).status).toBe(302);
+    expect((await auditRows(org, "report_export.downloaded", id)).length).toBe(before + 1);
+  });
+});
