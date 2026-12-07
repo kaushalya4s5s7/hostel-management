@@ -76,11 +76,15 @@ describe("billing configuration", () => {
       MAIL_BACKEND: "ses",
       MAIL_FROM: "no-reply@hostel.example",
     };
-    expect(() => parseEnv(production)).toThrow(
+    expect(() => parseEnv({ ...production, PAYMENT_WEBHOOK_SECRET: "w".repeat(40) })).toThrow(
       /JOB_RUNNER_SECRET: is required when APP_ENV=production/,
     );
-    expect(parseEnv({ ...production, JOB_RUNNER_SECRET: "y".repeat(40) }).APP_ENV).toBe(
-      "production",
-    );
+    expect(
+      parseEnv({
+        ...production,
+        JOB_RUNNER_SECRET: "y".repeat(40),
+        PAYMENT_WEBHOOK_SECRET: "w".repeat(40),
+      }).APP_ENV,
+    ).toBe("production");
   });
 });

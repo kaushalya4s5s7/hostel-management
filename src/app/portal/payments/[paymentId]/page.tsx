@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AutoRefresh } from "@/components/payments/auto-refresh";
 import { Badge } from "@/components/ui/badge";
 import { formatInstant } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
@@ -46,9 +47,10 @@ export default async function PortalPaymentPage({
           {PAYMENT_STATUS_LABELS[payment.status]}
         </Badge>
       </h1>
-      <p aria-live="polite" className="mt-2 text-sm text-muted-foreground">
+      <AutoRefresh active={payment.status === "pending"} />
+      <p aria-live="polite" role="status" className="mt-2 text-sm text-muted-foreground">
         {payment.status === "succeeded"
-          ? "Paid. Thank you."
+          ? "Paid"
           : payment.status === "reversed"
             ? "This payment was reversed."
             : payment.status === "pending"

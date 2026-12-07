@@ -30,5 +30,15 @@ export {
   getOwnStatement,
   type OwnPaymentDetail,
   type OwnPaymentSummary,
+  type PayableInvoice,
   type OwnPaymentsOverview,
 } from "./portal";
+export {
+  handleWebhook,
+  startOnlinePayment,
+  startOnlinePaymentSchema,
+  PAYMENT_EXPIRE_JOB,
+  WEBHOOK_MAX_BYTES,
+  type StartedOnlinePayment,
+  type WebhookResult,
+} from "./online";

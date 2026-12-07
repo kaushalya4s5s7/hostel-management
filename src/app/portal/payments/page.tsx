@@ -11,6 +11,8 @@ import {
 import { formatDay } from "@/lib/stays";
 import { getPortalCtx } from "@/server/identity";
 import { getOwnPayments } from "@/server/payments";
+import { PayNow } from "@/components/payments/pay-now";
+import { startOnlinePaymentAction } from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -21,7 +23,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * The resident's payments (FR-15, F8, F9.1): dues, credit and deposit held at the top, their
  * payments with receipt downloads and the statement. Only their own records.
  */
-export default async function PortalPaymentsPage() {
+export default async function PortalPaymentsPage({ searchParams }: PageProps<"/portal/payments">) {
+  const query = await searchParams;
+  const invoiceId = typeof query.invoice === "string" ? query.invoice : undefined;
   const ctx = await getPortalCtx();
   const overview = await getOwnPayments(ctx);
   return (
@@ -47,6 +51,11 @@ export default async function PortalPaymentsPage() {
           </dd>
         </div>
       </dl>
+      <PayNow
+        invoices={overview.payable}
+        initialInvoiceId={invoiceId}
+        start={startOnlinePaymentAction}
+      />
       <p className="mt-4">
         <Link href="/portal/payments/statement" className={buttonVariants({ variant: "outline" })}>
           Statement

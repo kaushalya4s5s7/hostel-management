@@ -82,6 +82,33 @@ export const PAYMENTS_EXPORT: readonly ExportEntry[] = [
         "marks the row. The release reason is a fixed code, not personal text.",
     },
   },
+  {
+    table: "payment_events",
+    file: "payment_events.csv",
+    columns: [
+      "id",
+      "org_id",
+      "provider",
+      "event_id",
+      "kind",
+      "payment_id",
+      "provider_payment_id",
+      "amount_paise",
+      "body_sha256",
+      "outcome",
+      "error_code",
+      "received_at",
+    ],
+    omit: {},
+    orderBy: ["id"],
+    personal: [],
+    purge: {
+      kind: "retain",
+      reason:
+        "An append-only log of verified provider events (database privileges and triggers refuse " +
+        "UPDATE and DELETE). It holds parsed ids and a body hash, no payload and no personal data.",
+    },
+  },
 ];
 
 export const PAYMENTS_EXPORT_EXCLUDED: ExportExcluded = {

@@ -2323,4 +2323,47 @@ export const receiptSequences = pgTable(
   },
   (table) => [check("receipt_sequences_next_positive", sql`${table.nextNumber} >= 1`)],
 );
+
+export const PAYMENT_EVENT_OUTCOME_VALUES = ["applied", "no_change", "duplicate", "error"] as const;
+
+/**
+ * One verified provider webhook call (ADR-025): the parsed fields and a SHA-256 of the body,
+ * never the raw payload (Razorpay payloads carry the payer's email and phone). A tenant table:
+ * the organisation comes from the signed notes before the transaction opens. Unique per
+ * (organisation, provider, event id), so a duplicate callback is stored once. Never updated or
+ * deleted (custom migration `payments_events_rls`).
+ */
+export const paymentEvents = pgTable(
+  "payment_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull(),
+    kind: text("kind").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    providerPaymentId: text("provider_payment_id"),
+    amountPaise: bigint("amount_paise", { mode: "number" }),
+    bodySha256: text("body_sha256").notNull(),
+    outcome: text("outcome", { enum: PAYMENT_EVENT_OUTCOME_VALUES }).notNull(),
+    errorCode: text("error_code"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "payment_events_payment_fk",
+      columns: [table.paymentId, table.orgId],
+      foreignColumns: [payments.id, payments.orgId],
+    }),
+    unique("payment_events_org_provider_event_key").on(table.orgId, table.provider, table.eventId),
+    index("payment_events_payment_idx").on(table.orgId, table.paymentId),
+    check("payment_events_outcome_valid", oneOf(table.outcome, PAYMENT_EVENT_OUTCOME_VALUES)),
+    check(
+      "payment_events_error_has_code",
+      sql`(${table.outcome} = 'error') = (${table.errorCode} is not null)`,
+    ),
+  ],
+);
 /* ===== end payments-and-ledger ===== */

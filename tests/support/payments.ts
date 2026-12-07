@@ -415,3 +415,61 @@ export async function plantOnlinePayment(
   );
   return paymentId;
 }
+
+/**
+ * A resident with a portal login, a 9,000 invoice and a started (pending) online payment through
+ * the fake provider, with helpers to build and send signed events to the webhook handler.
+ */
+export async function pendingOnline(label: string, beforeStart: () => void = () => undefined) {
+  const { newPortalResident } = await import("./allocation");
+  const { handleWebhook, startOnlinePayment } = await import("@/server/payments/online");
+  const { signSimulated, SIMULATED_SIGNATURE_HEADER } =
+    await import("@/server/adapters/payments/simulated");
+  const { FAKE_SECRET, fakeProvider } = await import("./payments-provider");
+  const site = await paySite(label, 3);
+  const resident = await newPortalResident(site.org, "Online");
+  await placeStay(site.org, {
+    propertyId: site.propertyId,
+    bedId: site.bedIds[0]!,
+    residentId: resident.residentId,
+    from: "2026-12-01",
+  });
+  const invoice = await adhoc(site, resident.residentId, 9000, "2027-01-01");
+  const provider = fakeProvider();
+  beforeStart();
+  const started = await startOnlinePayment(
+    resident.ctx,
+    { idempotencyKey: randomUUID() },
+    {
+      ...payDeps(),
+      limits: { ...payDeps().limits, ONLINE_PAYMENT_EXPIRY_MINUTES: 30 },
+      provider,
+      baseUrl: "http://localhost:3000",
+    },
+  );
+  const event = (type: string, extra: Record<string, unknown> = {}, id = `evt_${randomUUID()}`) =>
+    new TextEncoder().encode(
+      JSON.stringify({
+        id,
+        type,
+        orgId: site.org.orgId,
+        paymentId: started.paymentId,
+        orderId: `fake_order_${started.paymentId}`,
+        providerPaymentId: `pay_${started.paymentId}`,
+        amountPaise: 900_000,
+        ...extra,
+      }),
+    );
+  const send = (raw: Uint8Array) =>
+    handleWebhook(
+      raw,
+      new Headers({ [SIMULATED_SIGNATURE_HEADER]: signSimulated(FAKE_SECRET, raw) }),
+      {
+        provider,
+        database,
+        clock: payDeps().clock,
+        log: { info: () => undefined, warn: () => undefined },
+      },
+    );
+  return { site, resident, invoice, started, event, send, provider };
+}

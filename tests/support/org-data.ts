@@ -338,6 +338,23 @@ async function seedBillingAndCommunications(
     },
     deps,
   );
+  // payment_events: a pending online payment and one logged provider event for it
+  const onlineId = randomUUID();
+  await withTenant(
+    org,
+    async (tx) => {
+      await tx.execute(sql`
+        insert into payments (id, org_id, property_id, resident_id, method, provider, status,
+          amount_paise, expires_at, idempotency_key)
+        values (${onlineId}, ${org.orgId}, ${ids.propertyId}, ${ids.residentId}, 'online',
+          'simulated', 'pending', 5000, now() + interval '1 day', ${randomUUID()})`);
+      await tx.execute(sql`
+        insert into payment_events (org_id, provider, event_id, kind, payment_id, body_sha256, outcome)
+        values (${org.orgId}, 'simulated', ${`evt_${randomUUID()}`}, 'failed', ${onlineId},
+          ${"0".repeat(64)}, 'no_change')`);
+    },
+    database,
+  );
   // Above the approval threshold, so the correction stays pending: invoice_corrections.
   await createAdjustment(
     ctx,

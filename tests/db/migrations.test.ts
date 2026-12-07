@@ -94,7 +94,12 @@ describe("committed migrations on an empty database", () => {
       "stay_charges",
     ];
     // payments-and-ledger: one entry per ticket that adds a table.
-    const paymentsTables = ["payment_allocations", "payments", "receipt_sequences"];
+    const paymentsTables = [
+      "payment_allocations",
+      "payment_events",
+      "payments",
+      "receipt_sequences",
+    ];
     expect(rows.map((row) => row.table_name)).toEqual(
       [...existing, ...billingTables, ...paymentsTables].sort(),
     );

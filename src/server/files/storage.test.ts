@@ -32,6 +32,8 @@ describe("storage configuration (AC9)", () => {
     MAIL_FROM: "no-reply@hostel.example",
     // billing: the job runner's secret is required in production (ADR-023).
     JOB_RUNNER_SECRET: "storage-test-job-runner-secret-0123456789abcdef",
+    // payments: the webhook secret is required in production (ADR-025).
+    PAYMENT_WEBHOOK_SECRET: "storage-test-payment-webhook-secret-0123456789",
   };
 
   it("refuses to start in production unless STORAGE_BACKEND=s3 and S3_BUCKET are set", () => {

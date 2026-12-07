@@ -97,6 +97,9 @@ export const AUDIT_ACTIONS = {
   // payments-and-ledger
   "payment.recorded": "Payment recorded",
   "payment.reversed": "Payment reversed",
+  "payment.started": "Online payment started",
+  "payment.succeeded": "Online payment succeeded",
+  "payment.failed": "Payment failed",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

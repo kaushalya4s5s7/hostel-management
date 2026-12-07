@@ -118,7 +118,9 @@ import { createLogger } from "@/server/logger";
 import { previewAllocation } from "@/server/payments/queries";
 import { recordOfflinePayment } from "@/server/payments/record";
 import { reversePayment } from "@/server/payments/reverse";
-import { adhoc, pay, payResident, paySite } from "../support/payments";
+import { adhoc, pay, payResident, paySite, pendingOnline } from "../support/payments";
+import { fakeProvider } from "../support/payments-provider";
+import { startOnlinePayment } from "@/server/payments/online";
 // subscriptions part 2
 import { exportDownload, requestOrgExport } from "@/server/export/service";
 import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
@@ -1322,6 +1324,20 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
           idempotencyKey: randomUUID(),
         },
         billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  startOnlinePaymentAction: {
+    foreignIds: (w) =>
+      startOnlinePayment(
+        w.a.residentCtx,
+        { invoiceIds: [w.b.invoiceId], idempotencyKey: randomUUID() },
+        {
+          ...billingDeps,
+          limits: { ...billingDeps.limits, ONLINE_PAYMENT_EXPIRY_MINUTES: 30 },
+          provider: fakeProvider(),
+          baseUrl: "http://localhost:3000",
+        },
       ),
     expected: "NOT_FOUND",
   },
@@ -3436,6 +3452,53 @@ const AUDIT_CASES: AuditCase[] = [
           actor: { userId: site.accountantId, role: "accountant" as Role },
           entity: { type: "payment", id: paid.paymentId },
           reason: "Entered twice",
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.started",
+    run: async () => {
+      const f = await pendingOnline("audit-started", () => {
+        request.id = nextRequestId();
+      });
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.resident.userId, role: "resident" as Role },
+          entity: { type: "payment", id: f.started.paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.succeeded",
+    run: async () => {
+      const f = await pendingOnline("audit-succeeded");
+      request.id = `evt_audit_${randomUUID()}`;
+      await f.send(f.event("payment.succeeded", {}, request.id));
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: null,
+          entity: { type: "payment", id: f.started.paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.failed",
+    run: async () => {
+      const f = await pendingOnline("audit-failed");
+      request.id = `evt_audit_${randomUUID()}`;
+      await f.send(
+        f.event("payment.failed", { amountPaise: null, reasonCode: "DECLINED" }, request.id),
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: null,
+          entity: { type: "payment", id: f.started.paymentId },
         },
       ];
     },
