@@ -202,6 +202,8 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `import.manage` | ● | ● | — | ● (balances) | — | — |
 | `audit.view` (activity) | ● | ● | — | — | — | — |
 | `support.open` (plan & usage, support cases; allowed while read-only) | ● | ● | — | — | — | — |
+| `ticket.view` (tickets, their photos and timeline; read) | ● | ● | ● | — | ◐ (assigned) | ◐ (own) |
+| `task.view` (read) | ● | ● | ● | — | ◐ (assigned) | — |
 
 Platform roles are outside org scope: `platform_admin` → `platform.manage`, `support.case`;
 `support_operator` → `support.case`, plus org data **only** through an active, unexpired

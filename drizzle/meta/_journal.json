@@ -169,6 +169,20 @@
       "when": 1796615250492,
       "tag": "0023_subs_support_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796616926305,
+      "tag": "0030_maintenance_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796616942929,
+      "tag": "0031_maintenance_rls",
+      "breakpoints": true
     }
   ]
 }

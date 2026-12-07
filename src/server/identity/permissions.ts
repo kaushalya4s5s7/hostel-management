@@ -51,6 +51,9 @@ export const PERMISSIONS = [
   "import.manage",
   "audit.view",
   "support.open",
+  // feature 8 (maintenance)
+  "ticket.view",
+  "task.view",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -107,6 +110,10 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, Readonly<Row>>> = {
   "import.manage": row(A, A, N, A, N, N),
   "audit.view": row(A, A, N, N, N, N),
   "support.open": row(A, A, N, N, N, N),
+  // feature 8 (maintenance): read permissions, so a read-only organisation still sees its
+  // tickets and tasks (F17.3). Maintenance sees assigned work only, a resident own tickets.
+  "ticket.view": row(A, A, A, N, O, O),
+  "task.view": row(A, A, A, N, O, N),
 };
 
 /**
@@ -153,6 +160,9 @@ export const PERMISSION_KIND: Readonly<Record<Permission, PermissionKind>> = {
   "import.manage": "write",
   "audit.view": "read",
   "support.open": "read",
+  // feature 8 (maintenance)
+  "ticket.view": "read",
+  "task.view": "read",
 };
 
 /**

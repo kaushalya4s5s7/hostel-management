@@ -15,21 +15,40 @@ describe("management navigation (AC16)", () => {
       "Residents",
       "Staff",
       "Activity",
+      "Maintenance",
       "Account security",
     ]);
   });
 
   // AC16: warden, accountant and maintenance see Overview, Properties (viewing is for every
   // staff role) and Account security; nothing else is shown, not even disabled.
-  it.each(["warden", "accountant"] as const)(
-    "%s sees Overview, Properties, Residents and Account security only",
-    (role) => {
-      expect(labels(role)).toEqual(["Overview", "Properties", "Residents", "Account security"]);
-    },
-  );
+  it("warden sees Maintenance with Overview, Properties, Residents and Account security", () => {
+    expect(labels("warden")).toEqual([
+      "Overview",
+      "Properties",
+      "Residents",
+      "Maintenance",
+      "Account security",
+    ]);
+  });
 
-  it("maintenance sees Overview, Properties and Account security only (no resident.view)", () => {
-    expect(labels("maintenance")).toEqual(["Overview", "Properties", "Account security"]);
+  // AC13: an accountant has no Maintenance section.
+  it("accountant sees Overview, Properties, Residents and Account security only", () => {
+    expect(labels("accountant")).toEqual([
+      "Overview",
+      "Properties",
+      "Residents",
+      "Account security",
+    ]);
+  });
+
+  it("maintenance sees Overview, Properties, Maintenance and Account security (no resident.view)", () => {
+    expect(labels("maintenance")).toEqual([
+      "Overview",
+      "Properties",
+      "Maintenance",
+      "Account security",
+    ]);
   });
 
   // AC16: every role is covered, and links point into the organisation (or the account).
@@ -41,6 +60,7 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/residents",
       "/o/sunrise-pg/staff",
       "/o/sunrise-pg/activity",
+      "/o/sunrise-pg/maintenance",
       "/account/security",
     ]);
   });

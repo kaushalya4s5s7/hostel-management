@@ -120,6 +120,8 @@ never in the repository.
 | `GRACE_DAYS` | `7` | Days after a trial or paid period ends before the organisation becomes read-only |
 | `SUPPORT_ACCESS_MAX_HOURS` | `72` | Longest a support access grant may last |
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
+| `TICKET_MAX_PHOTOS` | `3` | Most photos on one maintenance ticket (maintenance) |
+| `TICKET_REOPEN_DAYS` | `7` | Days after a ticket is resolved or closed during which it can be reopened (maintenance) |
 | `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds and 8 residents, once) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
