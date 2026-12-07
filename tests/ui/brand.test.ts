@@ -75,6 +75,8 @@ describe("the display face (AC3)", () => {
       "app/page.tsx",
       "app/globals.css",
       "app/layout.tsx",
+      // The auth pages' photograph panel is a public brand surface, not the signed-in app.
+      "app/(auth)/layout.tsx",
     ];
     const hits = sourceFiles(root)
       .filter((file) => /font-display/.test(readFileSync(file, "utf8")))

@@ -82,7 +82,7 @@ export function DemoSignIn({ roles }: { roles: readonly OrgRole[] }) {
           {error}
         </p>
       ) : null}
-      <ul className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-3">
         {roles.map((role) => {
           const { Icon, text } = ROLE_TILES[role];
           return (
