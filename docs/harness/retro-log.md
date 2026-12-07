@@ -717,3 +717,30 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
 - **Problem:** `jobs/handlers.ts` is loaded by the runner, and the demo seed script (plain Node with `ts-paths.mjs`, no JSX) reaches the runner through `seedDemoBilling`. The report export handler pulled in `writers/pdf.tsx` and, through the overdue metric, billing's public index (and so `billing/pdf.tsx`): `ERR_UNKNOWN_FILE_EXTENSION` in `tests/db/demo.test.ts`, which no other test or the quick gate shows. A first version also imported the handler through the feature's index, which made an import cycle and registered an undefined handler (the job stayed queued).
 - **How it was tackled:** the registry imports `reports/exports/job` and `constants` directly, the PDF writer is loaded with a dynamic `import()` only for a PDF, and the overdue metric imports `billing/balance` (type imports from `jobs/registry`, not `jobs`).
 - **Permanent fix:** a feature's job handler file imports no `.tsx` module at load time and no feature index; `tests/db/demo.test.ts` (which runs the seed script) is the sensor, so run it after touching `jobs/handlers.ts`.
+
+### R79: a fixed fake clock in a test fell behind the database's real time
+- **Problem:** `isolation-and-audit` used `fakeClock("2026-12-07T10:00:00Z")` while the job
+  runner compares against the database's `now()`. After 15:30 IST the export job was never due,
+  so `report_export.downloaded` had no audit row: green in the morning, red in the afternoon.
+- **How it was tackled:** the report cases make their clock when they run (a minute ahead of
+  the real time), so it cannot fall behind however long the file takes in a full run.
+- **Permanent fix:** a test that mixes a fake clock with the database's `now()` derives the
+  clock from the real time, or passes the clock to every party.
+
+### R80: the job route test timed out in full runs as the test database grew
+- **Problem:** `jobs-route` calls the real runner, which walks every organisation in the shared
+  test database (and, since communications part 2, creates daily jobs for each). With six more
+  features in the suite the call passed 5 s now and then; it always passed alone.
+- **How it was tackled:** that one test has a 30 s budget; its assertions are unchanged.
+- **Permanent fix:** a test that runs a whole-database walker sets its own timeout; the
+  runner's cost per organisation is tracked as debt (KD150).
+
+### R81: every upload failed on the live site: the CSP did not allow the document bucket
+- **Problem:** the browser posts files straight to S3 (presigned POST, ADR-011) but the policy
+  said `connect-src 'self'`, so the request was blocked: "The upload didn't go through" for
+  resident documents, ticket photos, proofs, receipts and import files. Local storage posts to
+  the app itself, so every test and the local app passed; nothing was tried in a browser live.
+- **How it was tackled:** `connect-src` also names the bucket's origin when storage is S3
+  (`uploadOriginOf`), checked to be a plain https origin; tests pin both cases.
+- **Permanent fix:** the release spec's live E2E uploads a real file; a live check after a
+  deploy reads the CSP header and asserts the bucket origin is in `connect-src`.
