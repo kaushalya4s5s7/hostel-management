@@ -96,6 +96,23 @@ import {
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
+// billing
+import {
+  continueCycleRun,
+  getInvoice,
+  getRun,
+  listInvoices,
+  startCycleRun,
+} from "@/server/billing";
+import { runJobs } from "@/server/jobs";
+import {
+  billDeps,
+  billingSite,
+  clockOn,
+  invoicesOf,
+  placeStay,
+  runCycle,
+} from "../support/billing";
 
 /**
  * The isolation and audit sweep of identity-and-access (ticket 11).
@@ -426,6 +443,9 @@ interface World {
     ticketId: string;
     ticketPhotoId: string;
     taskId: string;
+    // billing: a cycle run with one invoice
+    runId: string;
+    invoiceId: string;
   };
 }
 
@@ -433,6 +453,8 @@ type IsolationCase =
   { foreignIds: (w: World) => Promise<unknown>; expected: string } | { noForeignId: string };
 
 const supportDeps = { database };
+// billing
+const billingDeps = { ...billDeps(clockOn("2026-12-07")), database };
 const supportAccessDeps = { database, limits: { SUPPORT_ACCESS_MAX_HOURS: 72 } };
 
 /** A platform operator (user + platform role), inserted as the administrator. */
@@ -993,6 +1015,20 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       confirmTicketPhotoUpload(w.a.residentCtx, { documentId: w.b.ticketPhotoId }, maintenanceDeps),
     expected: "NOT_FOUND",
   },
+  // billing
+  startCycleRunAction: {
+    foreignIds: (w) =>
+      startCycleRun(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, periodStart: "2026-12-01" },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  continueCycleRunAction: {
+    foreignIds: (w) => continueCycleRun(w.a.ownerCtx, { runId: w.b.runId }, billingDeps),
+    expected: "NOT_FOUND",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1074,6 +1110,32 @@ async function snapshotOf(w: World) {
         .from(schema.invitations)
         .where(eq(schema.invitations.orgId, orgId))
         .orderBy(asc(schema.invitations.id)),
+      // billing
+      cycleRuns: await tx
+        .select()
+        .from(schema.cycleRuns)
+        .where(eq(schema.cycleRuns.orgId, orgId))
+        .orderBy(asc(schema.cycleRuns.id)),
+      invoices: await tx
+        .select()
+        .from(schema.invoices)
+        .where(eq(schema.invoices.orgId, orgId))
+        .orderBy(asc(schema.invoices.id)),
+      invoiceLines: await tx
+        .select()
+        .from(schema.invoiceLines)
+        .where(eq(schema.invoiceLines.orgId, orgId))
+        .orderBy(asc(schema.invoiceLines.id)),
+      ledgerEntries: await tx
+        .select()
+        .from(schema.ledgerEntries)
+        .where(eq(schema.ledgerEntries.orgId, orgId))
+        .orderBy(asc(schema.ledgerEntries.id)),
+      jobs: await tx
+        .select()
+        .from(schema.jobs)
+        .where(eq(schema.jobs.orgId, orgId))
+        .orderBy(asc(schema.jobs.id)),
       audit: (
         await tx.execute<{ n: number }>(
           sql`select count(*)::int as n from audit_log where org_id = ${orgId}`,
@@ -1153,6 +1215,20 @@ describe("tenant isolation of every server action (AC15)", () => {
       },
       maintenanceDeps,
     );
+    // billing: a stay of org B billed by a run, so there is a run and an invoice to point at
+    const billedResident = await createResident(
+      bOwner,
+      { fullName: "Beta Billed", phone: "9876543299", preferredPropertyId: propertyId },
+      residentDeps,
+    );
+    await placeStay(b, {
+      propertyId,
+      bedId: room.bedIds[1]!,
+      residentId: billedResident.residentId,
+      from: "2026-12-01",
+    });
+    const { runId } = await runCycle(b, bOwner, propertyId, "2026-12-01", clockOn("2026-12-07"));
+    const invoiceId = (await invoicesOf(b))[0]!.id;
     world = {
       a: {
         ...a,
@@ -1176,6 +1252,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         ticketId,
         ticketPhotoId,
         taskId,
+        runId,
+        invoiceId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -1254,6 +1332,20 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(found.tickets.map((t) => t.id)).not.toContain(world.b.ticketId);
     const tasks = await listTasks(world.a.ownerCtx, { status: "all" }, maintenanceDeps);
     expect(tasks.tasks.map((t) => t.id)).not.toContain(world.b.taskId);
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // billing: the reads behind the pages take ids too
+  it("the billing reads with org B's ids are NOT_FOUND, and the lists never show org B's invoices", async () => {
+    const before = await snapshotOf(world);
+    expect(
+      await codeOf(getInvoice(world.a.ownerCtx, { invoiceId: world.b.invoiceId }, billingDeps)),
+    ).toBe("NOT_FOUND");
+    expect(await codeOf(getRun(world.a.ownerCtx, { runId: world.b.runId }, billingDeps))).toBe(
+      "NOT_FOUND",
+    );
+    const found = await listInvoices(world.a.ownerCtx, {}, billingDeps);
+    expect(found.invoices.map((i) => i.id)).not.toContain(world.b.invoiceId);
     expect(await snapshotOf(world)).toEqual(before);
   });
 
@@ -2180,6 +2272,50 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await updateTask(owner, { taskId, action: "done" }, maintenanceDeps);
       return [ownerRow(org, "task", taskId)];
+    },
+  },
+  // billing
+  {
+    action: "cycle_run.started",
+    run: async () => {
+      const site = await billingSite("audit-run", { beds: 1 });
+      request.id = nextRequestId();
+      const { runId } = await startCycleRun(
+        site.org.ownerCtx,
+        { propertyId: site.propertyId, periodStart: "2026-12-01" },
+        billingDeps,
+      );
+      return [ownerRow(site.org, "cycle_run", runId)];
+    },
+  },
+  {
+    action: "invoice.issued",
+    run: async () => {
+      const site = await billingSite("audit-invoice", { beds: 1 });
+      await placeStay(site.org, {
+        propertyId: site.propertyId,
+        bedId: site.bedIds[0]!,
+        from: "2026-12-01",
+      });
+      request.id = nextRequestId();
+      const started = await startCycleRun(
+        site.org.ownerCtx,
+        { propertyId: site.propertyId, periodStart: "2026-12-01" },
+        billingDeps,
+      );
+      await runJobs({
+        budgetMs: 30_000,
+        only: [started.jobId!],
+        orgId: site.org.orgId,
+        clock: billingDeps.clock,
+        database,
+        limits: billingDeps.limits,
+        services: { limits: billingDeps.limits },
+      });
+      // A job's audit rows carry the job's id as their correlation id.
+      request.id = started.jobId!;
+      const [invoice] = await invoicesOf(site.org);
+      return [ownerRow(site.org, "invoice", invoice!.id)];
     },
   },
 ];

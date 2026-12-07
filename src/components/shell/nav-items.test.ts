@@ -16,6 +16,7 @@ describe("management navigation (AC16)", () => {
       "Staff",
       "Activity",
       "Maintenance",
+      "Billing",
       "Account security",
     ]);
   });
@@ -33,11 +34,12 @@ describe("management navigation (AC16)", () => {
   });
 
   // AC13: an accountant has no Maintenance section.
-  it("accountant sees Overview, Properties, Residents and Account security only", () => {
+  it("accountant sees Overview, Properties, Residents, Billing and Account security only", () => {
     expect(labels("accountant")).toEqual([
       "Overview",
       "Properties",
       "Residents",
+      "Billing",
       "Account security",
     ]);
   });
@@ -61,6 +63,7 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/staff",
       "/o/sunrise-pg/activity",
       "/o/sunrise-pg/maintenance",
+      "/o/sunrise-pg/billing",
       "/account/security",
     ]);
   });

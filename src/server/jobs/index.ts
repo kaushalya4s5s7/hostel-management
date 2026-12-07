@@ -7,6 +7,8 @@ export { enqueue, type JobPayload, type NewJob } from "./queue";
 export {
   registerJob,
   type JobContext,
+  type JobDeadHook,
+  type JobLimits,
   type JobHandler,
   type JobRecord,
   type JobServices,

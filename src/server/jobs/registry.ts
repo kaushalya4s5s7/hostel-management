@@ -22,7 +22,20 @@ export interface JobContext {
   services: JobServices;
 }
 
+/** Limits a handler reads (the app passes none and the env module answers; tests pass them). */
+export interface JobLimits {
+  BILLING_CHUNK_SIZE?: number;
+  GRACE_DAYS?: number;
+  APPROVAL_THRESHOLD_PAISE?: number;
+  PAGE_SIZE?: number;
+  MAX_PAGE_SIZE?: number;
+  JOB_MAX_ATTEMPTS?: number;
+  JOB_BATCH_SECONDS?: number;
+  JOB_KICK_SECONDS?: number;
+}
+
 export interface JobServices {
+  limits?: JobLimits;
   /** Mail delivery (default `sendMail`). */
   deliver?: (message: MailMessage) => Promise<boolean>;
   /** The public origin used in links (default `BETTER_AUTH_URL`). */
@@ -41,15 +54,33 @@ export type JobHandler = (
   context: JobContext,
 ) => Promise<{ done: boolean }>;
 
-const handlers = new Map<string, JobHandler>();
+/**
+ * Runs in its own tenant transaction when a job of the type ends `dead` (attempts exhausted),
+ * so the feature can record the failure in its own rows (a cycle run turns `failed`).
+ */
+export type JobDeadHook = (tx: Transaction, job: JobRecord, errorLabel: string) => Promise<void>;
+
+interface Registration {
+  handler: JobHandler;
+  onDead?: JobDeadHook;
+}
+const handlers = new Map<string, Registration>();
 
 /** Registers the handler of a job type (a later registration of the same type replaces it). */
-export function registerJob(type: string, handler: JobHandler): void {
-  handlers.set(type, handler);
+export function registerJob(
+  type: string,
+  handler: JobHandler,
+  options: { onDead?: JobDeadHook } = {},
+): void {
+  handlers.set(type, { handler, onDead: options.onDead });
 }
 
 export function handlerFor(type: string): JobHandler | undefined {
-  return handlers.get(type);
+  return handlers.get(type)?.handler;
+}
+
+export function deadHookFor(type: string): JobDeadHook | undefined {
+  return handlers.get(type)?.onDead;
 }
 
 /** The types this process can run: a job of another type (a newer deploy's) is left queued. */

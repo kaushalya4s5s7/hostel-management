@@ -1,14 +1,21 @@
 import "server-only";
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
+import { inList } from "../db/in-list";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
 import { AppError } from "../errors";
 import { logger, type Logger } from "../logger";
 import "./handlers";
 import type { JobPayload } from "./queue";
-import { handlerFor, registeredTypes, type JobRecord, type JobServices } from "./registry";
+import {
+  deadHookFor,
+  handlerFor,
+  registeredTypes,
+  type JobRecord,
+  type JobServices,
+} from "./registry";
 
 export interface RunOptions {
   /** Work for at most this long (wall clock); a job in progress may finish its chunk. */
@@ -36,15 +43,6 @@ let rotation = 0;
 /** Seconds a claimed job stays leased: twice the batch, so a slow runner isn't taken over. */
 function leaseSeconds(options: RunOptions): number {
   return 2 * (options.limits?.JOB_BATCH_SECONDS ?? env().JOB_BATCH_SECONDS);
-}
-
-/** `column in (…)` with each value bound; an empty list matches nothing. */
-function inList(column: SQL, values: readonly string[]): SQL {
-  if (values.length === 0) return sql`false`;
-  return sql`${column} in (${sql.join(
-    values.map((value) => sql`${value}`),
-    sql`, `,
-  )})`;
 }
 
 interface Claimed extends JobRecord {
@@ -130,14 +128,18 @@ async function recordFailure(
   const retryAt = new Date(now.getTime() + backoffMinutes(attempts) * 60_000);
   await withTenant(
     { orgId: job.orgId },
-    (tx) =>
-      tx.execute(sql`
+    async (tx) => {
+      await tx.execute(sql`
         update jobs
            set status = ${dead ? "dead" : "queued"}, attempts = ${attempts}, last_error = ${label},
                locked_until = null,
                run_after = ${dead ? now.toISOString() : retryAt.toISOString()},
                finished_at = ${dead ? now.toISOString() : null}
-         where id = ${job.id}`),
+         where id = ${job.id}`);
+      // The feature's own record of the failure (a cycle run turns `failed`), in the same
+      // transaction as the job's death.
+      if (dead) await deadHookFor(job.type)?.(tx, { ...job, attempts }, label);
+    },
     database,
   );
   await logOutcome(
@@ -221,7 +223,23 @@ export async function runJobs(options: RunOptions): Promise<RunResult> {
           "job ran",
         );
       } catch (error) {
-        await recordFailure(options, database, job, error, clock.now());
+        try {
+          await recordFailure(options, database, job, error, clock.now());
+        } catch (recordError) {
+          // The job keeps its lease and is claimed again when it expires.
+          await logOutcome(
+            options,
+            "error",
+            {
+              reason: "job.record_failed",
+              type: job.type,
+              jobId: job.id,
+              orgId,
+              errorCode: errorLabel(recordError),
+            },
+            "could not record a job failure",
+          );
+        }
       }
     }
   }

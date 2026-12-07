@@ -1329,3 +1329,349 @@ export const jobs = pgTable(
   ],
 );
 /* ===== end feature 5 (billing): jobs ===== */
+
+/* ===== feature 5 (billing): core tables (appended; see docs/plans/PARALLEL.md) ===== */
+// billing
+
+export const INVOICE_KIND_VALUES = ["cycle", "adhoc", "deposit", "adjustment"] as const;
+export const INVOICE_STATUS_VALUES = ["issued", "partially_paid", "paid", "void"] as const;
+export const ADJUSTMENT_REASON_VALUES = ["manual", "stay_credit", "late_fee"] as const;
+export const INVOICE_LINE_KIND_VALUES = [
+  "rent",
+  "proration",
+  "deposit",
+  "fee",
+  "extra",
+  "discount",
+  "concession",
+  "late_fee",
+  "adjustment",
+] as const;
+export const CYCLE_RUN_STATUS_VALUES = ["queued", "running", "completed", "failed"] as const;
+export const LEDGER_ACCOUNT_VALUES = [
+  "receivable",
+  "deposit_liability",
+  "revenue_rent",
+  "revenue_fees",
+  "revenue_deductions",
+  "cash_clearing",
+  "provider_fees",
+] as const;
+export const LEDGER_TRANSACTION_TYPE_VALUES = [
+  "charge",
+  "payment",
+  "allocation_credit",
+  "adjustment",
+  "deposit",
+  "settlement",
+  "refund",
+  "opening_balance",
+  "reversal",
+] as const;
+
+/**
+ * Billing settings per property (spec F7.1, A87): the month quarterly, semester and annual
+ * periods count from. Kept here so feature 2's `properties` stays as it is.
+ */
+export const billingSettings = pgTable(
+  "billing_settings",
+  {
+    propertyId: uuid("property_id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    cycleStartMonth: integer("cycle_start_month").notNull().default(1),
+    updatedBy: text("updated_by").references(() => user.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "billing_settings_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    check("billing_settings_month_valid", sql`${table.cycleStartMonth} between 1 and 12`),
+  ],
+);
+
+/**
+ * One cycle run per property and period start (spec "Cycle run"): its progress, cursor and the
+ * job that works it. A re-run is a new `pass` of the same row.
+ */
+export const cycleRuns = pgTable(
+  "cycle_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    periodStart: date("period_start", { mode: "string" }).notNull(),
+    status: text("status", { enum: CYCLE_RUN_STATUS_VALUES }).notNull().default("queued"),
+    pass: integer("pass").notNull().default(1),
+    cursorResidentId: uuid("cursor_resident_id"),
+    residentsExamined: integer("residents_examined").notNull().default(0),
+    invoicesIssued: integer("invoices_issued").notNull().default(0),
+    creditsIssued: integer("credits_issued").notNull().default(0),
+    totalPaise: bigint("total_paise", { mode: "number" }).notNull().default(0),
+    lastError: text("last_error"),
+    startedBy: text("started_by")
+      .notNull()
+      .references(() => user.id),
+    startedRole: text("started_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    jobId: uuid("job_id").references(() => jobs.id),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "cycle_runs_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("cycle_runs_property_period_key").on(table.propertyId, table.periodStart),
+    unique("cycle_runs_id_org_key").on(table.id, table.orgId),
+    index("cycle_runs_org_property_idx").on(table.orgId, table.propertyId, table.periodStart),
+    check("cycle_runs_status_valid", oneOf(table.status, CYCLE_RUN_STATUS_VALUES)),
+    check(
+      "cycle_runs_counts_valid",
+      sql`${table.pass} >= 1 and ${table.residentsExamined} >= 0 and ${table.invoicesIssued} >= 0 and ${table.creditsIssued} >= 0`,
+    ),
+  ],
+);
+
+/** One row per organisation: the next invoice number (gap-free across every kind). */
+export const invoiceSequences = pgTable(
+  "invoice_sequences",
+  {
+    orgId: uuid("org_id")
+      .primaryKey()
+      .references(() => organizations.id),
+    nextNumber: bigint("next_number", { mode: "number" }).notNull().default(1),
+  },
+  (table) => [check("invoice_sequences_next_valid", sql`${table.nextNumber} >= 1`)],
+);
+
+/**
+ * An invoice (doc 04 §4.2.5, spec "Cycle run"): issued at once, never changed afterwards (a
+ * database trigger allows only the void fields, the paid statuses of feature 6 and the set-once
+ * PDF fields). Corrections are new invoices of kind `adjustment`. The stay's composite foreign
+ * key, the lines-sum and immutability triggers and RLS are in the custom migration
+ * `billing_core_constraints`.
+ */
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    residentId: uuid("resident_id").notNull(),
+    stayId: uuid("stay_id"),
+    number: text("number").notNull(),
+    kind: text("kind", { enum: INVOICE_KIND_VALUES }).notNull(),
+    periodStart: date("period_start", { mode: "string" }),
+    issueDate: date("issue_date", { mode: "string" }).notNull(),
+    dueDate: date("due_date", { mode: "string" }).notNull(),
+    status: text("status", { enum: INVOICE_STATUS_VALUES }).notNull().default("issued"),
+    totalPaise: bigint("total_paise", { mode: "number" }).notNull(),
+    // Everything the PDF shows (P34): organisation, property, resident (phone masked), bed,
+    // lines, dates, the late-fee policy and, for an adjustment, the invoice it adjusts.
+    snapshot: jsonb("snapshot").notNull(),
+    lateFeePaise: bigint("late_fee_paise", { mode: "number" }).notNull().default(0),
+    lateFeeFrom: date("late_fee_from", { mode: "string" }),
+    adjustsInvoiceId: uuid("adjusts_invoice_id"),
+    adjustmentReason: text("adjustment_reason", { enum: ADJUSTMENT_REASON_VALUES }),
+    cycleRunId: uuid("cycle_run_id"),
+    createdBy: text("created_by").references(() => user.id),
+    createdRole: text("created_role", { enum: ORG_ROLE_VALUES }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: text("voided_by").references(() => user.id),
+    voidReason: text("void_reason"),
+    pdfStoredAt: timestamp("pdf_stored_at", { withTimezone: true }),
+    voidPdfStoredAt: timestamp("void_pdf_stored_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "invoices_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "invoices_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    foreignKey({
+      name: "invoices_adjusts_fk",
+      columns: [table.adjustsInvoiceId, table.orgId],
+      foreignColumns: [table.id, table.orgId],
+    }),
+    foreignKey({
+      name: "invoices_cycle_run_fk",
+      columns: [table.cycleRunId, table.orgId],
+      foreignColumns: [cycleRuns.id, cycleRuns.orgId],
+    }),
+    unique("invoices_id_org_key").on(table.id, table.orgId),
+    unique("invoices_org_number_key").on(table.orgId, table.number),
+    unique("invoices_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    // Invariant 3 (F7.3, ADR-008): one cycle invoice per property, resident and period; a void
+    // one frees the key (A81).
+    uniqueIndex("invoices_cycle_key")
+      .on(table.orgId, table.propertyId, table.residentId, table.periodStart)
+      .where(sql`${table.kind} = 'cycle' and ${table.status} <> 'void'`),
+    // At most one live deposit invoice per stay (A83).
+    uniqueIndex("invoices_deposit_stay_key")
+      .on(table.stayId)
+      .where(sql`${table.kind} = 'deposit' and ${table.status} <> 'void'`),
+    index("invoices_property_issue_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.issueDate.desc(),
+      table.id.desc(),
+    ),
+    index("invoices_resident_issue_idx").on(
+      table.orgId,
+      table.residentId,
+      table.issueDate.desc(),
+      table.id.desc(),
+    ),
+    index("invoices_adjusts_idx").on(table.adjustsInvoiceId),
+    check("invoices_kind_valid", oneOf(table.kind, INVOICE_KIND_VALUES)),
+    check("invoices_status_valid", oneOf(table.status, INVOICE_STATUS_VALUES)),
+    check(
+      "invoices_adjustment_reason_valid",
+      sql`${table.adjustmentReason} is null or ${oneOf(table.adjustmentReason, ADJUSTMENT_REASON_VALUES)}`,
+    ),
+    check("invoices_total_valid", sql`${table.kind} = 'adjustment' or ${table.totalPaise} >= 0`),
+    check(
+      "invoices_adjustment_link",
+      sql`(${table.kind} = 'adjustment') = (${table.adjustsInvoiceId} is not null) and (${table.kind} = 'adjustment') = (${table.adjustmentReason} is not null)`,
+    ),
+    check(
+      "invoices_cycle_has_period",
+      sql`${table.kind} <> 'cycle' or ${table.periodStart} is not null`,
+    ),
+    check("invoices_late_fee_valid", sql`${table.lateFeePaise} >= 0`),
+    check(
+      "invoices_void_fields",
+      sql`(${table.status} = 'void') = (${table.voidedAt} is not null)`,
+    ),
+  ],
+);
+
+/** The lines of an invoice: append-only, summing to the invoice's total (a deferred trigger). */
+export const invoiceLines = pgTable(
+  "invoice_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    invoiceId: uuid("invoice_id").notNull(),
+    kind: text("kind", { enum: INVOICE_LINE_KIND_VALUES }).notNull(),
+    description: text("description").notNull(),
+    // Signed: a discount, a concession or a credit is negative.
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    stayId: uuid("stay_id"),
+    stayChargeId: uuid("stay_charge_id"),
+    periodFrom: date("period_from", { mode: "string" }),
+    periodTo: date("period_to", { mode: "string" }),
+    // A discount that was cut to fit the invoice's charges (A84).
+    capped: boolean("capped").notNull().default(false),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "invoice_lines_invoice_fk",
+      columns: [table.invoiceId, table.orgId],
+      foreignColumns: [invoices.id, invoices.orgId],
+    }),
+    unique("invoice_lines_invoice_position_key").on(table.invoiceId, table.position),
+    index("invoice_lines_stay_idx").on(table.stayId),
+    check("invoice_lines_kind_valid", oneOf(table.kind, INVOICE_LINE_KIND_VALUES)),
+    check(
+      "invoice_lines_period_valid",
+      sql`(${table.periodFrom} is null) = (${table.periodTo} is null) and (${table.periodFrom} is null or ${table.periodTo} > ${table.periodFrom})`,
+    ),
+    check(
+      "invoice_lines_description_length",
+      sql`length(btrim(${table.description})) between 1 and 300`,
+    ),
+  ],
+);
+
+/**
+ * The ledger core (ADR-006, doc 04 §4.2.6): append-only, every transaction summing to zero
+ * (deferred trigger). Debit is positive, credit negative. Billing posts invoices, adjustments
+ * and voids here; payments (feature 6) add their own postings without a schema change.
+ */
+export const ledgerTransactions = pgTable(
+  "ledger_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    residentId: uuid("resident_id"),
+    type: text("type", { enum: LEDGER_TRANSACTION_TYPE_VALUES }).notNull(),
+    sourceType: text("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    // A reversal names the transaction it undoes, at most once.
+    reversesTransactionId: uuid("reverses_transaction_id").unique(),
+    memo: text("memo"),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "ledger_transactions_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    foreignKey({
+      name: "ledger_transactions_reverses_fk",
+      columns: [table.reversesTransactionId, table.orgId],
+      foreignColumns: [table.id, table.orgId],
+    }),
+    unique("ledger_transactions_id_org_key").on(table.id, table.orgId),
+    index("ledger_transactions_source_idx").on(table.orgId, table.sourceType, table.sourceId),
+    index("ledger_transactions_resident_idx").on(table.orgId, table.residentId),
+    check("ledger_transactions_type_valid", oneOf(table.type, LEDGER_TRANSACTION_TYPE_VALUES)),
+  ],
+);
+
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    transactionId: uuid("transaction_id").notNull(),
+    residentId: uuid("resident_id"),
+    account: text("account", { enum: LEDGER_ACCOUNT_VALUES }).notNull(),
+    // Signed: debit +, credit −. Never 0.
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "ledger_entries_transaction_fk",
+      columns: [table.transactionId, table.orgId],
+      foreignColumns: [ledgerTransactions.id, ledgerTransactions.orgId],
+    }),
+    foreignKey({
+      name: "ledger_entries_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    index("ledger_entries_transaction_idx").on(table.transactionId),
+    index("ledger_entries_resident_account_idx").on(table.orgId, table.residentId, table.account),
+    check("ledger_entries_account_valid", oneOf(table.account, LEDGER_ACCOUNT_VALUES)),
+    check("ledger_entries_amount_nonzero", sql`${table.amountPaise} <> 0`),
+  ],
+);
+/* ===== end feature 5 (billing): core tables ===== */

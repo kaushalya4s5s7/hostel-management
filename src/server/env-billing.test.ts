@@ -41,6 +41,15 @@ describe("billing configuration", () => {
     }
   });
 
+  // AC9: the residents billed per transaction.
+  it("reads BILLING_CHUNK_SIZE, 1 to 2000, 500 by default", () => {
+    expect(parseEnv(valid).BILLING_CHUNK_SIZE).toBe(500);
+    expect(parseEnv({ ...valid, BILLING_CHUNK_SIZE: "2" }).BILLING_CHUNK_SIZE).toBe(2);
+    for (const bad of ["0", "2001", "x", "1.5"]) {
+      expect(() => parseEnv({ ...valid, BILLING_CHUNK_SIZE: bad })).toThrow(/BILLING_CHUNK_SIZE/);
+    }
+  });
+
   // AC2: the secret is required in production only.
   it("requires JOB_RUNNER_SECRET when APP_ENV=production", () => {
     const production = {

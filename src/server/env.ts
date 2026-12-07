@@ -110,6 +110,8 @@ const schema = z
     JOB_KICK_SECONDS: boundedInt(1, 20).default(10),
     // Attempts before a failing job is `dead`.
     JOB_MAX_ATTEMPTS: boundedInt(1, 20).default(5),
+    // Residents per billing transaction (doc 02 §2.4: a chunk of 500 takes about 1.5 s).
+    BILLING_CHUNK_SIZE: boundedInt(1, 2000).default(500),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

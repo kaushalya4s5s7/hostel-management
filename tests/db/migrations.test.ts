@@ -74,7 +74,16 @@ describe("committed migrations on an empty database", () => {
       "verification",
     ];
     // billing: the tables of feature 5, one entry per ticket (kept apart so merges are a union).
-    const billingTables = ["jobs"];
+    const billingTables = [
+      "billing_settings",
+      "cycle_runs",
+      "invoice_lines",
+      "invoice_sequences",
+      "invoices",
+      "jobs",
+      "ledger_entries",
+      "ledger_transactions",
+    ];
     expect(rows.map((row) => row.table_name)).toEqual([...existing, ...billingTables].sort());
   });
 

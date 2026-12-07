@@ -12,7 +12,9 @@ export type NavIcon =
   | "profile"
   // feature 8 (maintenance)
   | "maintenance"
-  | "complaints";
+  | "complaints"
+  // billing
+  | "billing";
 
 export interface NavItem {
   label: string;
@@ -69,6 +71,14 @@ const SECTIONS: readonly Section[] = [
     path: "/maintenance",
     inOrg: true,
     permission: "ticket.view",
+  },
+  // billing
+  {
+    label: "Billing",
+    icon: "billing",
+    path: "/billing",
+    inOrg: true,
+    permission: "ledger.view",
   },
   {
     label: "Account security",
