@@ -8,7 +8,10 @@ export { holdBed, holdBedSchema, type HoldResult } from "./holds";
 export {
   listStays,
   listStaysSchema,
+  ownStay,
+  ownStaySchema,
   residentRulesAcceptedAt,
+  type OwnStay,
   type StayStatus,
   type StayView,
 } from "./history";

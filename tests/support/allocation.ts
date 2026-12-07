@@ -4,7 +4,10 @@ import { withTenant } from "@/server/db/tenant";
 import { createProperty } from "@/server/inventory/properties";
 import { createRoom, upsertRoomType } from "@/server/inventory/rooms";
 import { createResident } from "@/server/residents/residents";
-import { database, deps, newOrg, next, roomDeps, setPlan, type Org } from "./inventory";
+import * as schema from "@/server/db/schema";
+import type { AuthzCtx } from "@/server/identity/authorize";
+import { resolvePortalCtx } from "@/server/identity/ctx";
+import { database, deps, newOrg, next, roomDeps, run, setPlan, type Org } from "./inventory";
 
 /**
  * Setup shared by the allocation tests (feature 4): a property with a room of beds, residents,
@@ -165,4 +168,44 @@ export async function auditRows(org: Org, action: string, entityId?: string): Pr
       ).rows,
     database,
   );
+}
+
+/**
+ * A resident with a portal login: the person, an account in the organisation (a `resident`
+ * membership) linked to them, and the context the portal builds for it.
+ */
+export async function newPortalResident(
+  org: Org,
+  name = "Portal",
+): Promise<{
+  residentId: string;
+  userId: string;
+  ctx: AuthzCtx;
+}> {
+  const residentId = await newResident(org, name);
+  const userId = `portal-${run}-${next()}`;
+  await database
+    .insert(schema.user)
+    .values({ id: userId, name: userId, email: `${userId}@alloc.example`, emailVerified: true });
+  await withTenant(
+    { orgId: org.orgId },
+    async (tx) => {
+      await tx
+        .insert(schema.memberships)
+        .values({ orgId: org.orgId, userId, role: "resident", allProperties: false });
+      await tx.execute(sql`update residents set user_id = ${userId} where id = ${residentId}`);
+    },
+    database,
+  );
+  const result = await resolvePortalCtx(database, {
+    sessionId: `s-${userId}`,
+    userId,
+    name: userId,
+    email: `${userId}@alloc.example`,
+    emailVerified: true,
+    twoFactorEnabled: false,
+    activeMembershipId: null,
+  });
+  if (result.status !== "ok") throw new Error(`no portal ctx for ${userId}`);
+  return { residentId, userId, ctx: result.ctx };
 }

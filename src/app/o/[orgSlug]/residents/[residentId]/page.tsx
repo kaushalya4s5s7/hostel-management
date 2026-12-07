@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BedPanel } from "@/components/allocation/bed-panel";
+import { StayHistory } from "@/components/allocation/stay-history";
 import { InviteResident } from "@/components/residents/invite-resident";
 import { DocumentsPanel } from "@/components/residents/documents-panel";
 import { ResidentForm } from "@/components/residents/resident-form";
@@ -69,10 +70,8 @@ export default async function ResidentPage({
   const vacantBeds = bedProperty
     ? await orNotFound(listVacantBeds(ctx, { propertyId: bedProperty }))
     : [];
-  const current = canAllocate
-    ? (await orNotFound(listStays(ctx, { residentId }))).filter((stay) => stay.status === "active")
-    : [];
-
+  const stays = await orNotFound(listStays(ctx, { residentId }));
+  const current = canAllocate ? stays.filter((stay) => stay.status === "active") : [];
   const rulesAccepted = canAllocate
     ? await orNotFound(residentRulesAcceptedAt(ctx, { residentId }))
     : null;
@@ -136,6 +135,8 @@ export default async function ResidentPage({
           }}
         />
       ) : null}
+
+      <StayHistory stays={stays} />
 
       <section aria-labelledby="profile" className="mt-8">
         <h2 id="profile" className="sr-only">

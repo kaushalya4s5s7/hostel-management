@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { paiseToRupees, rupeesToPaise } from "@/lib/money";
+import { BILLING_CYCLE_LABELS } from "@/lib/stays";
 import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,13 +18,6 @@ import {
   type FieldMessages,
 } from "@/components/inventory/form-kit";
 import type { VacantBed } from "./types";
-
-export const CYCLE_LABELS = {
-  monthly: "Monthly",
-  quarterly: "Quarterly",
-  semester: "Per semester",
-  annual: "Annual",
-} as const;
 
 /**
  * "Assign" (F3.2): a vacant bed, a start date, the agreed rate and deposit (pre-filled from the
@@ -49,7 +43,7 @@ export function AssignForm({
   const [startDate, setStartDate] = useState(today);
   const [rate, setRate] = useState("");
   const [deposit, setDeposit] = useState("");
-  const [cycle, setCycle] = useState<keyof typeof CYCLE_LABELS>("monthly");
+  const [cycle, setCycle] = useState<keyof typeof BILLING_CYCLE_LABELS>("monthly");
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<FieldMessages>({});
   const [pending, startTransition] = useTransition();
@@ -158,8 +152,8 @@ export function AssignForm({
       <SelectField
         label="Billing cycle"
         value={cycle}
-        onChange={(e) => setCycle(e.target.value as keyof typeof CYCLE_LABELS)}
-        options={Object.entries(CYCLE_LABELS).map(([value, label]) => ({ value, label }))}
+        onChange={(e) => setCycle(e.target.value as keyof typeof BILLING_CYCLE_LABELS)}
+        options={Object.entries(BILLING_CYCLE_LABELS).map(([value, label]) => ({ value, label }))}
         error={errors.billingCycle}
       />
       <Button type="submit" className="self-start" disabled={pending} aria-disabled={pending}>
