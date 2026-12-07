@@ -14,6 +14,9 @@ export {
   type ReceiptUpload,
 } from "./receipts";
 export {
+  expensesCount,
+  expensesPage,
+  expenseWhere,
   listExpenses,
   listExpensesSchema,
   VOIDED_FILTERS,

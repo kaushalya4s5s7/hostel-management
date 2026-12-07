@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
+import { ExportButton } from "@/components/reports/export-button";
+import { requestExportAction } from "../actions";
 import { getPageCtx } from "@/server/identity";
 import {
   holdsAll,
@@ -19,6 +21,7 @@ import {
   METRIC_PERMISSIONS,
   TICKET_PRIORITIES,
   type TicketPriority,
+  mayExport,
 } from "@/server/reports";
 import { orNotFound } from "../../properties/page-guard";
 
@@ -99,6 +102,14 @@ export default async function TicketsReportPage({
           Apply
         </button>
       </form>
+      {mayExport(ctx, "tickets") && !ctx.support ? (
+        <ExportButton
+          orgSlug={ctx.orgSlug}
+          report="tickets"
+          filters={{ propertyId, priority }}
+          request={requestExportAction}
+        />
+      ) : null}
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} open {list.total === 1 ? "ticket" : "tickets"}
       </p>

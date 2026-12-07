@@ -24,9 +24,11 @@ import {
   receiptLimits,
   VOIDED_FILTERS,
 } from "@/server/expenses";
+import { ExportButton } from "@/components/reports/export-button";
+import { requestExportAction } from "../reports/actions";
 import { getPageCtx } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
-import { holdsAll } from "@/server/reports";
+import { holdsAll, mayExport } from "@/server/reports";
 import { orNotFound } from "../properties/page-guard";
 import {
   confirmExpenseReceiptUploadAction,
@@ -179,6 +181,14 @@ export default async function ExpensesPage({
         </button>
       </form>
 
+      {mayExport(ctx, "expenses") && !ctx.support ? (
+        <ExportButton
+          orgSlug={ctx.orgSlug}
+          report="expenses"
+          filters={{ propertyId, category, mode, from, to, voided }}
+          request={requestExportAction}
+        />
+      ) : null}
       <section aria-label="Total" className="grid gap-4 sm:grid-cols-2">
         <StatTile
           label="Total spent"

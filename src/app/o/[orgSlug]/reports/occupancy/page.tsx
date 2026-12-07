@@ -10,12 +10,15 @@ import { PropertySelect } from "@/components/reports/property-select";
 import { buttonVariants } from "@/components/ui/button";
 import { hrefWith, pageParam, propertyParam } from "@/lib/reports/params";
 import { formatDay } from "@/lib/stays";
+import { ExportButton } from "@/components/reports/export-button";
+import { requestExportAction } from "../actions";
 import { getPageCtx } from "@/server/identity";
 import {
   holdsAll,
   listOccupancy,
   listReportProperties,
   METRIC_PERMISSIONS,
+  mayExport,
 } from "@/server/reports";
 import { orNotFound } from "../../properties/page-guard";
 
@@ -64,6 +67,14 @@ export default async function OccupancyReportPage({
           Apply
         </button>
       </form>
+      {mayExport(ctx, "occupancy") && !ctx.support ? (
+        <ExportButton
+          orgSlug={ctx.orgSlug}
+          report="occupancy"
+          filters={{ propertyId }}
+          request={requestExportAction}
+        />
+      ) : null}
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} occupied {list.total === 1 ? "bed" : "beds"}
       </p>

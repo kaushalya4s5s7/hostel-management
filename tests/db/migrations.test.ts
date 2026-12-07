@@ -94,7 +94,7 @@ describe("committed migrations on an empty database", () => {
       "stay_charges",
     ];
     // dashboard-and-reports
-    const dashboardTables = ["expenses"];
+    const dashboardTables = ["expenses", "report_exports"];
     expect(rows.map((row) => row.table_name)).toEqual(
       [...existing, ...billingTables, ...dashboardTables].sort(),
     );

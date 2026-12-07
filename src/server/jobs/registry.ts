@@ -1,6 +1,7 @@
 import "server-only";
 import type { Clock } from "../adapters/clock";
 import type { Transaction } from "../db/tenant";
+import type { FileStorage } from "../files";
 import type { MailMessage } from "../mail";
 import type { JobPayload } from "./queue";
 
@@ -40,6 +41,10 @@ export interface JobServices {
   deliver?: (message: MailMessage) => Promise<boolean>;
   /** The public origin used in links (default `BETTER_AUTH_URL`). */
   baseUrl?: string;
+  /** File storage (report exports; default the configured backend). */
+  storage?: FileStorage;
+  /** Report export limits (default the env module). */
+  exportLimits?: { EXPORT_MAX_ROWS?: number; EXPORT_PDF_MAX_ROWS?: number };
 }
 
 /**

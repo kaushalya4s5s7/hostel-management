@@ -2246,4 +2246,64 @@ export const expenses = pgTable(
     ),
   ],
 );
+
+export const REPORT_EXPORT_REPORT_VALUES = [
+  "occupancy",
+  "vacancy",
+  "arrivals",
+  "overdue",
+  "tickets",
+  "expenses",
+] as const;
+export const REPORT_EXPORT_FORMAT_VALUES = ["csv", "xlsx", "pdf"] as const;
+export const REPORT_EXPORT_STATUS_VALUES = ["queued", "running", "ready", "failed"] as const;
+
+/**
+ * One generated file of one report (F16.1, A136): who asked, the allow-listed filters (values and
+ * ids only, plus the property `scope` the file covers), the instant it is pinned to, how the job
+ * went and where the file is. `storage_key` is internal and never exported. Only the requester
+ * downloads it, for `EXPORT_KEEP_DAYS`. RLS lives in the custom migration `report_exports_rls`.
+ */
+export const reportExports = pgTable(
+  "report_exports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    report: text("report", { enum: REPORT_EXPORT_REPORT_VALUES }).notNull(),
+    format: text("format", { enum: REPORT_EXPORT_FORMAT_VALUES }).notNull(),
+    filters: jsonb("filters").notNull().default({}),
+    asOf: timestamp("as_of", { withTimezone: true }).notNull(),
+    status: text("status", { enum: REPORT_EXPORT_STATUS_VALUES }).notNull().default("queued"),
+    // A reason code (`forbidden`, `timeout`, `storage`, `internal`), never a message with data.
+    failureReason: text("failure_reason"),
+    rowCount: integer("row_count"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    storageKey: text("storage_key"),
+    jobId: uuid("job_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: createdAt(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("report_exports_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("report_exports_org_requester_idx").on(
+      table.orgId,
+      table.requestedBy,
+      table.createdAt.desc(),
+      table.id,
+    ),
+    check("report_exports_report_valid", oneOf(table.report, REPORT_EXPORT_REPORT_VALUES)),
+    check("report_exports_format_valid", oneOf(table.format, REPORT_EXPORT_FORMAT_VALUES)),
+    check("report_exports_status_valid", oneOf(table.status, REPORT_EXPORT_STATUS_VALUES)),
+    check(
+      "report_exports_ready_has_object",
+      sql`${table.status} <> 'ready' or (${table.storageKey} is not null and ${table.sizeBytes} is not null and ${table.rowCount} is not null and ${table.readyAt} is not null)`,
+    ),
+  ],
+);
 /* ===== end dashboard-and-reports ===== */

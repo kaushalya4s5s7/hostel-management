@@ -145,6 +145,11 @@ const schema = z
     // dashboard-and-reports
     // Days ahead the arrivals metric looks, today included (A131); 1 to 31.
     DASHBOARD_WINDOW_DAYS: boundedInt(1, 31).default(7),
+    // Most rows in one report export (doc 02 §2.9), and in a PDF one (A137); days a ready export
+    // can be downloaded (A136).
+    EXPORT_MAX_ROWS: positiveInt.default(250_000),
+    EXPORT_PDF_MAX_ROWS: boundedInt(1, 10_000).default(2000),
+    EXPORT_KEEP_DAYS: boundedInt(1, 30).default(7),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

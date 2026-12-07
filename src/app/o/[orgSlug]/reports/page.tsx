@@ -56,6 +56,12 @@ export default async function ReportsIndexPage({ params }: PageProps<"/o/[orgSlu
       detail: "Maintenance tickets that are not resolved yet, emergencies first.",
       allowed: holdsAll(ctx, METRIC_PERMISSIONS.tickets),
     },
+    {
+      href: `${base}/exports`,
+      title: "Your exports",
+      detail: "Files you asked for, ready to download for a few days.",
+      allowed: holdsAll(ctx, ["report.export"]),
+    },
   ].filter((list) => list.allowed);
 
   return (

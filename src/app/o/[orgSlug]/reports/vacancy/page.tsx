@@ -10,8 +10,16 @@ import { PropertySelect } from "@/components/reports/property-select";
 import { buttonVariants } from "@/components/ui/button";
 import { hrefWith, pageParam, propertyParam } from "@/lib/reports/params";
 import { formatPaise } from "@/lib/money";
+import { ExportButton } from "@/components/reports/export-button";
+import { requestExportAction } from "../actions";
 import { getPageCtx } from "@/server/identity";
-import { holdsAll, listReportProperties, listVacancy, METRIC_PERMISSIONS } from "@/server/reports";
+import {
+  holdsAll,
+  listReportProperties,
+  listVacancy,
+  METRIC_PERMISSIONS,
+  mayExport,
+} from "@/server/reports";
 import { orNotFound } from "../../properties/page-guard";
 
 async function sectionCtx(orgSlug: string) {
@@ -58,6 +66,14 @@ export default async function VacancyReportPage({
           Apply
         </button>
       </form>
+      {mayExport(ctx, "vacancy") && !ctx.support ? (
+        <ExportButton
+          orgSlug={ctx.orgSlug}
+          report="vacancy"
+          filters={{ propertyId }}
+          request={requestExportAction}
+        />
+      ) : null}
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} vacant {list.total === 1 ? "bed" : "beds"}
       </p>

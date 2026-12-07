@@ -12,8 +12,16 @@ import { Label } from "@/components/ui/label";
 import { formatPaise } from "@/lib/money";
 import { hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
 import { formatDay } from "@/lib/stays";
+import { ExportButton } from "@/components/reports/export-button";
+import { requestExportAction } from "../actions";
 import { getPageCtx } from "@/server/identity";
-import { holdsAll, listOverdue, listReportProperties, METRIC_PERMISSIONS } from "@/server/reports";
+import {
+  holdsAll,
+  listOverdue,
+  listReportProperties,
+  METRIC_PERMISSIONS,
+  mayExport,
+} from "@/server/reports";
 import { orNotFound } from "../../properties/page-guard";
 
 async function sectionCtx(orgSlug: string) {
@@ -81,6 +89,14 @@ export default async function OverdueReportPage({
           Apply
         </button>
       </form>
+      {mayExport(ctx, "overdue") && !ctx.support ? (
+        <ExportButton
+          orgSlug={ctx.orgSlug}
+          report="overdue"
+          filters={{ propertyId, minDays }}
+          request={requestExportAction}
+        />
+      ) : null}
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} overdue {list.total === 1 ? "invoice" : "invoices"}
       </p>

@@ -41,5 +41,8 @@ export const EXPORT_EXCLUDED: ExportExcluded = {
   org_exports:
     "The export's own bookkeeping and storage keys: it describes archives, not the organisation's records.",
   ...BILLING_EXPORT_EXCLUDED,
+  // dashboard-and-reports
+  report_exports:
+    "Generated files about the organisation's records, not records: the export's bookkeeping and storage key.",
   // Append your table at the end.
 };

@@ -22,4 +22,23 @@ describe("dashboard-and-reports configuration", () => {
       );
     }
   });
+
+  // AC14, AC15
+  it("reads the export limits with their defaults and bounds", () => {
+    const env = parseEnv(valid);
+    expect([env.EXPORT_MAX_ROWS, env.EXPORT_PDF_MAX_ROWS, env.EXPORT_KEEP_DAYS]).toEqual([
+      250_000, 2000, 7,
+    ]);
+    expect(parseEnv({ ...valid, EXPORT_PDF_MAX_ROWS: "10000" }).EXPORT_PDF_MAX_ROWS).toBe(10_000);
+    expect(parseEnv({ ...valid, EXPORT_KEEP_DAYS: "30" }).EXPORT_KEEP_DAYS).toBe(30);
+    for (const [key, bad] of [
+      ["EXPORT_MAX_ROWS", "0"],
+      ["EXPORT_PDF_MAX_ROWS", "0"],
+      ["EXPORT_PDF_MAX_ROWS", "10001"],
+      ["EXPORT_KEEP_DAYS", "0"],
+      ["EXPORT_KEEP_DAYS", "31"],
+    ] as const) {
+      expect(() => parseEnv({ ...valid, [key]: bad })).toThrow(new RegExp(key));
+    }
+  });
 });

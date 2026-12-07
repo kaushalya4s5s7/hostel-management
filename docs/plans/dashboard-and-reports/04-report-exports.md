@@ -2,7 +2,7 @@
 type: ticket
 id: dashboard-and-reports-04
 feature: dashboard-and-reports
-status: ready-for-agent
+status: resolved
 spec: docs/specs/dashboard-and-reports.md
 depends_on: [dashboard-and-reports-02, dashboard-and-reports-03]
 acs: [AC13, AC14, AC15]
