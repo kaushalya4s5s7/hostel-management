@@ -54,6 +54,10 @@ export const AUDIT_ACTIONS = {
   "support.accessed": "Support accessed the organisation",
   // feature 8 (maintenance)
   "ticket.created": "Ticket raised",
+  "ticket.assigned": "Ticket assigned",
+  "ticket.priority_changed": "Ticket priority changed",
+  "ticket.status_changed": "Ticket status changed",
+  "ticket.reopened": "Ticket reopened",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

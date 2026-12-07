@@ -10,8 +10,16 @@ import {
   TICKET_TEAM_LABELS,
 } from "@/lib/maintenance";
 import { getPageCtx, roleAllows } from "@/server/identity";
-import { getTicket } from "@/server/maintenance";
+import { getTicket, listAssignees } from "@/server/maintenance";
+import { TicketActionsPanel } from "@/components/maintenance/ticket-actions";
 import { orNotFound } from "../../properties/page-guard";
+import {
+  assignTicketAction,
+  closeTicketAction,
+  reopenTicketAction,
+  setTicketPriorityAction,
+  updateTicketStatusAction,
+} from "../actions";
 
 async function load(orgSlug: string, ticketId: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -38,6 +46,9 @@ export default async function TicketPage({
   const { orgSlug, ticketId } = await params;
   const { ctx, ticket } = await load(orgSlug, ticketId);
   const base = `/o/${ctx.orgSlug}/maintenance`;
+  const assignees = ticket.actions.assign
+    ? await orNotFound(listAssignees(ctx, { propertyId: ticket.propertyId }))
+    : [];
 
   return (
     <div className="max-w-3xl">
@@ -121,6 +132,27 @@ export default async function TicketPage({
         </h2>
         <p className="mt-2 break-words whitespace-pre-wrap">{ticket.description}</p>
       </section>
+
+      <TicketActionsPanel
+        orgSlug={ctx.orgSlug}
+        ticketId={ticket.id}
+        status={ticket.status}
+        priority={ticket.priority}
+        assigneeMembershipId={ticket.assigneeMembershipId}
+        can={ticket.actions}
+        assignees={assignees.map((a) => ({
+          membershipId: a.membershipId,
+          name: a.name,
+          role: a.role,
+        }))}
+        actions={{
+          assign: assignTicketAction,
+          setPriority: setTicketPriorityAction,
+          updateStatus: updateTicketStatusAction,
+          close: closeTicketAction,
+          reopen: reopenTicketAction,
+        }}
+      />
 
       <section aria-labelledby="timeline" className="mt-12">
         <h2 id="timeline" className="font-heading text-xl font-semibold">

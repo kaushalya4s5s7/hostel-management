@@ -3,7 +3,21 @@
 import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
-import { createTicket, createTicketSchema, type CreatedTicket } from "@/server/maintenance";
+import {
+  assignTicket,
+  assignTicketSchema,
+  closeTicket,
+  closeTicketSchema,
+  createTicket,
+  createTicketSchema,
+  reopenTicket,
+  reopenTicketSchema,
+  setTicketPriority,
+  setTicketPrioritySchema,
+  updateTicketStatus,
+  type CreatedTicket,
+  type TicketChange,
+} from "@/server/maintenance";
 
 /*
  * Maintenance actions (doc 03 §3.3, `ticket.manage`). Each resolves the context from the
@@ -23,4 +37,62 @@ const create = action(createTicketSchema.extend({ orgSlug }), async ({ orgSlug, 
  */
 export async function createTicketAction(input: unknown): Promise<Result<CreatedTicket>> {
   return create(input);
+}
+
+const assign = action(assignTicketSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  assignTicket(await getCtx(orgSlug), input),
+);
+
+/**
+ * `assignTicket` (`ticket.manage`, triage roles): errors `ASSIGNEE_NOT_ELIGIBLE`, `NOT_FOUND`,
+ * `INVALID_TRANSITION` (a stale `fromStatus` reads "This ticket changed meanwhile").
+ */
+export async function assignTicketAction(input: unknown): Promise<Result<TicketChange>> {
+  return assign(input);
+}
+
+const priority = action(
+  setTicketPrioritySchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => setTicketPriority(await getCtx(orgSlug), input),
+);
+
+/** `setTicketPriority` (`ticket.manage`, triage roles): not on a closed ticket. */
+export async function setTicketPriorityAction(input: unknown): Promise<Result<TicketChange>> {
+  return priority(input);
+}
+
+// A discriminated union can't be `.extend`ed: the shape check is repeated, the service applies
+// the real schema (resolve needs a note).
+const status = action(
+  z.strictObject({
+    orgSlug,
+    ticketId: z.string().max(64),
+    fromStatus: z.string().max(20),
+    action: z.enum(["start", "resolve"]),
+    note: z.string().max(1000).optional(),
+  }),
+  async ({ orgSlug, ...input }) => updateTicketStatus(await getCtx(orgSlug), input as never),
+);
+
+/** `updateTicketStatus` (start or resolve; the assignee or a triage role). */
+export async function updateTicketStatusAction(input: unknown): Promise<Result<TicketChange>> {
+  return status(input);
+}
+
+const close = action(closeTicketSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  closeTicket(await getCtx(orgSlug), input),
+);
+
+/** `closeTicket` (`ticket.manage`, triage roles): an unresolved ticket needs a reason. */
+export async function closeTicketAction(input: unknown): Promise<Result<TicketChange>> {
+  return close(input);
+}
+
+const reopen = action(reopenTicketSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  reopenTicket(await getCtx(orgSlug), input),
+);
+
+/** `reopenTicket` (triage roles): a reason, within the reopen window. */
+export async function reopenTicketAction(input: unknown): Promise<Result<TicketChange>> {
+  return reopen(input);
 }

@@ -42,7 +42,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const text = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
 const oneOf = <T extends string>(value: string, list: readonly T[]): T | undefined =>
   list.find((item) => item === value);
-const FILTER_KEYS = ["status", "priority", "category", "property", "assignee"];
+const FILTER_KEYS = ["view", "status", "priority", "category", "property", "assignee"];
 
 function pageHref(base: string, params: SearchParams, page: number): string {
   const next = new URLSearchParams();
@@ -69,17 +69,24 @@ export default async function MaintenancePage({
   const pageNumber = Number(text(query.page));
   const statusValue = text(query.status);
   const { properties } = await listProperties(ctx);
+  // Wardens (and other triage roles) get a "My work" tab; maintenance always sees their own.
+  const triage = roleAllows(ctx.role, "ticket.manage") && ctx.role !== "maintenance";
+  const mine = ctx.role === "maintenance" || (triage && text(query.view) === "mine");
   const list = await orNotFound(
     listTickets(ctx, {
       status: statusValue === "all" ? "all" : oneOf(statusValue, TICKET_STATUSES),
       priority: oneOf(text(query.priority), TICKET_PRIORITIES),
       category: oneOf(text(query.category), TICKET_CATEGORIES),
       propertyId: properties.find((p) => p.id === text(query.property))?.id,
-      assignee: text(query.assignee) === "unassigned" ? "unassigned" : undefined,
+      assignee: mine
+        ? ctx.membershipId
+        : text(query.assignee) === "unassigned"
+          ? "unassigned"
+          : undefined,
       page: Number.isInteger(pageNumber) && pageNumber >= 1 ? pageNumber : undefined,
     }),
   );
-  const canTriage = roleAllows(ctx.role, "ticket.manage") && ctx.role !== "maintenance";
+  const canTriage = triage && !mine;
   const base = `/o/${ctx.orgSlug}/maintenance`;
   const filtered = FILTER_KEYS.some((key) => text(query[key]));
   const lastPage = Math.max(1, Math.ceil(list.total / list.pageSize));
@@ -89,10 +96,12 @@ export default async function MaintenancePage({
     <div className="max-w-6xl">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">Maintenance</h1>
+          <h1 className="font-heading text-3xl font-semibold tracking-tight">
+            {ctx.role === "maintenance" ? "My work" : "Maintenance"}
+          </h1>
           <p className="mt-2 text-muted-foreground">
-            {ctx.role === "maintenance"
-              ? "The tickets assigned to you."
+            {mine
+              ? "The tickets assigned to you, emergencies first."
               : `Repair tickets of ${ctx.orgName}, emergencies first.`}
           </p>
         </div>
@@ -107,6 +116,7 @@ export default async function MaintenancePage({
         method="get"
         className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,1fr)_auto] lg:items-end"
       >
+        {mine && triage ? <input type="hidden" name="view" value="mine" /> : null}
         <div className="flex flex-col gap-2">
           <Label htmlFor="status">Status</Label>
           <select id="status" name="status" defaultValue={statusValue} className={SELECT_CLASS}>

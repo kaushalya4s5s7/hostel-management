@@ -28,13 +28,16 @@ import {
   loadTicket,
   notFound,
   pageSizeOf,
-  requireTriage,
+  forbidden,
+  reopenDays,
+  clockOf,
   snapshotOf,
   uniqueViolation,
   UUID,
   type MaintenanceDeps,
   type TicketRecord,
 } from "./common";
+import { ticketActions, type TicketActions } from "./workflow";
 
 /*
  * Tickets (F12.1, spec maintenance): raise, queue, detail. Reads need `ticket.view`, writes
@@ -110,7 +113,12 @@ export async function createTicket(
   deps: MaintenanceDeps = {},
 ): Promise<CreatedTicket> {
   const input = createTicketSchema.parse(rawInput);
-  requireTriage(ctx);
+  // Triage roles and maintenance raise from the staff side (residents, ticket 03). Maintenance
+  // can't link a resident (no `resident.view`) and works the ticket itself.
+  const access = authorize(ctx, "ticket.manage");
+  if (ctx.role === "resident") throw forbidden();
+  const selfAssigned = access === "own";
+  if (selfAssigned && input.residentId) throw forbidden();
   const database = deps.database ?? db();
 
   const existing = (tx: Parameters<Parameters<typeof withTenant>[1]>[0]) =>
@@ -181,7 +189,10 @@ export async function createTicket(
             raisedByRole: ctx.role,
             category: input.category,
             priority: input.priority,
-            status: "open",
+            status: selfAssigned ? "assigned" : "open",
+            ...(selfAssigned
+              ? { assigneeMembershipId: ctx.membershipId, team: "maintenance" }
+              : {}),
             title: input.title,
             description: input.description,
             locationNote: input.locationNote,
@@ -189,6 +200,14 @@ export async function createTicket(
           })
           .returning();
         await insertEvent(tx, ctx, row!.id, { type: "created", toStatus: "open" });
+        if (selfAssigned) {
+          await insertEvent(tx, ctx, row!.id, {
+            type: "assigned",
+            fromStatus: "open",
+            toStatus: "assigned",
+            note: "Assigned to the person who raised it (Maintenance)",
+          });
+        }
         await recordAudit(tx, {
           orgId: ctx.orgId,
           actor: { userId: ctx.userId, role: ctx.role },
@@ -420,6 +439,8 @@ export interface TicketDetail {
   resolutionNote: string | null;
   raisedByRole: TicketRecord["raisedByRole"];
   events: TicketEventView[];
+  /** What the caller may do with it now (the services still decide). */
+  actions: TicketActions;
 }
 
 /**
@@ -518,6 +539,7 @@ export async function getTicket(
         resolutionNote: resolved?.note ?? null,
         raisedByRole: ticket.raisedByRole,
         events,
+        actions: ticketActions(ctx, ticket, clockOf(deps).now(), reopenDays(deps)),
       };
     },
     deps.database ?? db(),

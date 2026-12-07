@@ -6,7 +6,18 @@ import { createRoom, upsertRoomType } from "@/server/inventory/rooms";
 import { createTicket } from "@/server/maintenance/tickets";
 import type { MaintenanceDeps } from "@/server/maintenance/common";
 import { createResident } from "@/server/residents/residents";
-import { database, deps as inventoryDeps, newOrg, newStaff, roomDeps, type Org } from "./inventory";
+import * as schema from "@/server/db/schema";
+import { resolvePortalCtx, type Ctx } from "@/server/identity/ctx";
+import {
+  database,
+  deps as inventoryDeps,
+  newOrg,
+  newStaff,
+  next,
+  roomDeps,
+  run,
+  type Org,
+} from "./inventory";
 
 /**
  * Setup shared by the maintenance tests: an organisation with a property, a room with beds, a
@@ -147,4 +158,73 @@ export async function eventTypes(orgId: string, ticketId: string): Promise<strin
     database,
   );
   return rows.map((row) => row.type);
+}
+
+/**
+ * A resident with an account: user, resident membership and a linked resident record (preferred
+ * property optional), plus the portal context `getPortalCtx` builds for them.
+ */
+export async function newResidentAccount(
+  org: Org,
+  preferredPropertyId: string | null,
+  name = "Portal Resident",
+): Promise<{ userId: string; residentId: string; membershipId: string; ctx: Ctx }> {
+  const userId = `resident-${run}-${next()}`;
+  await database.insert(schema.user).values({
+    id: userId,
+    name,
+    email: `${userId}@maintenance.example`,
+    emailVerified: true,
+  });
+  const { residentId, membershipId } = await withTenant(
+    { orgId: org.orgId },
+    async (tx) => {
+      const [membership] = await tx
+        .insert(schema.memberships)
+        .values({ orgId: org.orgId, userId, role: "resident", allProperties: false })
+        .returning({ id: schema.memberships.id });
+      const [resident] = await tx
+        .insert(schema.residents)
+        .values({
+          orgId: org.orgId,
+          userId,
+          fullName: name,
+          nameNormalized: name.toLowerCase(),
+          email: `${userId}@maintenance.example`,
+          phoneE164: `+91987${String(next()).padStart(7, "0")}`,
+          preferredPropertyId,
+        })
+        .returning({ id: schema.residents.id });
+      return { residentId: resident!.id, membershipId: membership!.id };
+    },
+    database,
+  );
+  const portal = await resolvePortalCtx(database, {
+    sessionId: `s-${userId}`,
+    userId,
+    name,
+    email: `${userId}@maintenance.example`,
+    emailVerified: true,
+    twoFactorEnabled: false,
+    activeMembershipId: null,
+  });
+  if (portal.status !== "ok") throw new Error("no portal ctx");
+  return { userId, residentId, membershipId, ctx: portal.ctx };
+}
+
+/** Runs a raw statement on the tickets of an organisation as app_rw (test setup only). */
+export async function setTicket(
+  orgId: string,
+  ticketId: string,
+  set: Partial<typeof schema.tickets.$inferInsert>,
+) {
+  await withTenant(
+    { orgId },
+    (tx) =>
+      tx
+        .update(schema.tickets)
+        .set(set)
+        .where(sql`${schema.tickets.id} = ${ticketId}`),
+    database,
+  );
 }

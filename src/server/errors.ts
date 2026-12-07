@@ -48,6 +48,8 @@ const ERROR_STATUS = {
   UPLOAD_MISSING: 409,
   UPLOAD_MISMATCH: 422,
   // --- end track A ---
+  // feature 8 (maintenance)
+  ASSIGNEE_NOT_ELIGIBLE: 409,
   INTERNAL: 500,
 } as const;
 
