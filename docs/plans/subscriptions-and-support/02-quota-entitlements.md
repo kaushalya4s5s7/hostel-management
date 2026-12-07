@@ -2,7 +2,7 @@
 type: ticket
 id: subscriptions-and-support-02
 feature: subscriptions-and-support
-status: ready-for-agent
+status: claimed
 spec: docs/specs/subscriptions-and-support.md
 depends_on: [subscriptions-and-support-01]
 acs: [AC3]

@@ -152,3 +152,25 @@ export async function fieldErrorsOf(promise: Promise<unknown>): Promise<string[]
     String(issue.path[0]),
   );
 }
+
+/* ===== track B: subscriptions-and-support (appended) ===== */
+
+/** Puts an organisation on a seeded plan (test setup; the platform console's changePlan does this in the app). */
+export async function setPlan(
+  org: { orgId: string },
+  planCode: "free" | "starter" | "professional" | "business",
+): Promise<void> {
+  const [plan] = await database
+    .select({ id: schema.plans.id })
+    .from(schema.plans)
+    .where(eq(schema.plans.code, planCode));
+  await withTenant(
+    { orgId: org.orgId },
+    (tx) =>
+      tx
+        .update(schema.subscriptions)
+        .set({ planId: plan!.id })
+        .where(eq(schema.subscriptions.orgId, org.orgId)),
+    database,
+  );
+}

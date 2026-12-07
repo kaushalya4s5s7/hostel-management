@@ -20,6 +20,7 @@ import {
   deps,
   fieldErrorsOf,
   newOrg,
+  setPlan,
   newStaff,
   pool,
   roomDeps,
@@ -277,6 +278,7 @@ describe("rate cards (AC6)", () => {
   let org: Org;
   beforeAll(async () => {
     org = await newOrg("rates");
+    await setPlan(org, "business");
   });
 
   it("the current rate is the latest card on or before today, in the property's time zone", async () => {

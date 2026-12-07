@@ -9,6 +9,7 @@ import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { beds, blocks, floors, rateCards, roomTypes, rooms } from "../db/schema";
 import { withTenant, type Transaction } from "../db/tenant";
+import { assertQuota } from "../subscriptions/quota";
 import { AppError } from "../errors";
 import type { AuthzCtx } from "../identity/authorize";
 import {
@@ -442,7 +443,8 @@ function mapRoomErrors(error: unknown): never {
  * codes default to `<number>-A`, `<number>-B`, … up to the room type's capacity and can be
  * given instead. A duplicate room number → `ROOM_NUMBER_TAKEN`, a code already used in the
  * property → `BED_CODE_TAKEN` (both from the unique constraints, so concurrent creates have
- * one winner) and nothing is created. More beds than the type's capacity need
+ * one winner) and nothing is created. Beds beyond the plan's quota → `PLAN_LIMIT_BEDS`
+ * (`assertQuota`, atomic with the insert). More beds than the type's capacity need
  * `confirmOverCapacity`. Audited as one `room.created` row listing the bed codes.
  */
 export async function createRoom(
@@ -484,6 +486,7 @@ export async function createRoom(
         const codes = input.bedCodes ?? defaultBedCodes(input.number, type.capacity);
         assertDistinct(codes);
         assertCapacity(codes.length, type.capacity, input.confirmOverCapacity, deps);
+        await assertQuota(tx, ctx.orgId, { beds: codes.length });
 
         const [room] = await tx
           .insert(rooms)
@@ -572,6 +575,7 @@ export async function addBeds(
           input.confirmOverCapacity,
           deps,
         );
+        await assertQuota(tx, ctx.orgId, { beds: input.bedCodes.length });
         const created = await tx
           .insert(beds)
           .values(

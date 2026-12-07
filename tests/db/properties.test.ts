@@ -16,6 +16,7 @@ import {
   deps,
   fieldErrorsOf,
   newOrg,
+  setPlan,
   newStaff,
   pool,
   type Org,
@@ -58,6 +59,7 @@ describe("createProperty and updateProperty (AC1)", () => {
   let org: Org;
   beforeAll(async () => {
     org = await newOrg("props");
+    await setPlan(org, "business");
   });
 
   it("creates a property with the default policies and lists it", async () => {

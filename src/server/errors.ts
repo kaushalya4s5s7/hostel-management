@@ -36,6 +36,9 @@ const ERROR_STATUS = {
   HAS_ACTIVE_STAYS: 409,
   BED_OCCUPIED: 409,
   INVALID_TRANSITION: 409,
+  // subscriptions-and-support (doc 03 §3.3, §3.6)
+  PLAN_LIMIT_PROPERTIES: 403,
+  PLAN_LIMIT_BEDS: 403,
   INTERNAL: 500,
 } as const;
 

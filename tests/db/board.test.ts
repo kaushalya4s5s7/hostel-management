@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BED_STATES, bedState, type BedCondition, type BedState } from "@/lib/bed-state";
+import { beds, rooms } from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { boardFor, type Board } from "@/server/inventory/board";
 import { setBedCondition } from "@/server/inventory/conditions";
@@ -16,6 +17,7 @@ import {
   newStaff,
   pool,
   roomDeps,
+  setPlan,
   type Org,
 } from "../support/inventory";
 
@@ -230,15 +232,38 @@ describe("the board and its summary (AC9)", () => {
 describe("a property with 1,000 beds (spec Non-functional)", () => {
   it("reads the board and the property list within the 300 ms budget", async () => {
     const org = await newOrg("big");
+    // Business allows 750 beds: the services create the first 740, the last 260 are inserted
+    // directly (the budget is about reads, not about the plan).
+    await setPlan(org, "business");
     const { propertyId } = await createProperty(org.ownerCtx, { ...base, code: "BIG" }, deps);
     const { roomTypeId } = await upsertRoomType(
       org.ownerCtx,
       { propertyId, name: "Dorm", capacity: 20 },
       roomDeps,
     );
-    for (let n = 1; n <= 50; n += 1) {
+    for (let n = 1; n <= 37; n += 1) {
       await createRoom(org.ownerCtx, { propertyId, number: String(n), roomTypeId }, roomDeps);
     }
+    await withTenant(
+      { orgId: org.orgId },
+      async (tx) => {
+        for (let n = 38; n <= 50; n += 1) {
+          const [room] = await tx
+            .insert(rooms)
+            .values({ orgId: org.orgId, propertyId, roomTypeId, number: String(n) })
+            .returning({ id: rooms.id });
+          await tx.insert(beds).values(
+            Array.from({ length: 20 }, (_, i) => ({
+              orgId: org.orgId,
+              propertyId,
+              roomId: room!.id,
+              code: `${n}-${i + 1}`,
+            })),
+          );
+        }
+      },
+      database,
+    );
 
     const median = async (run: () => Promise<unknown>) => {
       const times: number[] = [];
