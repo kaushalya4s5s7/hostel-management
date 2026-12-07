@@ -19,7 +19,8 @@ export type NavIcon =
   | "announcements"
   | "inbox"
   // dashboard-and-reports
-  | "reports";
+  | "reports"
+  | "expenses";
 
 export interface NavItem {
   label: string;
@@ -101,6 +102,13 @@ const SECTIONS: readonly Section[] = [
     path: "/reports",
     inOrg: true,
     permission: "report.operations",
+  },
+  {
+    label: "Expenses",
+    icon: "expenses",
+    path: "/expenses",
+    inOrg: true,
+    permission: "report.finance",
   },
   {
     label: "Account security",

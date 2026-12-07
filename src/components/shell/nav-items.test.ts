@@ -8,8 +8,27 @@ const labels = (role: OrgRole) =>
 
 describe("management navigation (AC16)", () => {
   // AC16: owner/admin see Overview, Properties, Staff, Activity, Account security.
-  it.each(["owner", "admin"] as const)("%s sees every built section", (role) => {
-    expect(labels(role)).toEqual([
+  it("owner sees every built section", () => {
+    expect(labels("owner")).toEqual([
+      "Overview",
+      "Properties",
+      "Residents",
+      "Staff",
+      "Activity",
+      "Maintenance",
+      "Billing",
+      "Announcements",
+      "Inbox",
+      "Reports",
+      "Expenses",
+      "Account security",
+    ]);
+  });
+
+  // dashboard-and-reports: an admin sees Reports (report.operations) but not Expenses
+  // (report.finance is for owner and accountant).
+  it("admin sees every built section except Expenses", () => {
+    expect(labels("admin")).toEqual([
       "Overview",
       "Properties",
       "Residents",
@@ -48,6 +67,7 @@ describe("management navigation (AC16)", () => {
       "Billing",
       "Inbox",
       "Reports",
+      "Expenses",
       "Account security",
     ]);
   });
@@ -76,6 +96,7 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/announcements",
       "/o/sunrise-pg/inbox",
       "/o/sunrise-pg/reports",
+      "/o/sunrise-pg/expenses",
       "/account/security",
     ]);
   });

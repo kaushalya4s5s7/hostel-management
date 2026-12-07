@@ -91,6 +91,8 @@ describe("page guards and navigation (AC8)", () => {
     "reports/arrivals/page.tsx": "METRIC_PERMISSIONS.arrivals",
     "reports/overdue/page.tsx": "METRIC_PERMISSIONS.overdue",
     "reports/tickets/page.tsx": "METRIC_PERMISSIONS.tickets",
+    "expenses/page.tsx": '["report.finance"]',
+    "expenses/new/page.tsx": '["expense.manage"]',
   };
   const root = join(process.cwd(), "src/app/o/[orgSlug]");
 
@@ -103,8 +105,10 @@ describe("page guards and navigation (AC8)", () => {
   }
 
   // AC8
-  it("has a forbidden() guard with the right permissions on every Reports page", () => {
-    const found = pageFiles(join(root, "reports")).map((file) => file.slice(root.length + 1));
+  it("has a forbidden() guard with the right permissions on every Reports and Expenses page", () => {
+    const found = [...pageFiles(join(root, "reports")), ...pageFiles(join(root, "expenses"))].map(
+      (file) => file.slice(root.length + 1),
+    );
     expect(found.sort()).toEqual(Object.keys(PAGES).sort());
     for (const [page, check] of Object.entries(PAGES)) {
       const source = readFileSync(join(root, page), "utf8");
@@ -114,12 +118,16 @@ describe("page guards and navigation (AC8)", () => {
   });
 
   // AC8
-  it("shows Reports in the nav only to roles that hold report.operations", () => {
+  it("shows Reports and Expenses in the nav only to roles that hold their permission", () => {
     for (const role of ["owner", "admin", "warden", "accountant", "maintenance"] as const) {
       const labels = managementNav("o", (permission) => roleAllows(role, permission)).map(
         (item) => item.label,
       );
       expect([role, labels.includes("Reports")]).toEqual([role, role !== "maintenance"]);
+      expect([role, labels.includes("Expenses")]).toEqual([
+        role,
+        role === "owner" || role === "accountant",
+      ]);
     }
   });
 });

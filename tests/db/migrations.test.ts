@@ -93,7 +93,11 @@ describe("committed migrations on an empty database", () => {
       "ledger_transactions",
       "stay_charges",
     ];
-    expect(rows.map((row) => row.table_name)).toEqual([...existing, ...billingTables].sort());
+    // dashboard-and-reports
+    const dashboardTables = ["expenses"];
+    expect(rows.map((row) => row.table_name)).toEqual(
+      [...existing, ...billingTables, ...dashboardTables].sort(),
+    );
   });
 
   // AC8

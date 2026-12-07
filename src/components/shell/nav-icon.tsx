@@ -13,6 +13,7 @@ import {
   Megaphone,
   Inbox,
   ChartColumn,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { NavIcon } from "./nav-items";
@@ -36,6 +37,7 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   inbox: Inbox,
   // dashboard-and-reports
   reports: ChartColumn,
+  expenses: Wallet,
 };
 
 /** A nav item's icon: decorative, the label always carries the meaning. */

@@ -778,8 +778,14 @@ export const documents = pgTable(
   (table) => [
     unique("documents_storage_key_key").on(table.storageKey),
     index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
-    // feature 8 (maintenance): ticket photos are documents owned by a ticket.
-    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident', 'ticket')`),
+    // dashboard-and-reports: target of expenses' composite foreign key to its receipt.
+    unique("documents_id_org_key").on(table.id, table.orgId),
+    // feature 8 (maintenance): ticket photos are documents owned by a ticket; dashboard-and-reports:
+    // an expense's receipt is owned by the expense.
+    check(
+      "documents_owner_type_valid",
+      sql`${table.ownerType} in ('resident', 'ticket', 'expense')`,
+    ),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
     check("documents_content_type_valid", oneOf(table.contentType, DOCUMENT_CONTENT_TYPE_VALUES)),
@@ -2156,3 +2162,88 @@ export const orgExports = pgTable(
   ],
 );
 /* ===== end subscriptions part 2 ===== */
+
+/* ===== dashboard-and-reports (appended; see docs/plans/PARALLEL.md) ===== */
+// dashboard-and-reports
+
+export const EXPENSE_CATEGORY_VALUES = [
+  "utilities",
+  "repairs",
+  "salaries",
+  "food",
+  "supplies",
+  "rent_and_lease",
+  "internet_and_phone",
+  "other",
+] as const;
+export const EXPENSE_MODE_VALUES = ["cash", "bank_transfer", "upi", "card", "other"] as const;
+
+/**
+ * Money the organisation spent for a property (F11.1, A134, A135). Append-only: a database trigger
+ * (custom migration `expenses_rls`) refuses DELETE and any UPDATE except setting the void fields
+ * once, `receipt_document_id` once and purge's placeholder for `vendor` and `description`. A
+ * correction is a void plus a new expense. Not a ledger posting (ADR-006 accounts are per
+ * resident). `receipt_document_id` is a `documents` row owned by the expense.
+ */
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    category: text("category", { enum: EXPENSE_CATEGORY_VALUES }).notNull(),
+    vendor: text("vendor").notNull(),
+    description: text("description"),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    spentOn: date("spent_on", { mode: "string" }).notNull(),
+    mode: text("mode", { enum: EXPENSE_MODE_VALUES }).notNull(),
+    receiptDocumentId: uuid("receipt_document_id"),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: text("voided_by").references(() => user.id),
+    voidReason: text("void_reason"),
+    idempotencyKey: text("idempotency_key").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "expenses_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "expenses_receipt_fk",
+      columns: [table.receiptDocumentId, table.orgId],
+      foreignColumns: [documents.id, documents.orgId],
+    }),
+    unique("expenses_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("expenses_org_property_spent_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.spentOn.desc(),
+      table.id,
+    ),
+    check("expenses_category_valid", oneOf(table.category, EXPENSE_CATEGORY_VALUES)),
+    check("expenses_mode_valid", oneOf(table.mode, EXPENSE_MODE_VALUES)),
+    check("expenses_amount_valid", sql`${table.amountPaise} between 1 and 1000000000000`),
+    check("expenses_spent_on_valid", sql`${table.spentOn} >= date '2000-01-01'`),
+    check("expenses_vendor_length", sql`length(btrim(${table.vendor})) between 1 and 120`),
+    check(
+      "expenses_description_length",
+      sql`${table.description} is null or length(${table.description}) <= 500`,
+    ),
+    check(
+      "expenses_void_fields",
+      sql`(${table.voidedAt} is null) = (${table.voidedBy} is null) and (${table.voidedAt} is null) = (${table.voidReason} is null)`,
+    ),
+    check(
+      "expenses_void_reason_length",
+      sql`${table.voidReason} is null or length(btrim(${table.voidReason})) between 1 and 500`,
+    ),
+  ],
+);
+/* ===== end dashboard-and-reports ===== */

@@ -344,6 +344,20 @@
       "when": 1796624400665,
       "tag": "0048_subs2_purge",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796630786049,
+      "tag": "0062_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796630805655,
+      "tag": "0063_expenses_rls",
+      "breakpoints": true
     }
   ]
 }

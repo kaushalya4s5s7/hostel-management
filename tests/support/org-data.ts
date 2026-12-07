@@ -284,6 +284,8 @@ export async function seedOrgData(
   canaries.words.push(canaries.stem);
 
   await seedBillingAndCommunications(org, ids, text);
+  // dashboard-and-reports
+  await seedExpenses(org, ids, text);
 
   return {
     org,
@@ -391,6 +393,36 @@ async function firstId(org: Org, from: string): Promise<string> {
       if (!rows[0]) throw new Error(`seed: no row in ${from}`);
       return rows[0].id;
     },
+    database,
+  );
+}
+
+/* ===== dashboard-and-reports (appended) ===== */
+
+/**
+ * An expense with canaries in its two personal columns (`vendor`, `description`), which purge
+ * anonymises; the retry key is an omitted column.
+ */
+async function seedExpenses(
+  org: Org,
+  ids: { propertyId: string },
+  text: (field: string) => string,
+): Promise<void> {
+  await withTenant(
+    org,
+    (tx) =>
+      tx.insert(schema.expenses).values({
+        orgId: org.orgId,
+        propertyId: ids.propertyId,
+        category: "repairs",
+        vendor: text("expensevendor"),
+        description: text("expensedescription"),
+        amountPaise: 250_000,
+        spentOn: "2026-12-05",
+        mode: "upi",
+        recordedBy: org.ownerId,
+        idempotencyKey: randomUUID(),
+      }),
     database,
   );
 }
