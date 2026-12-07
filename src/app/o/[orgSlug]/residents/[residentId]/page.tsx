@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { InviteResident } from "@/components/residents/invite-resident";
 import { DocumentsPanel } from "@/components/residents/documents-panel";
 import { ResidentForm } from "@/components/residents/resident-form";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,7 @@ import { uploadLimitBytes } from "@/server/residents";
 import { orNotFound } from "../../properties/page-guard";
 import {
   confirmUploadAction,
+  inviteResidentAction,
   requestUploadAction,
   setVerificationStatusAction,
   updateResidentAction,
@@ -64,6 +66,24 @@ export default async function ResidentPage({
         <p className="mt-2 text-sm text-muted-foreground">
           Rejected: {resident.verificationReason}
         </p>
+      ) : null}
+
+      {canManage ? (
+        <section aria-labelledby="portal" className="mt-8">
+          <h2 id="portal" className="font-heading text-xl font-semibold">
+            Resident portal
+          </h2>
+          <div className="mt-3">
+            <InviteResident
+              orgSlug={ctx.orgSlug}
+              residentId={resident.id}
+              hasEmail={resident.email !== null}
+              hasAccount={resident.hasAccount}
+              invited={resident.onboardingStatus !== "not_invited"}
+              invite={inviteResidentAction}
+            />
+          </div>
+        </section>
       ) : null}
 
       <section aria-labelledby="profile" className="mt-8">

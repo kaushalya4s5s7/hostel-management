@@ -75,3 +75,27 @@ export function staffInvitationMail(input: {
     html: html(paragraphs),
   };
 }
+
+// --- track A (residents) ---
+/** The invitation a resident gets to finish their registration in the portal (F4.3). */
+export function residentInvitationMail(input: {
+  organizationName: string;
+  residentName: string;
+  link: string;
+  validDays: number;
+}): MailContent {
+  const paragraphs = [
+    `Hello ${input.residentName},`,
+    `${input.organizationName} has set up your resident profile on ${PRODUCT}. Open the link to confirm your details, upload your ID and agreement, and accept the house rules. You can stop and come back to the same link at any time.`,
+    `Start here: ${input.link}`,
+    `The link expires in ${input.validDays} days. If you were not expecting it, you can ignore this email.`,
+    `— ${PRODUCT}`,
+  ];
+  return {
+    kind: "resident_invitation",
+    subject: `Finish your registration with ${input.organizationName}`,
+    text: paragraphs.join("\n\n"),
+    html: html(paragraphs),
+  };
+}
+// --- end track A ---

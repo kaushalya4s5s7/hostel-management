@@ -8,6 +8,8 @@ import {
   confirmUploadSchema,
   createResident,
   createResidentSchema,
+  inviteResident,
+  inviteResidentSchema,
   PossibleDuplicateError,
   requestUpload,
   requestUploadSchema,
@@ -104,4 +106,15 @@ export async function setVerificationStatusAction(
   input: unknown,
 ): Promise<Result<{ residentId: string; status: "verified" | "rejected"; changed: boolean }>> {
   return verify(input);
+}
+
+const invite = action(inviteResidentSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  inviteResident(await getCtx(orgSlug), input),
+);
+
+/** `inviteResident` (`resident.manage`): errors `NO_CONTACT`, `ALREADY_MEMBER`, `CONFLICT`. */
+export async function inviteResidentAction(
+  input: unknown,
+): Promise<Result<{ residentId: string; mailed: boolean; resent: boolean }>> {
+  return invite(input);
 }

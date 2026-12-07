@@ -12,7 +12,7 @@ import { fakeClock } from "@/server/adapters/clock";
 import { AUDIT_ACTIONS } from "@/server/audit/actions";
 import { AppError } from "@/server/errors";
 import { createAuth } from "@/server/identity/auth";
-import { resolveCtx, type Ctx } from "@/server/identity/ctx";
+import { resolvePortalCtx, resolveCtx, type Ctx } from "@/server/identity/ctx";
 import {
   acceptInvitation,
   inviteStaff,
@@ -51,6 +51,8 @@ import { createResident, updateResident } from "@/server/residents/residents";
 import { createLocalStorage } from "@/server/files/local";
 import { authorizeDownload, confirmUpload, requestUpload } from "@/server/residents/documents";
 import { setVerificationStatus } from "@/server/residents/verification";
+import { inviteResident, type ResidentInvitationMail } from "@/server/residents/invite";
+import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
 // --- end track A ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
@@ -137,6 +139,63 @@ const residentDeps = {
   limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100, MAX_UPLOAD_BYTES: 5_242_880 },
 };
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+
+const residentMails: ResidentInvitationMail[] = [];
+const inviteDeps = {
+  ...residentDeps,
+  clock,
+  limits: { ...residentDeps.limits, INVITATION_VALID_DAYS: 7 },
+  deliver: async (mail: ResidentInvitationMail) => {
+    residentMails.push(mail);
+    return true;
+  },
+};
+
+/** A resident with an email in `org`, invited and accepted: their portal context and ids. */
+async function acceptedResident(org: Org, owner: Ctx) {
+  const email = freshEmail("resident");
+  const { residentId } = await createResident(
+    owner,
+    { fullName: "Portal Person", phone: `9${String(next()).padStart(9, "5")}`, email },
+    residentDeps,
+  );
+  await inviteResident(
+    { ...owner, orgName: "Sweep PG", isDemo: false },
+    { residentId },
+    inviteDeps,
+  );
+  const mail = residentMails.findLast((m) => m.to === email)!;
+  const token = decodeURIComponent(new URL(mail.link).pathname.split("/").pop()!);
+  await acceptInvitation(
+    { token, name: "Portal Person", password: PASSWORD },
+    { userId: null, client: `198.18.9.${next()}` },
+    invitationDeps,
+  );
+  const [account] = await database
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.email, email));
+  const portal = await resolvePortalCtx(database, {
+    sessionId: `s-${account!.id}`,
+    userId: account!.id,
+    name: "p",
+    email,
+    emailVerified: true,
+    twoFactorEnabled: false,
+    activeMembershipId: null,
+  });
+  if (portal.status !== "ok") throw new Error("no portal ctx");
+  void org;
+  return { residentId, email, userId: account!.id, ctx: portal.ctx };
+}
+
+const STEP1 = {
+  step: 1 as const,
+  phone: "9845011111",
+  emergencyName: "",
+  emergencyPhone: "",
+  emergencyRelation: "",
+};
 
 /** An uploaded, confirmed document of `residentId` (the browser's upload done by hand). */
 async function uploadedDocument(
@@ -268,7 +327,13 @@ afterAll(() => pool.end());
 
 /** Org A (the caller) and org B (the target), with something of B's for each action. */
 interface World {
-  a: Org & { ownerCtx: Ctx; ownerSessionId: string };
+  a: Org & {
+    ownerCtx: Ctx;
+    ownerSessionId: string;
+    // --- track A (residents): a signed-in resident of org A ---
+    residentCtx: Ctx;
+    // --- end track A ---
+  };
   b: Org & {
     wardenId: string;
     wardenMembershipId: string;
@@ -484,6 +549,59 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     foreignIds: (w) => confirmUpload(w.a.ownerCtx, { documentId: w.b.documentId }, residentDeps),
     expected: "NOT_FOUND",
   },
+  inviteResidentAction: {
+    foreignIds: (w) =>
+      inviteResident(
+        { ...w.a.ownerCtx, orgName: "Alpha", isDemo: false },
+        { residentId: w.b.residentId },
+        inviteDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  saveOnboardingStepAction: {
+    // Org A's own resident, signed in, pointing at org B's resident.
+    foreignIds: (w) =>
+      saveOnboardingStep(
+        w.a.residentCtx,
+        { residentId: w.b.residentId, step: 3, rulesAccepted: true },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  updateOwnProfileAction: {
+    foreignIds: (w) =>
+      updateOwnProfile(
+        w.a.residentCtx,
+        {
+          residentId: w.b.residentId,
+          phone: "9000000009",
+          emergencyName: "",
+          emergencyPhone: "",
+          emergencyRelation: "",
+        },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestOwnUploadAction: {
+    foreignIds: (w) =>
+      requestUpload(
+        w.a.residentCtx,
+        {
+          residentId: w.b.residentId,
+          kind: "photo",
+          fileName: "a.png",
+          contentType: "image/png",
+          sizeBytes: 10,
+        },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmOwnUploadAction: {
+    foreignIds: (w) => confirmUpload(w.a.residentCtx, { documentId: w.b.documentId }, residentDeps),
+    expected: "NOT_FOUND",
+  },
   setVerificationStatusAction: {
     foreignIds: (w) =>
       setVerificationStatus(
@@ -604,9 +722,16 @@ describe("tenant isolation of every server action (AC15)", () => {
       residentDeps,
     );
     const documentId = await uploadedDocument(bOwner, residentId);
+    const aOwner = await ctxOf(a.ownerId, a.slug);
+    const aResident = await acceptedResident(a, aOwner);
     // --- end track A ---
     world = {
-      a: { ...a, ownerCtx: await ctxOf(a.ownerId, a.slug, ownerSessionId), ownerSessionId },
+      a: {
+        ...a,
+        ownerCtx: await ctxOf(a.ownerId, a.slug, ownerSessionId),
+        ownerSessionId,
+        residentCtx: aResident.ctx,
+      },
       b: {
         ...b,
         wardenId,
@@ -1186,6 +1311,68 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await authorizeDownload(owner, documentId, residentDeps);
       return [ownerRow(org, "document", documentId)];
+    },
+  },
+  {
+    action: "resident.invited",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Invite", phone: "9000000015", email: freshEmail("invite") },
+        residentDeps,
+      );
+      request.id = nextRequestId();
+      await inviteResident(
+        { ...owner, orgName: "Sweep PG", isDemo: false },
+        { residentId },
+        inviteDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  {
+    action: "resident.onboarding_saved",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const resident = await acceptedResident(org, owner);
+      request.id = nextRequestId();
+      await saveOnboardingStep(
+        resident.ctx,
+        { residentId: resident.residentId, ...STEP1 },
+        residentDeps,
+      );
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: resident.userId, role: "resident" as Role },
+          entity: { type: "resident", id: resident.residentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "resident.onboarding_submitted",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const resident = await acceptedResident(org, owner);
+      const { residentId, ctx } = resident;
+      await saveOnboardingStep(ctx, { residentId, ...STEP1 }, residentDeps);
+      await uploadedDocument(ctx, residentId, "id_proof");
+      await uploadedDocument(ctx, residentId, "agreement");
+      await saveOnboardingStep(ctx, { residentId, step: 2, idDocType: "none" }, residentDeps);
+      request.id = nextRequestId();
+      await saveOnboardingStep(ctx, { residentId, step: 3, rulesAccepted: true }, residentDeps);
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: resident.userId, role: "resident" as Role },
+          entity: { type: "resident", id: residentId },
+        },
+      ];
     },
   },
   {

@@ -30,6 +30,9 @@ export const AUDIT_ACTIONS = {
   // --- track A (residents) ---
   "resident.created": "Resident added",
   "resident.updated": "Resident updated",
+  "resident.invited": "Resident invited",
+  "resident.onboarding_saved": "Onboarding step saved",
+  "resident.onboarding_submitted": "Onboarding submitted",
   "resident.verification_changed": "Verification changed",
   "document.uploaded": "Document uploaded",
   "document.viewed": "Identity document viewed",
