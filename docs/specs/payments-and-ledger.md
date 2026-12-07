@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: payments-and-ledger
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-07
 plan: docs/plans/payments-and-ledger/
 adrs: [ADR-005, ADR-006, ADR-008, ADR-009, ADR-011, ADR-016, ADR-023, ADR-024]
 requirements: [F8.1, F8.2, F8.3, F9.1, F9.2, F9.3, N2, N4, N8, N11, N12, A4, A6]

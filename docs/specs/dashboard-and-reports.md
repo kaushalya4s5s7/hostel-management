@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: dashboard-and-reports
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-07
 plan: docs/plans/dashboard-and-reports/
 adrs: [ADR-005, ADR-006, ADR-008, ADR-011, ADR-016, ADR-019, ADR-022, ADR-023, ADR-024]
 requirements: [F11.1, F11.2, F11.3, F16.1, F16.2, N1, N5, N6]

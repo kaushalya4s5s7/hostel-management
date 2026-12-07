@@ -182,10 +182,23 @@ Cross-spec points to settle at wave start (each spec records its side):
   (bulk-import ticket 06); revenue reports exclude the `opening_balance` ledger type.
 - Paid invoices stop dues reminders through `amountDue`; payments adds an AC for it.
 - Checkout approves a settlement only after the physical exit and posts deductions at
-  approval, the refund separately (its D4, D8): a change from doc 04 to confirm with the human.
+  approval, the refund separately (its D4, D8): a change from doc 04, confirmed by the human
+  2026-12-07; checkout updates doc 04 when it is built.
 - Portal access phases (ADR-029) need checkout to set `checked_out` and end the stay.
 - AWS work in communications part 2 (SES configuration set, SNS topic) and release (Scheduler,
   Lambda, WAF, alarms, backups, budget) is shown to the human before anything is created.
+
+## Wave 6 tracks (started 2026-12-07; specs approved by the coordinator under the standing rules)
+
+| Track | Feature | Worktree / branch | Test database | E2E port |
+|---|---|---|---|---|
+| P | payments-and-ledger | `wt-pay` / `wt/pay` | `hostel_wt_c_test` | 3120 |
+| N | communications-part-2 | `wt-comms2` / `wt/comms2` | `hostel_wt_d_test` | 3130 |
+| D | dashboard-and-reports part 1 | `wt-dash` / `wt/dash` | `hostel_wt_e_test` | 3140 |
+
+Ranges as in the waves 6–8 table. Decisions: every planner default in each spec's "Decisions
+taken" table is accepted. Merge order: P first (N and D read `amountDue`, which P changes), then
+N, then D.
 
 ## Env keys in parallel tracks (R65)
 

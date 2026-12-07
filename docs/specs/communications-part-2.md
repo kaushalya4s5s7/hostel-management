@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: communications-part-2
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-07
 plan: docs/plans/communications-part-2/
 adrs: [ADR-005, ADR-008, ADR-010, ADR-017, ADR-021, ADR-023, ADR-024]
 requirements: [F13.1, F13.2, F13.3, N2, N4, N5, N6, N7, N13]
