@@ -455,3 +455,69 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   warden, accountant and maintenance). The post-deploy smoke checks the 403 on Amplify. If
   the API changes, the fallback is a swap at the call sites (`grep -rn "forbidden()" src/app`)
   to a rendered "Not available" view, with the status trade-off recorded here.
+
+## ADR-B5: Jobs as tenant rows, a runner that walks organisations, and bounded in-request kicks (refines ADR-010)
+- **Status:** Proposed (2026-12-07, billing planner; placeholder id, the coordinator numbers it)
+- **Derived from:** ADR-010; ADR-005 (RLS on every table with `org_id`, never bypassed at
+  runtime); doc 02 §2.4 (500-resident chunks, 40 s budget); doc 07 §7.6 (Scheduler → Lambda);
+  spec `billing`; KD70; Next.js 16.5 `after()` docs (serverless needs the platform's
+  `waitUntil`)
+- **Context:** ADR-010 settled the shape: a `jobs` table claimed with `FOR UPDATE SKIP LOCKED`,
+  `/api/jobs/run` behind a shared secret, EventBridge Scheduler → Lambda every 5 minutes, and
+  user actions that "enqueue and kick". Three gaps showed up when billing designed it:
+  - Doc 04 calls `jobs` "not tenant-scoped by design". But every table with an `org_id` must
+    have forced RLS (ADR-005; `tests/db/roles.test.ts`), and a global queue would make job
+    payloads readable across organisations.
+  - The Scheduler and Lambda are not provisioned yet (feature 14 lists them), and a cycle run
+    or an emergency mail must not wait for them.
+  - Amplify's SSR compute documents no `waitUntil`, so `after()` may be cut off when the
+    response ends.
+- **Decision:**
+  - **Tenant rows.** `jobs` has `org_id NOT NULL` with RLS enabled and forced, like any tenant
+    table. Payloads hold ids only, never names, addresses or message bodies; a handler loads
+    and renders what it needs inside the organisation.
+  - **Outbox.** `enqueue(tx, job)` writes the row in the business transaction (invariant 9). A
+    `dedup_key` is unique per organisation.
+  - **Runner.** `runJobs({ budgetMs, only? })` reads organisation ids from the global
+    `organizations` table, rotating fairly. In each organisation's `withTenant` it claims due
+    jobs (`status = 'queued' AND run_after <= now`, or `running` with an expired lease) with
+    `FOR UPDATE SKIP LOCKED`, sets a lease of `2 × JOB_BATCH_SECONDS`, and runs the handler in
+    a fresh transaction of that organisation.
+    - Success → `succeeded`. "More to do" → queued again at once, without counting an attempt.
+    - A failure → backoff `min(2^attempts, 60)` minutes, then `dead` after `JOB_MAX_ATTEMPTS`.
+    - Handlers are idempotent: natural unique keys, ADR-008. Delivery is at least once.
+  - **Entry points:**
+    - `POST /api/jobs/run` (Bearer `JOB_RUNNER_SECRET`, constant-time compare, ≤
+      `JOB_BATCH_SECONDS`; 404 when no secret is configured);
+    - the **kick**: after commit, an action that enqueued work calls `runJobs({ only: ids,
+      budgetMs: JOB_KICK_SECONDS })` inside the same request, so a pilot's cycle run or an
+      emergency mail completes without any scheduler;
+    - `pnpm jobs:run [--loop]` for development.
+    - `after()` is not used.
+  - **Module.** `src/server/jobs/`: `queue.ts` (`enqueue`, types; imported by feature modules),
+    `registry.ts` (`registerJob(type, handler)`), `handlers.ts` (imports each module's
+    handlers; the only file that depends on feature modules), `runner.ts` (`runJobs`), and
+    `index.ts`. The direction is feature module → `jobs/queue`, and `jobs/handlers` → feature
+    handler, so there is no cycle. Communications registers its own types the same way.
+  - **Production trigger:** unchanged from ADR-010 (Scheduler every 5 minutes → Lambda with a
+    55 s timeout → the route). It is provisioned by the coordinator when billing deploys, not
+    at release, because late fees are timed jobs. Until then, timed jobs wait for the next
+    kick or route call. That is acceptable for the demo, and the route's `remaining` makes the
+    gap visible.
+- **Alternatives:**
+  - A global `jobs` table (doc 04's wording): breaks the RLS rule and its test, and exposes
+    payloads across tenants.
+  - A global wake-up table with organisation ids: the same problem, smaller.
+  - `after()` / `waitUntil`: not documented on Amplify.
+  - Doing the whole cycle run inside the action: the 60 s limit (doc 02 §2.4).
+  - SQS + Lambda workers now: more infrastructure; it stays the Stage 1 step behind the same
+    `runJobs` seam.
+  - A GitHub Actions cron hitting the route: an external dependency outside AWS.
+- **Consequences:**
+  - The runner opens one short transaction per organisation per call. That is fine at pilot
+    scale (tens to hundreds of organisations). The trigger to revisit is more than 500
+    organisations or a runner pass over 5 s spent only on empty organisations (debt TD82): then
+    add a global, payload-free "organisation has due jobs" hint or move to SQS.
+  - Doc 04 §4.2.9 and §4.3 change: `jobs` is a tenant table, indexed
+    `jobs(org_id, status, run_after)`.
+  - KD70 closes: emergency mail goes through the outbox.

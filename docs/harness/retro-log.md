@@ -587,3 +587,11 @@ drizzle-kit emitted `tasks_ticket_fk` before the `ALTER TABLE tickets ADD CONSTR
 
 ### R63: Multi-line JSX defeats string-anchored scripted edits after Prettier
 A scripted replace anchored on a one-line `<form ...>` silently did nothing once Prettier had wrapped it. Fix: assert that every replacement anchor exists (fail loudly), and grep the result.
+
+### R64: resolving a schema.ts merge by keeping both conflict hunks split a table in half
+- **Problem:** two tracks appended to the end of `src/server/db/schema.ts`. Git interleaved the
+  two blocks, so concatenating "ours then theirs" per hunk cut the `stays` table definition in
+  half and left a stray `);`. The quick gate caught it (prettier, tsc, drift).
+- **Permanent fix:** at merge, rebuild `schema.ts` from git's stages: the first-merged side's
+  file (`git show :2:`), plus the other side's appended block and any in-place edits, taken
+  from its diff against the merge base. Rule in docs/plans/PARALLEL.md (wave 5).

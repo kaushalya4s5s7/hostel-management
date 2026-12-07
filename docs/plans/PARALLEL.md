@@ -123,3 +123,36 @@ Decisions on the planners' open questions:
   resident cannot raise a complaint.
 
 Merge order: C first, then M. M's new env keys go into `.env.example` from the coordinator.
+
+## Wave 5 tracks (started 2026-12-07; specs approved by the coordinator under the standing rules)
+
+| Track | Feature | Worktree / branch | Test database | Migrations | Debt ids | Doc 01 ids | ADR placeholder |
+|---|---|---|---|---|---|---|---|
+| B | billing (feature 5) | `wt-bill` / `wt/bill` | `hostel_wt_g_test` | 0031–0038 | TD80–89, KD80–89 | A80–A89 | ADR-B5 |
+| N | communications part 1 (feature 11) | `wt-comms` / `wt/comms` | `hostel_wt_h_test` | 0039–0044 | TD90–99, KD90–99 | A90–A99 | — |
+| X | subscriptions part 2 (feature 13: export, closure, purge) | `wt-subs2` / `wt/subs2` | `hostel_wt_b_test` | 0045–0050 | TD100–109, KD100–109 | A100–A109 | ADR-S1 |
+
+Builders insert their shared-file blocks at the end of each file or list, as before. At merge the
+coordinator rebuilds `schema.ts` from git's stages (`git show :2:` / `:3:`), never by
+concatenating conflict hunks (R64).
+
+Decisions on the planners' open questions (all as the planners recommended):
+- **B:** billing builds the ledger core; cycle invoice key includes `property_id`; `jobs` is a
+  tenant table with forced RLS (ADR-B5); runs start by hand (TD80); January cycle start;
+  maker-checker on voids too; `@react-pdf/renderer` in ticket 06 (ADR-016); billing-01 closes
+  KD70 (emergency mail onto the outbox); no invoice email (communications part 2, KD81). Deploy
+  needs `JOB_RUNNER_SECRET` in Secrets Manager and the Scheduler → `/api/jobs/run`, both with
+  the human's go-ahead.
+- **N:** announcement email on by default with opt-out; urgent announcements reach opted-out
+  users (any publisher, audited); read state and delivery bookkeeping are not audited (delivery
+  log is the record); page-driven email batches now (KD90); ticket notifications in part 1; no
+  edit or withdraw (TD91); prospects with a portal account receive resident announcements; 20
+  announcements per organisation per 24 h. `MAIL_MAX_PER_SECOND` is defined once at merge.
+- **X:** `fflate` for the zip (ADR-016 amendment); export lists files, doesn't include them
+  (TD101); inline export with budget (TD100); owner only; 30-day closure window; purge
+  anonymises and keeps append-only and financial records (ADR-S1, KD100); purge started by a
+  platform admin (TD102); residents keep portal read access until purge. Deploy needs
+  `s3:DeleteObject` and `s3:AbortMultipartUpload` on the compute role, with the human's go-ahead.
+
+Merge order: B first (later features depend on billing-01), then N, then X. Each merge commit
+registers the earlier tracks' new tables in X's export registry once X is in.
