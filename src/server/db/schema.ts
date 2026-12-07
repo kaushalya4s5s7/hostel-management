@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -365,6 +366,10 @@ export const invitations = pgTable(
   },
   (table) => [
     index("invitations_org_email_idx").on(table.orgId, table.email),
+    // One pending invitation per person and role (TD21): a concurrent duplicate re-sends.
+    uniqueIndex("invitations_pending_unique")
+      .on(table.orgId, table.email, table.role)
+      .where(sql`${table.acceptedAt} is null and ${table.revokedAt} is null`),
     check("invitations_role_valid", oneOf(table.role, ORG_ROLE_VALUES)),
     check("invitations_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`),
     check("invitations_expiry_after_creation", sql`${table.expiresAt} > ${table.createdAt}`),

@@ -4,11 +4,15 @@ import { headers } from "next/headers";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
+import type { OrgRole } from "@/lib/roles";
+import { recordAudit } from "../audit/record";
 import { session } from "../db/schema";
+import { withTenant, type Transaction } from "../db/tenant";
 import { AppError } from "../errors";
 import { requestLogger, type Logger } from "../logger";
 import { auth } from "./auth";
 import { isDemoAccount } from "./demo";
+import { highestRolePerOrg } from "./memberships";
 
 /** One of the user's active sessions, as the account security page shows it (no token). */
 export interface SessionSummary {
@@ -74,6 +78,12 @@ export async function listUserSessions(
  * next request with that cookie is signed out. Another user's session id is `NOT_FOUND`, the
  * same as one that doesn't exist, and so is any session but `onlySessionId` when given (a demo
  * account ends only the visitor's own). Logged as `auth.session_revoked` (no token).
+ *
+ * Audited as `session.ended` (spec "Audit", AC20, KD5) in each organisation where the user holds
+ * an active membership, acting in their highest role there; the entity is the session (its id,
+ * never its token). The delete shares the first organisation's transaction, so it and that row
+ * commit together; the other organisations' rows follow in their own transactions (RLS admits
+ * one organisation per transaction). A user with no membership gets the log line only.
  */
 export async function endSession(
   userId: string,
@@ -85,11 +95,38 @@ export async function endSession(
     throw new AppError("NOT_FOUND", "That session no longer exists.");
   }
   const database = deps.database ?? db();
-  const deleted = await database
-    .delete(session)
-    .where(and(eq(session.id, sessionId), eq(session.userId, userId)))
-    .returning({ id: session.id });
-  if (deleted.length === 0) throw new AppError("NOT_FOUND", "That session no longer exists.");
+  const remove = async (tx: Database | Transaction) => {
+    const deleted = await tx
+      .delete(session)
+      .where(and(eq(session.id, sessionId), eq(session.userId, userId)))
+      .returning({ id: session.id });
+    if (deleted.length === 0) throw new AppError("NOT_FOUND", "That session no longer exists.");
+  };
+  const audit = (tx: Transaction, orgId: string, role: OrgRole) =>
+    recordAudit(tx, {
+      orgId,
+      actor: { userId, role },
+      action: "session.ended",
+      entity: { type: "session", id: sessionId },
+    });
+
+  const orgs = [...(await highestRolePerOrg(database, userId))];
+  const [first, ...rest] = orgs;
+  if (!first) {
+    await remove(database);
+  } else {
+    await withTenant(
+      { orgId: first[0] },
+      async (tx) => {
+        await remove(tx);
+        await audit(tx, first[0], first[1]);
+      },
+      database,
+    );
+    for (const [orgId, role] of rest) {
+      await withTenant({ orgId }, (tx) => audit(tx, orgId, role), database);
+    }
+  }
   (await requestLogger(deps.logger)).info(
     { reason: "auth.session_revoked", userId },
     "session ended by the user",

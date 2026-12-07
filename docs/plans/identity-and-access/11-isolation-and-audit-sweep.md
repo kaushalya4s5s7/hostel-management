@@ -2,7 +2,7 @@
 type: ticket
 id: identity-and-access-11
 feature: identity-and-access
-status: ready-for-agent
+status: resolved
 spec: docs/specs/identity-and-access.md
 depends_on: [identity-and-access-08, identity-and-access-09, identity-and-access-10]
 acs: [AC15, AC20]

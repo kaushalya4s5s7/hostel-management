@@ -49,6 +49,25 @@ export async function userMemberships(
 }
 
 /**
+ * The user's highest active role in each organisation where they hold one (orgId → role), for
+ * auditing an event that belongs to the user rather than to one organisation (MFA changes,
+ * sessions they end): every organisation that trusts the user sees it in its own log.
+ */
+export async function highestRolePerOrg(
+  database: Database,
+  userId: string,
+): Promise<Map<string, OrgRole>> {
+  const highest = new Map<string, OrgRole>();
+  for (const membership of await userMemberships(database, userId)) {
+    const current = highest.get(membership.orgId);
+    if (!current || ORG_ROLES.indexOf(membership.role) < ORG_ROLES.indexOf(current)) {
+      highest.set(membership.orgId, membership.role);
+    }
+  }
+  return highest;
+}
+
+/**
  * Where a signed-in user starts (spec "Roles and routes"): the organisation, when they work in
  * exactly one; the resident portal, when they are only a resident; otherwise the organisation
  * picker (several organisations, or none).

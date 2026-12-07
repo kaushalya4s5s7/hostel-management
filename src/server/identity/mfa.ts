@@ -1,12 +1,12 @@
 import "server-only";
 import { and, eq, exists, inArray, or, type SQL } from "drizzle-orm";
-import { MFA_REQUIRED_ORG_ROLES, ORG_ROLES, type OrgRole } from "@/lib/roles";
+import { MFA_REQUIRED_ORG_ROLES } from "@/lib/roles";
 import { recordAudit } from "../audit/record";
 import type { Database } from "../db/client";
 import { memberships, organizations, platformRoles, user } from "../db/schema";
 import { withTenant, withUser, type Transaction } from "../db/tenant";
 import { requestLogger, type Logger } from "../logger";
-import { userMemberships } from "./memberships";
+import { highestRolePerOrg } from "./memberships";
 
 /**
  * Whether TOTP is mandatory for a user (ADR-004, ADR-021, AC6): they hold a platform role, or
@@ -89,14 +89,7 @@ export async function recordMfaChange(
 ): Promise<void> {
   const log = await requestLogger(logger);
   try {
-    const highest = new Map<string, OrgRole>();
-    for (const membership of await userMemberships(database, userId)) {
-      const current = highest.get(membership.orgId);
-      if (!current || ORG_ROLES.indexOf(membership.role) < ORG_ROLES.indexOf(current)) {
-        highest.set(membership.orgId, membership.role);
-      }
-    }
-    for (const [orgId, role] of highest) {
+    for (const [orgId, role] of await highestRolePerOrg(database, userId)) {
       await withTenant(
         { orgId },
         (tx) =>

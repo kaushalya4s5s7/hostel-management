@@ -174,26 +174,35 @@ export async function inviteStaff(
         .limit(1);
       if (member) fail("ALREADY_MEMBER");
 
-      const [pending] = await tx
-        .select({ id: invitations.id })
-        .from(invitations)
-        .where(
-          and(
-            eq(invitations.orgId, ctx.orgId),
-            eq(invitations.email, input.email),
-            eq(invitations.role, input.role),
-            isNull(invitations.acceptedAt),
-            isNull(invitations.revokedAt),
-          ),
-        )
-        .orderBy(desc(invitations.createdAt))
-        .limit(1)
-        .for("update");
-      if (pending) {
-        await reissue(tx, ctx, pending.id, { tokenHash, expiresAt }, input.role);
-        return pending.id;
-      }
+      const findPending = async () => {
+        const [row] = await tx
+          .select({ id: invitations.id })
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.orgId, ctx.orgId),
+              eq(invitations.email, input.email),
+              eq(invitations.role, input.role),
+              isNull(invitations.acceptedAt),
+              isNull(invitations.revokedAt),
+            ),
+          )
+          .orderBy(desc(invitations.createdAt))
+          .limit(1)
+          .for("update");
+        return row;
+      };
+      const reissuePending = async (id: string) => {
+        await reissue(tx, ctx, id, { tokenHash, expiresAt }, input.role);
+        return id;
+      };
 
+      const pending = await findPending();
+      if (pending) return reissuePending(pending.id);
+
+      // A concurrent call may insert the same pending invitation between the lookup and here
+      // (the lock above held no row): the partial unique index refuses the second one, which
+      // then re-sends the winner's invitation instead (TD21).
       const [created] = await tx
         .insert(invitations)
         .values({
@@ -206,15 +215,24 @@ export async function inviteStaff(
           expiresAt,
           createdAt: now,
         })
+        .onConflictDoNothing({
+          target: [invitations.orgId, invitations.email, invitations.role],
+          where: sql.raw("accepted_at is null and revoked_at is null"),
+        })
         .returning({ id: invitations.id });
+      if (!created) {
+        const winner = await findPending();
+        if (!winner) throw new Error("inviteStaff: pending invitation vanished after a conflict");
+        return reissuePending(winner.id);
+      }
       await recordAudit(tx, {
         orgId: ctx.orgId,
         actor: { userId: ctx.userId, role: ctx.role },
         action: "invitation.created",
-        entity: { type: "invitation", id: created!.id },
+        entity: { type: "invitation", id: created.id },
         after: { role: input.role, expiresAt },
       });
-      return created!.id;
+      return created.id;
     },
     database,
   );
