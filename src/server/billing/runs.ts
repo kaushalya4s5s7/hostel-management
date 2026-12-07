@@ -265,6 +265,7 @@ export const handleCycleRun: JobHandler = async (tx, job, context) => {
       runId: run.id,
       jobId: job.id,
       now,
+      jobMaxAttempts: context.services.limits?.JOB_MAX_ATTEMPTS,
     },
     ids,
   );

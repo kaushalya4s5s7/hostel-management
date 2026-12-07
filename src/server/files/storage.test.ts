@@ -30,6 +30,8 @@ describe("storage configuration (AC9)", () => {
     BETTER_AUTH_URL: "https://hostel.example",
     MAIL_BACKEND: "ses",
     MAIL_FROM: "no-reply@hostel.example",
+    // billing: the job runner's secret is required in production (ADR-B5).
+    JOB_RUNNER_SECRET: "storage-test-job-runner-secret-0123456789abcdef",
   };
 
   it("refuses to start in production unless STORAGE_BACKEND=s3 and S3_BUCKET are set", () => {

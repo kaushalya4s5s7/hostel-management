@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TIME_ZONE, formatInstant, propertyDate } from "./dates";
+import { DEFAULT_TIME_ZONE, formatInstant, propertyDate, startOfDay } from "./dates";
 
 describe("propertyDate", () => {
   // AC12: India is UTC+05:30, so the date changes at 18:30 UTC.
@@ -47,5 +47,39 @@ describe("formatInstant", () => {
       "7 Dec 2026, 9:34:05 am UTC",
     );
     expect(() => formatInstant(new Date("nope"))).toThrow(RangeError);
+  });
+});
+
+// billing
+describe("startOfDay", () => {
+  it("is the first instant of a calendar date in the zone", () => {
+    expect(startOfDay("2027-02-07", "Asia/Kolkata").toISOString()).toBe("2027-02-06T18:30:00.000Z");
+    expect(startOfDay("2027-02-07", "UTC").toISOString()).toBe("2027-02-07T00:00:00.000Z");
+    expect(startOfDay("2027-02-07").toISOString()).toBe("2027-02-06T18:30:00.000Z");
+    // West of Greenwich the day begins later in UTC.
+    expect(startOfDay("2027-02-07", "America/New_York").toISOString()).toBe(
+      "2027-02-07T05:00:00.000Z",
+    );
+  });
+
+  it("follows a daylight saving shift", () => {
+    expect(startOfDay("2027-03-14", "America/New_York").toISOString()).toBe(
+      "2027-03-14T05:00:00.000Z",
+    );
+    expect(startOfDay("2027-03-15", "America/New_York").toISOString()).toBe(
+      "2027-03-15T04:00:00.000Z",
+    );
+  });
+
+  it("round-trips through propertyDate", () => {
+    for (const date of ["2027-01-01", "2027-06-30", "2028-02-29"]) {
+      const start = startOfDay(date, "Asia/Kolkata");
+      expect(propertyDate(start, "Asia/Kolkata")).toBe(date);
+      expect(propertyDate(new Date(start.getTime() - 1), "Asia/Kolkata")).not.toBe(date);
+    }
+  });
+
+  it("refuses a malformed date", () => {
+    expect(() => startOfDay("7 Feb")).toThrow(RangeError);
   });
 });

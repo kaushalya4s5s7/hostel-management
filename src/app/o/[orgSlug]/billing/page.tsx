@@ -355,7 +355,9 @@ export default async function BillingPage({
                       {formatPaise(invoice.totalPaise)}
                     </td>
                     <td className={`${tableClasses.cell} ${tableClasses.numeric}`}>
-                      {invoice.status === "void" ? "—" : formatPaise(invoice.amountDuePaise)}
+                      {invoice.status === "void" || invoice.kind === "adjustment"
+                        ? "—"
+                        : formatPaise(invoice.amountDuePaise)}
                     </td>
                   </tr>
                 ))}

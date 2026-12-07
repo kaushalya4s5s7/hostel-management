@@ -124,7 +124,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |
 | `PAYMENT_WEBHOOK_SECRET` | — (required) | HMAC secret for webhooks | 6 |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys; required when `PAYMENT_PROVIDER=razorpay`; `rzp_test_` prefix enforced | 6 |
-| `APPROVAL_THRESHOLD_PAISE` | `2500000` | Second approver at/above ₹25,000 (doc 02 §2.10) | 6, 7 |
+| `APPROVAL_THRESHOLD_PAISE` | `2500000` | Second approver at/above ₹25,000 (doc 02 §2.10); billing adjustments and voids use it first | 5, 6, 7 |
 | `JOB_RUNNER_SECRET` | — (32+ characters; required in production) | Bearer secret of `/api/jobs/run`; unset (development, test) makes the route 404 | 5 |
 | `JOB_BATCH_SECONDS` | `40` (5–50) | Max work per runner call (< 60 s platform limit, doc 02 §2.4); a job's lease is twice this | 5 |
 | `JOB_KICK_SECONDS` / `JOB_MAX_ATTEMPTS` | `10` (1–20) / `5` (1–20) | Longest the in-request kick works after a commit; attempts before a failing job is `dead` | 5 |

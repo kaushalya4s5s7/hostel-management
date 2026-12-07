@@ -44,7 +44,8 @@ export interface JobServices {
 
 /**
  * Runs inside the job's own `withTenant` transaction. `done: false` says "more to do": the job
- * is queued again at once without counting an attempt (a chunked job). A throw rolls the
+ * is queued again at once without counting an attempt (a chunked job), or not before `runAfter`
+ * when it gives one (deferred work). A throw rolls the
  * transaction back and counts an attempt. Handlers must be idempotent: delivery is at least
  * once (ADR-B5).
  */
@@ -52,7 +53,7 @@ export type JobHandler = (
   tx: Transaction,
   job: JobRecord,
   context: JobContext,
-) => Promise<{ done: boolean }>;
+) => Promise<{ done: boolean; runAfter?: Date }>;
 
 /**
  * Runs in its own tenant transaction when a job of the type ends `dead` (attempts exhausted),

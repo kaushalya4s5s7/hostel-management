@@ -75,6 +75,13 @@ export const AUDIT_ACTIONS = {
   "stay_charge.ended": "Charge on a stay ended",
   "cycle_run.started": "Billing run started",
   "invoice.issued": "Invoice issued",
+  "invoice.adjusted": "Invoice adjusted",
+  "invoice.credited": "Invoice credited for days after a stay ended",
+  "invoice.late_fee_added": "Late fee added",
+  "invoice.voided": "Invoice voided",
+  "correction.requested": "Correction requested",
+  "correction.approved": "Correction approved",
+  "correction.rejected": "Correction rejected",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

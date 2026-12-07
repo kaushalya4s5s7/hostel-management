@@ -7,19 +7,26 @@ import {
   sumLines,
   type ChargeInput,
   type PlannedLine,
-  type StayInput,
 } from "@/lib/billing/plan";
 import type { Cycle } from "@/lib/billing/periods";
 import { maskPhone, periodOf, type InvoiceSnapshot } from "@/lib/billing/snapshot";
-import { propertyDate } from "@/lib/dates";
+import { propertyDate, startOfDay } from "@/lib/dates";
 import { recordAudit } from "../audit/record";
 import { inList } from "../db/in-list";
 import { invoiceLines, invoices } from "../db/schema";
 import type { Transaction } from "../db/tenant";
+import { enqueue } from "../jobs/queue";
 import { invoicePosting, postTransaction } from "../ledger";
 import type { Actor } from "./common";
 import { loadCoverage } from "./coverage";
+import { loadCreditSources, planCredits } from "./credit-plan";
 import { nextInvoiceNumber } from "./numbers";
+import type { ChunkData, PlannedCredit, PropertyContext, ResidentPlan, StayRow } from "./types";
+
+export type { ChunkData, PropertyContext, ResidentPlan } from "./types";
+
+/** The job that adds a late fee to an overdue cycle invoice (billing-05). */
+export const LATE_FEE_JOB = "billing.late_fee";
 
 /*
  * The billing engine (spec "Cycle run"): from a chunk of residents to their invoices. One pure
@@ -28,21 +35,6 @@ import { nextInvoiceNumber } from "./numbers";
  * first (lock order: run, resident, invoices, sequence), reads everything the plan needs in a
  * few grouped queries, and writes each invoice with its lines, ledger transaction and audit row.
  */
-
-/** A property as billing needs it: policy, time zone and the cycle start month. */
-export interface PropertyContext {
-  id: string;
-  orgId: string;
-  orgName: string;
-  name: string;
-  address: string;
-  timezone: string;
-  billingDay: number;
-  graceDays: number;
-  lateFeePaise: number;
-  cycleStartMonth: number;
-  status: "active" | "archived";
-}
 
 export async function loadPropertyContext(
   tx: Transaction,
@@ -100,25 +92,6 @@ export async function nextResidentIds(
      order by resident_id
      limit ${limit}`);
   return rows.map((row) => row.resident_id);
-}
-
-interface StayRow extends StayInput {
-  residentId: string;
-  previousStayId: string | null;
-  depositPaise: number;
-  room: string;
-  bed: string;
-}
-
-export interface ChunkData {
-  residents: Map<string, { name: string; phone: string }>;
-  stays: Map<string, StayRow[]>;
-  /** Residents who already hold a live cycle invoice for the run's period. */
-  invoiced: Set<string>;
-  /** Stays that already have a live deposit invoice. */
-  deposited: Set<string>;
-  /** The charges of each stay's chain, by stay id. */
-  charges: Map<string, ChargeInput[]>;
 }
 
 /** Locks the residents of a chunk, in id order, first of everything (spec "Lock order"). */
@@ -193,7 +166,14 @@ export async function loadChunk(
   const residents = new Map<string, { name: string; phone: string }>();
   const stays = new Map<string, StayRow[]>();
   if (residentIds.length === 0) {
-    return { residents, stays, invoiced: new Set(), deposited: new Set(), charges: new Map() };
+    return {
+      residents,
+      stays,
+      invoiced: new Set(),
+      deposited: new Set(),
+      charges: new Map(),
+      credits: { lines: [], invoices: new Map() },
+    };
   }
 
   const people = await tx.execute<{ id: string; full_name: string; phone_e164: string }>(sql`
@@ -264,21 +244,8 @@ export async function loadChunk(
     invoiced: new Set(existing.rows.map((row) => row.resident_id)),
     deposited: new Set(deposits.rows.map((row) => row.stay_id)),
     charges: await loadCharges(tx, orgId, stayIds),
+    credits: await loadCreditSources(tx, orgId, [...stays.values()].flat()),
   };
-}
-
-/** One resident's share of a run: what would be invoiced, with no database access. */
-export interface ResidentPlan {
-  residentId: string;
-  name: string;
-  /** The resident already holds a live cycle invoice for the period: nothing to issue. */
-  skipped: boolean;
-  /** The cycle invoice's lines (discounts capped); empty when there is nothing to bill. */
-  lines: PlannedLine[];
-  totalPaise: number;
-  beds: { room: string; bed: string }[];
-  /** Deposit invoices to issue next to the cycle invoice (first billing of a chain's first stay). */
-  deposits: { stayId: string; amountPaise: number; room: string; bed: string }[];
 }
 
 export function planChunk(
@@ -298,6 +265,8 @@ export function planChunk(
       totalPaise: 0,
       beds: [],
       deposits: [],
+      // Credits are owed whether or not the period's invoice exists already.
+      credits: planCredits(data, residentId),
     };
     if (base.skipped) return base;
     const lines: PlannedLine[] = [];
@@ -352,6 +321,10 @@ export interface NewInvoice {
   auditAction:
     "invoice.issued" | "invoice.adjusted" | "invoice.credited" | "invoice.late_fee_added";
   auditReason?: string | null;
+  /** Write the invoice's own audit row (default). An approval writes its own row instead. */
+  audit?: boolean;
+  /** `max_attempts` of the late-fee job a cycle invoice enqueues. */
+  jobMaxAttempts?: number;
 }
 
 export interface IssuedInvoice {
@@ -453,24 +426,38 @@ export async function issueInvoice(tx: Transaction, input: NewInvoice): Promise<
     createdBy: input.actor?.userId ?? null,
     entries: invoicePosting(input.lines),
   });
-  await recordAudit(tx, {
-    orgId: property.orgId,
-    actor: input.actor,
-    action: input.auditAction,
-    entity: { type: "invoice", id: row!.id },
-    propertyId: property.id,
-    reason: input.auditReason ?? null,
-    after: {
-      number,
-      kind: input.kind,
-      residentId: input.residentId,
-      periodStart: input.periodStart,
-      totalPaise: total,
-      cycleRunId: input.cycleRunId ?? null,
-      adjustsInvoiceId: input.adjusts?.invoiceId ?? null,
-    },
-    requestId: input.requestId ?? undefined,
-  });
+  if (input.audit !== false) {
+    await recordAudit(tx, {
+      orgId: property.orgId,
+      actor: input.actor,
+      action: input.auditAction,
+      entity: { type: "invoice", id: row!.id },
+      propertyId: property.id,
+      reason: input.auditReason ?? null,
+      after: {
+        number,
+        kind: input.kind,
+        residentId: input.residentId,
+        periodStart: input.periodStart,
+        totalPaise: total,
+        cycleRunId: input.cycleRunId ?? null,
+        adjustsInvoiceId: input.adjusts?.invoiceId ?? null,
+      },
+      requestId: input.requestId ?? undefined,
+    });
+  }
+  // A cycle invoice with a late-fee policy gets its late-fee job, in this transaction (the
+  // outbox): due at the start of the day the fee applies from, in the property's time zone.
+  if (input.kind === "cycle" && lateFee) {
+    await enqueue(tx, {
+      orgId: property.orgId,
+      type: LATE_FEE_JOB,
+      payload: { invoiceId: row!.id },
+      dedupKey: `late_fee:${row!.id}`,
+      runAfter: startOfDay(lateFee.appliesFrom, property.timezone),
+      maxAttempts: input.jobMaxAttempts,
+    });
+  }
   return {
     id: row!.id,
     number,
@@ -489,6 +476,8 @@ export interface BillTarget {
   runId: string | null;
   jobId: string | null;
   now: Date;
+  /** `max_attempts` of the jobs this writes (the late-fee job); the env default when absent. */
+  jobMaxAttempts?: number;
 }
 
 export interface ChunkResult {
@@ -524,8 +513,13 @@ export async function billChunk(
   };
 
   for (const plan of plans) {
-    if (plan.skipped || plan.lines.length === 0) continue;
     const resident = data.residents.get(plan.residentId)!;
+    for (const credit of plan.credits) {
+      await issueCredit(tx, target, resident, plan.residentId, credit, issueDate);
+      result.credits += 1;
+      result.totalPaise += credit.totalPaise;
+    }
+    if (plan.skipped || plan.lines.length === 0) continue;
     const common = {
       property,
       residentId: plan.residentId,
@@ -546,6 +540,7 @@ export async function billChunk(
       lateFee: true,
       ledgerType: "charge",
       auditAction: "invoice.issued",
+      jobMaxAttempts: target.jobMaxAttempts,
     });
     result.invoices += 1;
     result.totalPaise += cycle.totalPaise;
@@ -577,4 +572,51 @@ export async function billChunk(
     }
   }
   return result;
+}
+
+/**
+ * Issues one credit adjustment (`stay_credit`) against the invoice that billed days after a stay
+ * ended: a system adjustment with no approval, one line per credited line, its own number and
+ * ledger transaction, audited `invoice.credited`.
+ */
+export async function issueCredit(
+  tx: Transaction,
+  target: BillTarget,
+  resident: { name: string; phone: string },
+  residentId: string,
+  credit: PlannedCredit,
+  issueDate: string,
+): Promise<IssuedInvoice> {
+  return issueInvoice(tx, {
+    property: target.property,
+    residentId,
+    resident,
+    stayId: null,
+    kind: "adjustment",
+    periodStart: null,
+    issueDate,
+    dueDate: issueDate,
+    lines: credit.lines.map((line) => ({
+      kind: line.kind as PlannedLine["kind"],
+      description: `Credit: ${line.description}`.slice(0, 300),
+      amountPaise: line.amountPaise,
+      stayId: line.stayId,
+      stayChargeId: line.stayChargeId,
+      periodFrom: line.periodFrom,
+      periodTo: line.periodTo,
+      capped: false,
+    })),
+    beds: [{ room: credit.room, bed: credit.bed }],
+    lateFee: false,
+    adjusts: {
+      invoiceId: credit.invoice.id,
+      number: credit.invoice.number,
+      reason: "stay_credit",
+      note: null,
+    },
+    actor: target.actor,
+    requestId: target.jobId,
+    ledgerType: "adjustment",
+    auditAction: "invoice.credited",
+  });
 }

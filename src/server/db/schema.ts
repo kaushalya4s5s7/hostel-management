@@ -1771,3 +1771,78 @@ export const stayCharges = pgTable(
   ],
 );
 /* ===== end feature 5 (billing): charges ===== */
+
+/* ===== feature 5 (billing): corrections (appended; see docs/plans/PARALLEL.md) ===== */
+// billing
+
+export const CORRECTION_KIND_VALUES = ["adjustment", "void"] as const;
+export const CORRECTION_STATUS_VALUES = ["pending_approval", "applied", "rejected"] as const;
+export const CORRECTION_LINE_KIND_VALUES = ["rent", "fee", "extra"] as const;
+
+/**
+ * A request to adjust or void an invoice (spec F7.4, A85): applied at once below the approval
+ * threshold, pending a second approver at or above it. Every adjustment or void leaves one row, so
+ * a retry by `idempotency_key` finds its result and a void has an id its PDF is keyed by. Never
+ * deleted: a decision changes the status.
+ */
+export const invoiceCorrections = pgTable(
+  "invoice_corrections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    invoiceId: uuid("invoice_id").notNull(),
+    kind: text("kind", { enum: CORRECTION_KIND_VALUES }).notNull(),
+    lineKind: text("line_kind", { enum: CORRECTION_LINE_KIND_VALUES }),
+    // An adjustment's signed amount; a void's is the invoice's total (what the threshold judges).
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: CORRECTION_STATUS_VALUES }).notNull(),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    requestedRole: text("requested_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    decidedBy: text("decided_by").references(() => user.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    resultInvoiceId: uuid("result_invoice_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "invoice_corrections_invoice_fk",
+      columns: [table.invoiceId, table.orgId],
+      foreignColumns: [invoices.id, invoices.orgId],
+    }),
+    foreignKey({
+      name: "invoice_corrections_result_fk",
+      columns: [table.resultInvoiceId, table.orgId],
+      foreignColumns: [invoices.id, invoices.orgId],
+    }),
+    unique("invoice_corrections_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("invoice_corrections_pending_idx").on(table.orgId, table.status, table.createdAt),
+    index("invoice_corrections_invoice_idx").on(table.invoiceId),
+    check("invoice_corrections_kind_valid", oneOf(table.kind, CORRECTION_KIND_VALUES)),
+    check("invoice_corrections_status_valid", oneOf(table.status, CORRECTION_STATUS_VALUES)),
+    check(
+      "invoice_corrections_line_kind_valid",
+      sql`${table.lineKind} is null or ${oneOf(table.lineKind, CORRECTION_LINE_KIND_VALUES)}`,
+    ),
+    check(
+      "invoice_corrections_shape",
+      sql`(${table.kind} = 'adjustment') = (${table.lineKind} is not null)`,
+    ),
+    // A pending request has no decision; a rejection has who decided.
+    check(
+      "invoice_corrections_decided",
+      sql`(${table.status} <> 'pending_approval' or (${table.decidedBy} is null and ${table.decidedAt} is null)) and (${table.status} <> 'rejected' or ${table.decidedBy} is not null)`,
+    ),
+    check(
+      "invoice_corrections_reason_length",
+      sql`length(btrim(${table.reason})) between 1 and 500`,
+    ),
+  ],
+);
+/* ===== end feature 5 (billing): corrections ===== */

@@ -205,13 +205,14 @@ export async function runJobs(options: RunOptions): Promise<RunResult> {
         await withTenant(
           { orgId },
           async (tx) => {
-            const { done } = await handler(tx, job, { clock, deadline, services });
+            const { done, runAfter } = await handler(tx, job, { clock, deadline, services });
             const at = clock.now().toISOString();
-            // A chunked job goes back to the queue at once, without counting an attempt.
+            // A chunked job goes back to the queue at once, without counting an attempt; a
+            // deferred one waits for the time it names.
             await tx.execute(
               done
                 ? sql`update jobs set status = 'succeeded', locked_until = null, finished_at = ${at}, last_error = null where id = ${job.id}`
-                : sql`update jobs set status = 'queued', locked_until = null, run_after = ${at} where id = ${job.id}`,
+                : sql`update jobs set status = 'queued', locked_until = null, run_after = ${(runAfter ?? clock.now()).toISOString()} where id = ${job.id}`,
             );
           },
           database,

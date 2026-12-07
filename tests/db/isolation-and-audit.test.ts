@@ -99,8 +99,10 @@ import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 // billing
 import {
   addStayCharge,
+  approveCorrection,
   archiveChargeTemplate,
   continueCycleRun,
+  createAdjustment,
   endStayCharge,
   getInvoice,
   issueAdhocInvoice,
@@ -108,8 +110,10 @@ import {
   getRun,
   listInvoices,
   previewCycleRun,
+  rejectCorrection,
   setBillingSettings,
   startCycleRun,
+  voidInvoice,
 } from "@/server/billing";
 import { runJobs } from "@/server/jobs";
 import {
@@ -120,6 +124,7 @@ import {
   placeStay,
   runCycle,
 } from "../support/billing";
+import { newStaff } from "../support/inventory";
 
 /**
  * The isolation and audit sweep of identity-and-access (ticket 11).
@@ -457,6 +462,8 @@ interface World {
     templateId: string;
     stayId: string;
     stayChargeId: string;
+    // billing: a correction waiting for approval
+    correctionId: string;
   };
 }
 
@@ -1103,6 +1110,40 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  createAdjustmentAction: {
+    foreignIds: (w) =>
+      createAdjustment(
+        w.a.ownerCtx,
+        {
+          invoiceId: w.b.invoiceId,
+          lineKind: "rent",
+          amountPaise: -100,
+          reason: "Sweep",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  voidInvoiceAction: {
+    foreignIds: (w) =>
+      voidInvoice(w.a.ownerCtx, { invoiceId: w.b.invoiceId, reason: "Sweep" }, billingDeps),
+    expected: "NOT_FOUND",
+  },
+  approveCorrectionAction: {
+    foreignIds: (w) =>
+      approveCorrection(w.a.ownerCtx, { correctionId: w.b.correctionId }, billingDeps),
+    expected: "NOT_FOUND",
+  },
+  rejectCorrectionAction: {
+    foreignIds: (w) =>
+      rejectCorrection(
+        w.a.ownerCtx,
+        { correctionId: w.b.correctionId, reason: "Sweep" },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   setBillingSettingsAction: {
     foreignIds: (w) =>
       setBillingSettings(
@@ -1209,6 +1250,11 @@ async function snapshotOf(w: World) {
         .from(schema.stayCharges)
         .where(eq(schema.stayCharges.orgId, orgId))
         .orderBy(asc(schema.stayCharges.id)),
+      invoiceCorrections: await tx
+        .select()
+        .from(schema.invoiceCorrections)
+        .where(eq(schema.invoiceCorrections.orgId, orgId))
+        .orderBy(asc(schema.invoiceCorrections.id)),
       cycleRuns: await tx
         .select()
         .from(schema.cycleRuns)
@@ -1342,6 +1388,18 @@ describe("tenant isolation of every server action (AC15)", () => {
     );
     const { runId } = await runCycle(b, bOwner, propertyId, "2026-12-01", clockOn("2026-12-07"));
     const invoiceId = (await invoicesOf(b))[0]!.id;
+    const waiting = await createAdjustment(
+      bOwner,
+      {
+        invoiceId,
+        lineKind: "rent",
+        amountPaise: 2_600_000,
+        reason: "Sweep",
+        idempotencyKey: randomUUID(),
+      },
+      billingDeps,
+    );
+    if (waiting.status !== "pending_approval") throw new Error("expected a pending correction");
     world = {
       a: {
         ...a,
@@ -1370,6 +1428,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         templateId,
         stayId: billedStay.stayId,
         stayChargeId,
+        correctionId: waiting.correctionId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -1559,7 +1618,8 @@ async function rowsOfRequest(orgId: string, requestId: string): Promise<AuditRow
 
 interface Expected {
   orgId: string;
-  actor: { userId: string; role: Role };
+  /** Null for the system (a job). */
+  actor: { userId: string; role: Role } | null;
   entity: { type: string; id: string };
   reason?: string;
 }
@@ -2487,6 +2547,219 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   {
+    action: "invoice.adjusted",
+    run: async () => {
+      const { site, invoice } = await invoicedSite("audit-adjust");
+      request.id = nextRequestId();
+      const outcome = await createAdjustment(
+        site.org.ownerCtx,
+        {
+          invoiceId: invoice.id,
+          lineKind: "fee",
+          amountPaise: -1_000,
+          reason: "Agreed with the resident",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      );
+      if (outcome.status !== "applied") throw new Error("expected applied");
+      return [
+        { ...ownerRow(site.org, "invoice", outcome.invoiceId), reason: "Agreed with the resident" },
+      ];
+    },
+  },
+  {
+    action: "invoice.voided",
+    run: async () => {
+      const { site, invoice } = await invoicedSite("audit-void");
+      request.id = nextRequestId();
+      await voidInvoice(
+        site.org.ownerCtx,
+        { invoiceId: invoice.id, reason: "Entered twice" },
+        billingDeps,
+      );
+      return [{ ...ownerRow(site.org, "invoice", invoice.id), reason: "Entered twice" }];
+    },
+  },
+  {
+    action: "correction.requested",
+    run: async () => {
+      const { site, invoice, accountant } = await invoicedSite("audit-request");
+      request.id = nextRequestId();
+      const outcome = await createAdjustment(
+        accountant.ctx,
+        {
+          invoiceId: invoice.id,
+          lineKind: "rent",
+          amountPaise: 2_600_000,
+          reason: "Big correction",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      );
+      if (outcome.status !== "pending_approval") throw new Error("expected pending");
+      return [
+        {
+          orgId: site.org.orgId,
+          actor: { userId: accountant.userId, role: "accountant" },
+          entity: { type: "invoice_correction", id: outcome.correctionId },
+          reason: "Big correction",
+        },
+      ];
+    },
+  },
+  {
+    action: "correction.approved",
+    run: async () => {
+      const { site, invoice, accountant } = await invoicedSite("audit-approve");
+      const outcome = await createAdjustment(
+        accountant.ctx,
+        {
+          invoiceId: invoice.id,
+          lineKind: "rent",
+          amountPaise: 2_600_000,
+          reason: "Big correction",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      );
+      if (outcome.status !== "pending_approval") throw new Error("expected pending");
+      request.id = nextRequestId();
+      await approveCorrection(
+        site.org.ownerCtx,
+        { correctionId: outcome.correctionId, note: "Checked" },
+        billingDeps,
+      );
+      return [
+        {
+          ...ownerRow(site.org, "invoice_correction", outcome.correctionId),
+          reason: "Checked",
+        },
+      ];
+    },
+  },
+  {
+    action: "correction.rejected",
+    run: async () => {
+      const { site, invoice, accountant } = await invoicedSite("audit-reject");
+      const outcome = await createAdjustment(
+        accountant.ctx,
+        {
+          invoiceId: invoice.id,
+          lineKind: "rent",
+          amountPaise: 2_600_000,
+          reason: "Big correction",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      );
+      if (outcome.status !== "pending_approval") throw new Error("expected pending");
+      request.id = nextRequestId();
+      await rejectCorrection(
+        site.org.ownerCtx,
+        { correctionId: outcome.correctionId, reason: "Not agreed" },
+        billingDeps,
+      );
+      return [
+        {
+          ...ownerRow(site.org, "invoice_correction", outcome.correctionId),
+          reason: "Not agreed",
+        },
+      ];
+    },
+  },
+  {
+    action: "invoice.credited",
+    run: async () => {
+      const site = await billingSite("audit-credit", { beds: 1 });
+      const stay = await placeStay(site.org, {
+        propertyId: site.propertyId,
+        bedId: site.bedIds[0]!,
+        from: "2027-01-01",
+      });
+      await runCycle(
+        site.org,
+        site.org.ownerCtx,
+        site.propertyId,
+        "2027-01-01",
+        clockOn("2027-01-01"),
+      );
+      // The stay ends on 16 Jan, after January was billed.
+      const admin = new Client({ connectionString: adminDatabaseUrl() });
+      await admin.connect();
+      try {
+        await admin.query(
+          "update stays set period = '[2027-01-01,2027-01-16)', status = 'ended' where id = $1",
+          [stay.stayId],
+        );
+      } finally {
+        await admin.end();
+      }
+      const clock = clockOn("2027-02-01");
+      const started = await startCycleRun(
+        site.org.ownerCtx,
+        { propertyId: site.propertyId, periodStart: "2027-02-01" },
+        { ...billDeps(clock), database },
+      );
+      await runJobs({
+        budgetMs: 30_000,
+        only: [started.jobId!],
+        orgId: site.org.orgId,
+        clock,
+        database,
+        limits: billDeps().limits,
+        services: { limits: billDeps().limits },
+      });
+      request.id = started.jobId!;
+      const credit = (await invoicesOf(site.org)).find((i) => i.kind === "adjustment")!;
+      return [ownerRow(site.org, "invoice", credit.id)];
+    },
+  },
+  {
+    action: "invoice.late_fee_added",
+    run: async () => {
+      const site = await billingSite("audit-late", { beds: 1, graceDays: 5, lateFeeRupees: 200 });
+      await placeStay(site.org, {
+        propertyId: site.propertyId,
+        bedId: site.bedIds[0]!,
+        from: "2027-02-01",
+      });
+      await runCycle(
+        site.org,
+        site.org.ownerCtx,
+        site.propertyId,
+        "2027-02-01",
+        clockOn("2027-02-01"),
+      );
+      const invoice = (await invoicesOf(site.org))[0]!;
+      const job = (
+        await withTenant(
+          site.org,
+          (tx) =>
+            tx.execute<{ id: string }>(
+              sql`select id from jobs where type = 'billing.late_fee' and payload->>'invoiceId' = ${invoice.id}`,
+            ),
+          database,
+        )
+      ).rows[0]!;
+      const clock = clockOn("2027-02-01");
+      clock.set("2027-02-06T18:30:00Z");
+      await runJobs({
+        budgetMs: 30_000,
+        only: [job.id],
+        orgId: site.org.orgId,
+        clock,
+        database,
+        limits: billDeps().limits,
+        services: { limits: billDeps().limits },
+      });
+      request.id = job.id;
+      const fee = (await invoicesOf(site.org)).find((i) => i.adjustment_reason === "late_fee")!;
+      // The system acts: no user, no role.
+      return [{ orgId: site.org.orgId, actor: null, entity: { type: "invoice", id: fee.id } }];
+    },
+  },
+  {
     action: "cycle_run.started",
     run: async () => {
       const site = await billingSite("audit-run", { beds: 1 });
@@ -2530,6 +2803,21 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
 ];
+
+// billing
+/** An organisation with one resident invoiced for January 2027 and an accountant. */
+async function invoicedSite(label: string) {
+  const site = await billingSite(label, { beds: 2 });
+  const stay = await placeStay(site.org, {
+    propertyId: site.propertyId,
+    bedId: site.bedIds[0]!,
+    from: "2027-01-01",
+  });
+  await runCycle(site.org, site.org.ownerCtx, site.propertyId, "2027-01-01", clockOn("2027-01-01"));
+  const accountant = await newStaff(site.org, "accountant", "all");
+  const invoice = (await invoicesOf(site.org, stay.residentId))[0]!;
+  return { site, accountant, invoice };
+}
 
 /** Organisations for the audit cases (one each, so rows can't mix). */
 async function auditOrg(): Promise<Org> {
@@ -2772,8 +3060,8 @@ describe("audit coverage (AC20)", () => {
         expect(rows).toEqual([
           {
             org_id: want.orgId,
-            actor_user_id: want.actor.userId,
-            actor_role: want.actor.role,
+            actor_user_id: want.actor?.userId ?? null,
+            actor_role: want.actor?.role ?? null,
             action,
             entity_type: want.entity.type,
             entity_id: want.entity.id,

@@ -4,23 +4,32 @@ import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import {
   addStayCharge,
+  approveCorrection,
+  approveCorrectionSchema,
   archiveChargeTemplate,
   archiveChargeTemplateSchema,
   continueCycleRun,
+  createAdjustment,
+  createAdjustmentSchema,
   endStayCharge,
   endStayChargeSchema,
   getRun,
   issueAdhocInvoice,
   issueAdhocInvoiceSchema,
   previewCycleRun,
+  rejectCorrection,
+  rejectCorrectionSchema,
   runIdSchema,
   setBillingSettings,
   setBillingSettingsSchema,
   startCycleRun,
   startCycleRunSchema,
   upsertChargeTemplate,
+  voidInvoice,
+  voidInvoiceSchema,
   type AddedStayCharge,
   type BillingSettingsChange,
+  type CorrectionOutcome,
   type IssuedAdhoc,
   type SavedTemplate,
   type RunPreview,
@@ -163,4 +172,55 @@ const adhoc = action(issueAdhocInvoiceSchema.extend({ orgSlug }), async ({ orgSl
  */
 export async function issueAdhocInvoiceAction(input: unknown): Promise<Result<IssuedAdhoc>> {
   return adhoc(input);
+}
+
+const adjust = action(createAdjustmentSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  createAdjustment(await getCtx(orgSlug), input),
+);
+
+/**
+ * `createAdjustment` (`billing.adjust`): answers `{status: "applied"}` with the new adjustment
+ * invoice, or `{status: "pending_approval"}` at or above the approval threshold (a result, not an
+ * error). Errors `ADJUSTMENT_EXCEEDS_TOTAL`, `INVALID_TRANSITION` (a void invoice, an adjustment),
+ * `VALIDATION_FAILED`, `NOT_FOUND`. A retry with the same `idempotencyKey` returns the first
+ * result.
+ */
+export async function createAdjustmentAction(input: unknown): Promise<Result<CorrectionOutcome>> {
+  return adjust(input);
+}
+
+const voidIt = action(voidInvoiceSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  voidInvoice(await getCtx(orgSlug), input),
+);
+
+/**
+ * `voidInvoice` (`billing.adjust`): errors `HAS_ADJUSTMENTS`, `HAS_PAYMENTS`,
+ * `INVALID_TRANSITION` (already void), `NOT_FOUND`; `pending_approval` at or above the threshold.
+ */
+export async function voidInvoiceAction(input: unknown): Promise<Result<CorrectionOutcome>> {
+  return voidIt(input);
+}
+
+const approve = action(approveCorrectionSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  approveCorrection(await getCtx(orgSlug), input),
+);
+
+/**
+ * `approveCorrection` (`billing.adjust`): errors `SELF_APPROVAL_NOT_ALLOWED` (403: the requester),
+ * `INVALID_TRANSITION` (already decided), `ADJUSTMENT_EXCEEDS_TOTAL`, `HAS_ADJUSTMENTS`,
+ * `NOT_FOUND`.
+ */
+export async function approveCorrectionAction(input: unknown): Promise<Result<CorrectionOutcome>> {
+  return approve(input);
+}
+
+const reject = action(rejectCorrectionSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  rejectCorrection(await getCtx(orgSlug), input),
+);
+
+/** `rejectCorrection` (`billing.adjust`): a reason is required; nothing is issued. */
+export async function rejectCorrectionAction(
+  input: unknown,
+): Promise<Result<{ correctionId: string; status: "rejected" }>> {
+  return reject(input);
 }

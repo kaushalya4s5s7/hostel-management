@@ -77,6 +77,7 @@ describe("committed migrations on an empty database", () => {
     const billingTables = [
       "billing_settings",
       "charge_templates",
+      "invoice_corrections",
       "cycle_runs",
       "invoice_lines",
       "invoice_sequences",

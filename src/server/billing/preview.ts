@@ -23,7 +23,10 @@ export interface RunPreview {
   /** Residents who would get a cycle invoice. */
   residentsToInvoice: number;
   depositInvoices: number;
-  /** Cycle and deposit invoices together. */
+  /** Credits for days billed after a stay ended: how many, and their (negative) total. */
+  credits: number;
+  creditPaise: number;
+  /** Cycle and deposit invoices and credits together: what the run's total will be. */
   totalPaise: number;
   /** The first `PAGE_SIZE` residents with their amounts. */
   residents: PreviewRow[];
@@ -58,6 +61,8 @@ export async function previewCycleRun(
         periodStart: input.periodStart,
         residentsToInvoice: 0,
         depositInvoices: 0,
+        credits: 0,
+        creditPaise: 0,
         totalPaise: 0,
         residents: [],
         more: false,
@@ -68,6 +73,11 @@ export async function previewCycleRun(
         if (ids.length === 0) break;
         const data = await loadChunk(tx, property, input.periodStart, ids);
         for (const plan of planChunk(data, property, input.periodStart, ids)) {
+          for (const credit of plan.credits) {
+            preview.credits += 1;
+            preview.creditPaise += credit.totalPaise;
+            preview.totalPaise += credit.totalPaise;
+          }
           if (plan.skipped || plan.lines.length === 0) continue;
           const deposit = plan.deposits.reduce((sum, d) => sum + d.amountPaise, 0);
           preview.residentsToInvoice += 1;

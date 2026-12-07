@@ -112,6 +112,13 @@ const schema = z
     JOB_MAX_ATTEMPTS: boundedInt(1, 20).default(5),
     // Residents per billing transaction (doc 02 §2.4: a chunk of 500 takes about 1.5 s).
     BILLING_CHUNK_SIZE: boundedInt(1, 2000).default(500),
+    // Doc 02 §2.10 (A6): an adjustment or void at or above this (paise, ₹25,000) needs a second
+    // approver. 0 sends every correction to approval.
+    APPROVAL_THRESHOLD_PAISE: z
+      .string()
+      .regex(/^(0|[1-9][0-9]{0,11})$/, { error: "must be a whole number of paise, 0 or more" })
+      .transform(Number)
+      .default(2_500_000),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

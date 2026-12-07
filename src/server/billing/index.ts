@@ -18,6 +18,7 @@ export {
   listBillingProperties,
   listInvoicesSchema,
   listLatestRuns,
+  listPendingCorrections,
   type AdjustmentView,
   type BillingProperty,
   type BillingSummary,
@@ -25,6 +26,7 @@ export {
   type InvoiceLineView,
   type InvoicePage,
   type InvoiceSummary,
+  type PendingCorrectionView,
   type RunView,
 } from "./queries";
 export { previewCycleRun, type PreviewRow, type RunPreview } from "./preview";
@@ -63,5 +65,17 @@ export {
   type StayChargeView,
   type TemplateView,
 } from "./resident";
+export {
+  approveCorrection,
+  approveCorrectionSchema,
+  createAdjustment,
+  createAdjustmentSchema,
+  rejectCorrection,
+  rejectCorrectionSchema,
+  voidInvoice,
+  voidInvoiceSchema,
+  type CorrectionOutcome,
+} from "./corrections";
+export { reconcileEndedStay, type ReconciledStay } from "./credits";
 export { amountDue } from "./balance";
 export type { BillingDeps } from "./common";

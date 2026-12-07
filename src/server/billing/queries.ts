@@ -186,6 +186,15 @@ export interface InvoiceDetail extends Omit<InvoiceSummary, "adjustsNumber"> {
   cycleRunId: string | null;
   lateFeePaise: number;
   lateFeeFrom: string | null;
+  /** The invoice's total plus its live adjustments. */
+  adjustedTotalPaise: number;
+  /** Corrections of this invoice waiting for a second approver. */
+  pendingCorrections: {
+    id: string;
+    kind: "adjustment" | "void";
+    amountPaise: number;
+    reason: string;
+  }[];
   can: { adjust: boolean; void: boolean };
 }
 
@@ -268,6 +277,20 @@ export async function invoiceDetail(
       from invoices where adjusts_invoice_id = ${invoiceId} and org_id = ${ctx.orgId}
      order by number`);
   const due = await amountDue(tx, [invoiceId]);
+  const pending = await tx.execute<{
+    id: string;
+    kind: "adjustment" | "void";
+    amount_paise: string;
+    reason: string;
+  }>(sql`
+    select id, kind, amount_paise::text, reason from invoice_corrections
+     where invoice_id = ${invoiceId} and org_id = ${ctx.orgId} and status = 'pending_approval'
+     order by created_at, id`);
+  const adjusted =
+    Number(row.total_paise) +
+    adjustments.rows
+      .filter((a) => a.status !== "void")
+      .reduce((sum, a) => sum + Number(a.total_paise), 0);
   return {
     id: row.id,
     number: row.number,
@@ -307,6 +330,13 @@ export async function invoiceDetail(
     cycleRunId: row.cycle_run_id,
     lateFeePaise: Number(row.late_fee_paise),
     lateFeeFrom: row.late_fee_from,
+    adjustedTotalPaise: adjusted,
+    pendingCorrections: pending.rows.map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      amountPaise: Number(c.amount_paise),
+      reason: c.reason,
+    })),
     can: {
       adjust:
         roleAllows(ctx.role, "billing.adjust") &&
@@ -430,10 +460,15 @@ export async function billingSummary(
           from invoices i
          where i.org_id = ${ctx.orgId} and ${scope} and i.status <> 'void'
            and i.kind <> 'adjustment' and i.issue_date >= ${monthStart}`);
+      const { rows: pending } = await tx.execute<{ n: string }>(sql`
+        select count(*)::text as n
+          from invoice_corrections c
+          join invoices i on i.id = c.invoice_id and i.org_id = c.org_id
+         where c.org_id = ${ctx.orgId} and c.status = 'pending_approval' and ${scope}`);
       return {
         invoicedThisMonthPaise: Number(rows[0]?.total ?? 0),
         invoicesIssuedThisMonth: Number(rows[0]?.n ?? 0),
-        correctionsPending: 0,
+        correctionsPending: Number(pending[0]?.n ?? 0),
       };
     },
     deps.database ?? db(),
@@ -488,6 +523,80 @@ export async function listBillingProperties(
         graceDays: row.grace_days,
         lateFeePaise: Number(row.late_fee_paise),
         cycleStartMonth: row.cycle_start_month ?? 1,
+      }));
+    },
+    deps.database ?? db(),
+  );
+}
+
+export interface PendingCorrectionView {
+  id: string;
+  kind: "adjustment" | "void";
+  lineKind: "rent" | "fee" | "extra" | null;
+  /** An adjustment's signed amount; a void's is the invoice's total. */
+  amountPaise: number;
+  reason: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  residentName: string;
+  propertyName: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: Date;
+}
+
+/**
+ * The corrections waiting for a second approver in the caller's properties (`billing.adjust`),
+ * oldest first: what the Approvals page lists.
+ */
+export async function listPendingCorrections(
+  ctx: AuthzCtx,
+  deps: BillingDeps = {},
+): Promise<PendingCorrectionView[]> {
+  if (authorize(ctx, "billing.adjust") !== "all") {
+    throw new AppError("FORBIDDEN", "Your role doesn't allow this.");
+  }
+  const scope = staffScope(ctx);
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const { rows } = await tx.execute<{
+        id: string;
+        kind: "adjustment" | "void";
+        line_kind: "rent" | "fee" | "extra" | null;
+        amount_paise: string;
+        reason: string;
+        invoice_id: string;
+        invoice_number: string;
+        resident_name: string;
+        property_name: string;
+        requested_by: string;
+        requested_by_name: string;
+        created_at: Date;
+      }>(sql`
+        select c.id, c.kind, c.line_kind, c.amount_paise::text, c.reason, c.invoice_id,
+               i.number as invoice_number, r.full_name as resident_name,
+               p.name as property_name, c.requested_by, u.name as requested_by_name, c.created_at
+          from invoice_corrections c
+          join invoices i on i.id = c.invoice_id and i.org_id = c.org_id
+          join residents r on r.id = i.resident_id and r.org_id = i.org_id
+          join properties p on p.id = i.property_id and p.org_id = i.org_id
+          join "user" u on u.id = c.requested_by
+         where c.org_id = ${ctx.orgId} and c.status = 'pending_approval' and ${scope}
+         order by c.created_at, c.id`);
+      return rows.map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        lineKind: row.line_kind,
+        amountPaise: Number(row.amount_paise),
+        reason: row.reason,
+        invoiceId: row.invoice_id,
+        invoiceNumber: row.invoice_number,
+        residentName: row.resident_name,
+        propertyName: row.property_name,
+        requestedBy: row.requested_by,
+        requestedByName: row.requested_by_name,
+        requestedAt: row.created_at,
       }));
     },
     deps.database ?? db(),

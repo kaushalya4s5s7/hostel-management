@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
+import { InvoiceActions } from "@/components/billing/invoice-actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
@@ -13,9 +14,11 @@ import {
 import { formatInstant } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { formatDay } from "@/lib/stays";
+import { env } from "@/server/env";
 import { getInvoice } from "@/server/billing";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { orNotFound } from "../../../properties/page-guard";
+import { createAdjustmentAction, voidInvoiceAction } from "../../actions";
 
 async function load(orgSlug: string, invoiceId: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -59,7 +62,25 @@ export default async function InvoicePage({
             </span>
           }
           subtitle={`${INVOICE_KIND_LABELS[invoice.kind]} for ${invoice.residentName}, ${invoice.propertyName}`}
+          actions={
+            <InvoiceActions
+              orgSlug={ctx.orgSlug}
+              invoiceId={invoice.id}
+              number={invoice.number}
+              can={invoice.can}
+              thresholdPaise={env().APPROVAL_THRESHOLD_PAISE}
+              adjust={createAdjustmentAction}
+              voidInvoice={voidInvoiceAction}
+            />
+          }
         />
+        {invoice.pendingCorrections.length > 0 ? (
+          <p role="status" className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm">
+            {invoice.pendingCorrections.length === 1
+              ? "A correction of this invoice is waiting for approval."
+              : `${invoice.pendingCorrections.length} corrections of this invoice are waiting for approval.`}
+          </p>
+        ) : null}
       </div>
 
       <dl className="grid gap-x-8 gap-y-3 rounded-panel border bg-card p-5 text-sm sm:grid-cols-3">
@@ -154,12 +175,24 @@ export default async function InvoicePage({
                   {formatPaise(invoice.totalPaise)}
                 </td>
               </tr>
+              {invoice.adjustments.some((a) => a.status !== "void") ? (
+                <tr>
+                  <th scope="row" colSpan={2} className={`${tableClasses.th} text-right`}>
+                    Total with adjustments
+                  </th>
+                  <td className={`${tableClasses.cell} ${tableClasses.numeric} font-semibold`}>
+                    {formatPaise(invoice.adjustedTotalPaise)}
+                  </td>
+                </tr>
+              ) : null}
               <tr>
                 <th scope="row" colSpan={2} className={`${tableClasses.th} text-right`}>
                   Amount due
                 </th>
                 <td className={`${tableClasses.cell} ${tableClasses.numeric} font-semibold`}>
-                  {invoice.status === "void" ? "—" : formatPaise(invoice.amountDuePaise)}
+                  {invoice.status === "void" || invoice.kind === "adjustment"
+                    ? "—"
+                    : formatPaise(invoice.amountDuePaise)}
                 </td>
               </tr>
             </tfoot>

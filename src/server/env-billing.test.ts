@@ -50,6 +50,20 @@ describe("billing configuration", () => {
     }
   });
 
+  // AC16: the amount at which a correction needs a second approver.
+  it("reads APPROVAL_THRESHOLD_PAISE as whole paise, ₹25,000 by default, 0 allowed", () => {
+    expect(parseEnv(valid).APPROVAL_THRESHOLD_PAISE).toBe(2_500_000);
+    expect(parseEnv({ ...valid, APPROVAL_THRESHOLD_PAISE: "0" }).APPROVAL_THRESHOLD_PAISE).toBe(0);
+    expect(parseEnv({ ...valid, APPROVAL_THRESHOLD_PAISE: "100" }).APPROVAL_THRESHOLD_PAISE).toBe(
+      100,
+    );
+    for (const bad of ["-1", "1.5", "x", "007", "1e3"]) {
+      expect(() => parseEnv({ ...valid, APPROVAL_THRESHOLD_PAISE: bad })).toThrow(
+        /APPROVAL_THRESHOLD_PAISE/,
+      );
+    }
+  });
+
   // AC2: the secret is required in production only.
   it("requires JOB_RUNNER_SECRET when APP_ENV=production", () => {
     const production = {
