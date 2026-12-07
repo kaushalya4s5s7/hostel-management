@@ -71,9 +71,13 @@ export function HowItWorks() {
   );
 }
 
+/** Every panel of the day carousel is the same slip: one width, one border, one radius. */
+const PANEL_SLIP =
+  "w-full max-w-[21rem] rounded-[20px] border border-[var(--ld-line)] bg-[var(--ld-bg)] p-5";
+
 const OWNER_BOARD = (
-  <div className="w-full max-w-[22rem] rounded-[20px] bg-[#12201b] p-5">
-    <FloorBoard />
+  <div className={PANEL_SLIP}>
+    <FloorBoard tone="light" />
   </div>
 );
 
@@ -98,7 +102,7 @@ const DAY: readonly DaySlide[] = [
         height={778}
         loading="lazy"
         sizes="(min-width: 1024px) 380px, 90vw"
-        className="h-72 w-full rounded-[20px] object-cover"
+        className="h-full w-full max-w-[21rem] rounded-[20px] border border-[var(--ld-line)] object-cover"
       />
     ),
   },
@@ -108,7 +112,7 @@ const DAY: readonly DaySlide[] = [
     title: "The day's money",
     text: "Record the cash and UPI received against each invoice, issue the receipt and see what is still due.",
     panel: (
-      <div className="w-full max-w-[22rem]">
+      <div className="w-full max-w-[21rem]">
         <ReceiptSlip />
       </div>
     ),

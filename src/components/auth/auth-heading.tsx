@@ -11,8 +11,8 @@ export function AuthHeading({ title, children }: { title: ReactNode; children?: 
 }
 
 /**
- * Marks an auth page as a plain one: the layout drops its photo panel and widens the column
- * (see `src/app/(auth)/layout.tsx`).
+ * Marks an auth page with longer content (the account security pages): the layout gives it a
+ * solid card in place of the frosted one (see `src/app/(auth)/layout.tsx`).
  */
 export function AuthPlain() {
   return <span hidden data-auth-plain="" />;

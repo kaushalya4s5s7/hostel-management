@@ -43,14 +43,24 @@ export function floorCounts(): { occupied: number; total: number; byState: Map<B
   return { occupied: byState.get("occupied") ?? 0, total, byState };
 }
 
-/** The bed board for one floor, compact enough to sit on a photograph. Tiles pair icon and label. */
-export function FloorBoard({ className }: { className?: string }) {
+/**
+ * The bed board for one floor. Tiles pair icon and label. `dark` (the default) is white text for
+ * a photograph or a dark panel; `light` uses the landing's own text colours, for a slip.
+ */
+export function FloorBoard({
+  className,
+  tone = "dark",
+}: {
+  className?: string;
+  tone?: "dark" | "light";
+}) {
   const { occupied, total, byState } = floorCounts();
+  const quiet = tone === "dark" ? "text-white/85" : "text-[var(--ld-muted)]";
   return (
-    <figure className={cn("text-white", className)}>
+    <figure className={cn(tone === "dark" ? "text-white" : "text-[var(--ld-fg)]", className)}>
       <figcaption className="flex items-baseline justify-between gap-3">
         <span className="font-heading text-base font-semibold">Second floor</span>
-        <span className="text-[13px] text-white/85">Example</span>
+        <span className={cn("text-[13px]", quiet)}>Example</span>
       </figcaption>
       <p className="mt-1 font-heading text-3xl leading-tight">
         {occupied} of {total} beds occupied today
@@ -58,15 +68,17 @@ export function FloorBoard({ className }: { className?: string }) {
       <ul className="mt-4 grid gap-2">
         {FLOOR.map(({ room, beds }) => (
           <li key={room} className="flex items-center gap-3">
-            <span className="w-12 text-[13px] text-white/85 tabular-nums">Room {room}</span>
+            <span className={cn("shrink-0 text-[13px] whitespace-nowrap tabular-nums", quiet)}>
+              Room {room}
+            </span>
             <ul className="grid flex-1 grid-cols-4 gap-1.5">
               {beds.map((state, index) => {
-                const { Icon, className: tone, label } = bedStateStyle(state);
+                const { Icon, className: tileTone, label } = bedStateStyle(state);
                 return (
                   <li
                     key={index}
                     aria-label={`Bed ${room}-${"ABCD"[index]}: ${label}`}
-                    className={cn("flex h-8 items-center justify-center rounded-lg", tone)}
+                    className={cn("flex h-8 items-center justify-center rounded-lg", tileTone)}
                   >
                     <Icon aria-hidden="true" className="size-4" />
                   </li>
@@ -76,7 +88,12 @@ export function FloorBoard({ className }: { className?: string }) {
           </li>
         ))}
       </ul>
-      <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-white/90">
+      <ul
+        className={cn(
+          "mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px]",
+          tone === "dark" ? "text-white/90" : "text-[var(--ld-muted)]",
+        )}
+      >
         {LEGEND.map((state) => {
           const { Icon, label } = bedStateStyle(state);
           return (

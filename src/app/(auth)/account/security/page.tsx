@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DisableMfaForm } from "@/components/auth/disable-mfa-form";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { signInPath } from "@/lib/next-path";
 import { deviceLabel } from "@/lib/device";
@@ -46,13 +47,20 @@ export default async function AccountSecurityPage() {
       <AuthPlain />
       <AuthHeading title="Account security">Signed in as {current.user.email}.</AuthHeading>
 
-      <section aria-labelledby="mfa-heading" className="mt-8 flex flex-col gap-4">
-        <h2 id="mfa-heading" className="font-heading text-xl font-semibold">
+      <section
+        aria-labelledby="mfa-heading"
+        className="mt-8 flex flex-col gap-3 rounded-panel border border-border bg-background p-4"
+      >
+        <h2
+          id="mfa-heading"
+          className="flex items-center justify-between gap-3 font-heading text-xl font-semibold"
+        >
           Two-step sign-in
+          <Badge variant={mfa.enabled ? "default" : "outline"}>{mfa.enabled ? "On" : "Off"}</Badge>
         </h2>
         {mfa.enabled ? (
           <>
-            <p>On: signing in asks for a code from your authenticator app or a backup code.</p>
+            <p>Signing in asks for a code from your authenticator app or a backup code.</p>
             {mfa.required ? (
               <p className="text-sm text-muted-foreground">
                 Your role requires two-step sign-in, so it can&apos;t be turned off.
@@ -63,12 +71,12 @@ export default async function AccountSecurityPage() {
           </>
         ) : demo ? (
           <p>
-            Off. This is a shared demo account, so two-step sign-in and the password can&apos;t be
+            This is a shared demo account, so two-step sign-in and the password can&apos;t be
             changed here.
           </p>
         ) : (
           <>
-            <p>Off: signing in asks only for your password.</p>
+            <p>Signing in asks only for your password.</p>
             <Link
               href={`/account/security/setup?next=${encodeURIComponent(PAGE)}`}
               className="text-primary underline underline-offset-4"
@@ -83,28 +91,34 @@ export default async function AccountSecurityPage() {
         <h2 id="sessions-heading" className="font-heading text-xl font-semibold">
           Where you are signed in
         </h2>
-        <ul className="flex flex-col gap-3">
+        {/* One bordered list, one row a session: the device and its dates on the left, the
+            button on the right at one position in every row. */}
+        <ul className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-background">
           {sessions.map((session) => {
             const isCurrent = session.id === current.session.id;
             const label = deviceLabel(session.userAgent);
             return (
               <li
                 key={session.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-panel border bg-card p-4"
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
               >
-                <div className="flex flex-col gap-1">
-                  <p className="font-medium">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
                     {label}
-                    {isCurrent ? (
-                      <span className="ml-2 text-sm text-muted-foreground">(this device)</span>
-                    ) : null}
+                    {isCurrent ? <Badge variant="secondary">This device</Badge> : null}
                   </p>
-                  <p className="text-sm text-muted-foreground">
-                    Last active {when.format(session.lastSeenAt)}, signed in{" "}
-                    {when.format(session.createdAt)}
-                  </p>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                    <dt>Last active</dt>
+                    <dd className="whitespace-nowrap tabular-nums">
+                      {when.format(session.lastSeenAt)}
+                    </dd>
+                    <dt>Signed in</dt>
+                    <dd className="whitespace-nowrap tabular-nums">
+                      {when.format(session.createdAt)}
+                    </dd>
+                  </dl>
                 </div>
-                <form action={endSessionAction}>
+                <form action={endSessionAction} className="shrink-0">
                   <input type="hidden" name="sessionId" value={session.id} />
                   <Button
                     type="submit"

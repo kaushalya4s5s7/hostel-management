@@ -110,14 +110,19 @@ export function DayCarousel({ slides }: { slides: readonly DaySlide[] }) {
             role="group"
             aria-roledescription="slide"
             aria-label={`${position + 1} of ${slides.length}: ${slide.role}`}
-            className="ld-slide flex flex-col"
+            className="ld-slide flex flex-col overflow-hidden rounded-[24px] border border-[var(--ld-line)] bg-[var(--ld-bg)]"
           >
-            <div className="flex min-h-[20rem] items-center justify-center overflow-hidden rounded-[28px] bg-[var(--ld-mint)] p-4 text-[var(--ld-mint-fg)] sm:p-6">
+            {/* One fixed height for every panel, so the text below starts on one line. */}
+            <div className="flex h-[26rem] items-center justify-center border-b border-[var(--ld-line)] bg-[var(--ld-mint)] p-5 text-[var(--ld-mint-fg)]">
               {slide.panel}
             </div>
-            <p className="mt-5 text-sm font-medium text-[var(--ld-muted)]">{slide.role}</p>
-            <h3 className="mt-1 font-heading text-2xl leading-snug font-semibold">{slide.title}</h3>
-            <p className="mt-2 text-base leading-relaxed text-[var(--ld-muted)]">{slide.text}</p>
+            <div className="flex flex-1 flex-col p-6">
+              <p className="text-sm font-medium text-[var(--ld-muted)]">{slide.role}</p>
+              <h3 className="mt-1.5 font-heading text-2xl leading-snug font-semibold">
+                {slide.title}
+              </h3>
+              <p className="mt-2 text-base leading-relaxed text-[var(--ld-muted)]">{slide.text}</p>
+            </div>
           </article>
         ))}
       </div>
