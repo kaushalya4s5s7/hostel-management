@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { ID_DOC_TYPE_LABELS, ID_DOC_TYPES } from "@/lib/residents";
+import Link from "next/link";
 import type { Result } from "@/server/errors";
 import { TextField } from "@/components/auth/text-field";
 import {
@@ -13,6 +14,21 @@ import {
 } from "@/components/inventory/form-kit";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+
+export interface DuplicateView {
+  id: string;
+  fullName: string;
+  maskedPhone: string;
+  status: string;
+}
+
+/** A normal result, or the duplicate review of `createResident` (F4.4). */
+export type SubmitResult =
+  | Result<{ residentId: string }>
+  | {
+      ok: false;
+      error: { code: "POSSIBLE_DUPLICATE"; message: string; candidates: DuplicateView[] };
+    };
 
 export interface ResidentFormValues {
   fullName: string;
@@ -61,23 +77,25 @@ export function ResidentForm({
   properties: readonly { id: string; name: string }[];
   idLast4?: string | null;
   readOnly?: boolean;
-  submit: (input: Record<string, unknown>) => Promise<Result<{ residentId: string }>>;
+  submit: (input: Record<string, unknown>) => Promise<SubmitResult>;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [duplicates, setDuplicates] = useState<DuplicateView[]>([]);
   const [pending, startTransition] = useTransition();
   const set = (key: keyof ResidentFormValues) => (event: { target: { value: string } }) =>
     setValues((current) => ({ ...current, [key]: event.target.value }));
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>, confirmDuplicate = false) {
     event.preventDefault();
     if (pending || readOnly) return;
     startTransition(async () => {
       const result = await submit({
         orgSlug,
         ...(residentId ? { residentId } : {}),
+        ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
         ...values,
       });
       if (result.ok) {
@@ -87,14 +105,60 @@ export function ResidentForm({
         else router.push(`/o/${orgSlug}/residents/${result.data.residentId}`);
         return;
       }
-      setErrors(messagesOf(result));
+      if (result.error.code === "POSSIBLE_DUPLICATE" && "candidates" in result.error) {
+        setErrors({});
+        setDuplicates(result.error.candidates);
+        return;
+      }
+      setDuplicates([]);
+      setErrors(messagesOf(result as Extract<Result<unknown>, { ok: false }>));
       focusFirstProblem(formRef.current);
     });
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex max-w-2xl flex-col gap-6">
+    <form
+      ref={formRef}
+      onSubmit={(event) => onSubmit(event)}
+      noValidate
+      className="flex max-w-2xl flex-col gap-6"
+    >
       <FormAlert message={errors._form} />
+      {duplicates.length > 0 ? (
+        <section
+          role="alert"
+          aria-labelledby="duplicates-title"
+          className="rounded-lg border border-destructive/40 bg-card p-4"
+        >
+          <h2 id="duplicates-title" className="font-medium">
+            This may be someone already registered
+          </h2>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {duplicates.map((candidate) => (
+              <li key={candidate.id}>
+                <Link
+                  href={`/o/${orgSlug}/residents/${candidate.id}`}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {candidate.fullName}
+                </Link>{" "}
+                <span className="text-muted-foreground">
+                  · {candidate.maskedPhone} · {candidate.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending}
+            className="mt-3"
+            onClick={(event) => onSubmit(event as unknown as FormEvent<HTMLFormElement>, true)}
+          >
+            Create anyway
+          </Button>
+        </section>
+      ) : null}
       <fieldset disabled={readOnly} className="flex flex-col gap-5">
         <legend className="sr-only">Resident</legend>
         <TextField

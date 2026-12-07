@@ -17,6 +17,7 @@ import { withTenant } from "../db/tenant";
 import { env } from "../env";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
+import { findDuplicates, PossibleDuplicateError } from "./duplicates";
 import {
   authorizeStaff,
   idField,
@@ -157,7 +158,8 @@ async function checkPreferredProperty(
  * `createResident` (`resident.manage`, AC1, AC3): validates, normalises (phone to E.164, email
  * lower case, name key), refuses a possible duplicate in this organisation with the candidates
  * unless `confirmDuplicate`, and keeps only the last 4 of the ID. Audited as
- * `resident.created` (and `resident.duplicate_confirmed` when the user went ahead).
+ * `resident.created`, or `resident.duplicate_confirmed` when the user went ahead past a warning
+ * (the one audit row of that creation).
  */
 export async function createResident(
   ctx: AuthzCtx,
@@ -175,17 +177,31 @@ export async function createResident(
     async (tx) => {
       await checkPreferredProperty(tx, ctx, input.preferredPropertyId);
       const values = valuesOf(input);
+      const candidates = await findDuplicates(tx, ctx.orgId, {
+        phone: values.phoneE164,
+        email: values.email,
+        nameNormalized: values.nameNormalized,
+        idDocLast4: values.idDocLast4,
+      });
+      if (candidates.length > 0 && !input.confirmDuplicate) {
+        throw new PossibleDuplicateError(candidates);
+      }
       const [row] = await tx
         .insert(residents)
         .values({ orgId: ctx.orgId, ...values })
         .returning();
+      // One audit row per mutation (invariant 6): a confirmed duplicate is the same creation,
+      // recorded under its own action with the candidates the user saw.
       await recordAudit(tx, {
         orgId: ctx.orgId,
         actor: { userId: ctx.userId, role: ctx.role },
-        action: "resident.created",
+        action: candidates.length > 0 ? "resident.duplicate_confirmed" : "resident.created",
         entity: { type: "resident", id: row!.id },
         propertyId: row!.preferredPropertyId,
-        after: snapshotOf(row!),
+        after: {
+          ...snapshotOf(row!),
+          ...(candidates.length > 0 ? { candidateIds: candidates.map((c) => c.id) } : {}),
+        },
       });
       return { residentId: row!.id };
     },

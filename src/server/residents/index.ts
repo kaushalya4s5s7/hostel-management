@@ -15,3 +15,4 @@ export {
   type ResidentSummary,
   type TimelineEntry,
 } from "./residents";
+export { PossibleDuplicateError, type DuplicateCandidate } from "./duplicates";

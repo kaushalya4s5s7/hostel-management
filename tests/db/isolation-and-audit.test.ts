@@ -1064,6 +1064,21 @@ const AUDIT_CASES: AuditCase[] = [
       return [ownerRow(org, "resident", residentId)];
     },
   },
+  {
+    action: "resident.duplicate_confirmed",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await createResident(owner, { fullName: "Audit Twin", phone: "9000000011" }, residentDeps);
+      request.id = nextRequestId();
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Twin", phone: "9000000011", confirmDuplicate: true },
+        residentDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
   // --- end track A ---
 ];
 

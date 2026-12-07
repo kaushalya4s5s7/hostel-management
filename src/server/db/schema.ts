@@ -719,6 +719,10 @@ export const residents = pgTable(
       .where(sql`${table.userId} is not null`),
     index("residents_org_created_idx").on(table.orgId, table.createdAt),
     index("residents_org_property_idx").on(table.orgId, table.preferredPropertyId),
+    // Duplicate review inside the organisation (F4.4, doc 04 §4.2.3).
+    index("residents_org_phone_idx").on(table.orgId, table.phoneE164),
+    index("residents_org_email_idx").on(table.orgId, table.email),
+    index("residents_org_name_last4_idx").on(table.orgId, table.nameNormalized, table.idDocLast4),
     check("residents_name_not_blank", sql`length(btrim(${table.fullName})) > 0`),
     check("residents_phone_e164", sql`${table.phoneE164} ~ '^[+][1-9][0-9]{7,14}$'`),
     check(
