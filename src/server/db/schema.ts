@@ -2889,6 +2889,45 @@ export const settlementDeductions = pgTable(
     check("settlement_deductions_category_valid", oneOf(table.category, DEDUCTION_CATEGORY_VALUES)),
   ],
 );
+export const REFUND_METHOD_VALUES = ["cash", "bank_transfer", "upi"] as const;
+
+/**
+ * The one refund of a settlement (F10 AC, ADR-008): `UNIQUE(settlement_id)` is what prevents a
+ * duplicate. A record only, never changed or deleted (trigger and grants in the custom migration
+ * `checkout_refunds_constraints`, which also holds RLS and the settlement foreign key).
+ */
+export const refunds = pgTable(
+  "refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    settlementId: uuid("settlement_id").notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    method: text("method", { enum: REFUND_METHOD_VALUES }).notNull(),
+    reference: text("reference"),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .references(() => user.id),
+    recordedRole: text("recorded_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    ledgerTransactionId: uuid("ledger_transaction_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "refunds_settlement_fk",
+      columns: [table.settlementId, table.orgId],
+      foreignColumns: [settlements.id, settlements.orgId],
+    }),
+    unique("refunds_settlement_unique").on(table.settlementId),
+    unique("refunds_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    check("refunds_amount_positive", sql`${table.amountPaise} > 0`),
+    check("refunds_method_valid", oneOf(table.method, REFUND_METHOD_VALUES)),
+  ],
+);
 /* ===== end checkout-and-settlement ===== */
 
 /* ===== feature 12 (bulk-import): batches and rows (appended; see docs/plans/PARALLEL.md) ===== */

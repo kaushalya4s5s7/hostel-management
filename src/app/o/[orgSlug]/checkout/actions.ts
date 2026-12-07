@@ -12,6 +12,9 @@ import {
   approveSettlementSchema,
   prepareSettlement,
   prepareSettlementSchema,
+  recordRefund,
+  recordRefundSchema,
+  type RecordedRefund,
   returnSettlement,
   returnSettlementSchema,
   submitSettlement,
@@ -143,4 +146,17 @@ const approve = action(approveSettlementSchema.extend({ orgSlug }), async ({ org
  */
 export async function approveSettlementAction(input: unknown): Promise<Result<ApprovedSettlement>> {
   return approve(input);
+}
+
+const refund = action(recordRefundSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  recordRefund(await getCtx(orgSlug), input),
+);
+
+/**
+ * `recordRefund`: `NOT_APPROVED`, `ALREADY_REFUNDED`, `REFUND_EXCEEDS_BALANCE`, `VALIDATION_FAILED`,
+ * `FORBIDDEN`, `NOT_FOUND`, `ORG_READ_ONLY`. A retry with the same `idempotencyKey` returns the
+ * first refund.
+ */
+export async function recordRefundAction(input: unknown): Promise<Result<RecordedRefund>> {
+  return refund(input);
 }

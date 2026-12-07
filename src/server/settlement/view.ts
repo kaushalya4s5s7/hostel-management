@@ -16,6 +16,7 @@ import {
   notices,
   properties,
   residents,
+  refunds,
   settlementDeductions,
   settlements,
   stays,
@@ -65,6 +66,8 @@ export interface SettlementView {
   returnReason: string | null;
   approvedAt: Date | null;
   approvedByUserId: string | null;
+  /** The recorded refund, once there is one. */
+  refund: { amountPaise: number; method: string; paidOn: string; reference: string | null } | null;
 }
 
 /** The settlement row, its deductions, the figures and the shortfall suggestion. */
@@ -152,6 +155,16 @@ export async function viewOf(
       .orderBy(asc(documents.createdAt), asc(documents.id));
   }
 
+  const [refund] = await tx
+    .select({
+      amountPaise: refunds.amountPaise,
+      method: refunds.method,
+      paidOn: refunds.paidOn,
+      reference: refunds.reference,
+    })
+    .from(refunds)
+    .where(and(eq(refunds.settlementId, row.id), eq(refunds.orgId, orgId)));
+
   return {
     id: row.id,
     stayId: row.stayId,
@@ -187,6 +200,7 @@ export async function viewOf(
     returnReason: row.returnReason,
     approvedAt: row.approvedAt,
     approvedByUserId: row.approvedBy,
+    refund: refund ?? null,
   };
 }
 
@@ -356,6 +370,24 @@ export async function waitingForApproval(
             scopeOf(ctx),
             eq(settlements.status, "pending_approval"),
           ),
+        );
+      return row?.total ?? 0;
+    },
+    deps.database ?? db(),
+  );
+}
+
+/** Settlements approved and waiting for their refund (the Checkout tile). */
+export async function refundsToRecord(ctx: AuthzCtx, deps: SettlementDeps = {}): Promise<number> {
+  if (authorize(ctx, "checkout.view") !== "all") throw forbidden();
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const [row] = await tx
+        .select({ total: count() })
+        .from(settlements)
+        .where(
+          and(eq(settlements.orgId, ctx.orgId), scopeOf(ctx), eq(settlements.status, "approved")),
         );
       return row?.total ?? 0;
     },

@@ -117,6 +117,14 @@ export default async function PortalCheckoutPage() {
               ))}
             </ul>
           ) : null}
+          {settlement.refund ? (
+            <p className="mt-4 text-sm">
+              Refund recorded: <strong>{formatPaise(settlement.refund.amountPaise)}</strong> (
+              {settlement.refund.method.replace("_", " ")}, paid{" "}
+              {formatDay(settlement.refund.paidOn)}
+              ).
+            </p>
+          ) : null}
           {settlement.disputeReason ? (
             <p className="mt-4 text-sm break-words">Your dispute: {settlement.disputeReason}</p>
           ) : null}

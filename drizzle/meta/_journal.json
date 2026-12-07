@@ -498,6 +498,20 @@
       "when": 1796624428665,
       "tag": "0076_bulk_import_opening_balances",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796624431665,
+      "tag": "0079_checkout_refunds",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796624432665,
+      "tag": "0080_checkout_refunds_constraints",
+      "breakpoints": true
     }
   ]
 }

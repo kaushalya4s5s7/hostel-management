@@ -113,4 +113,30 @@ export const SETTLEMENT_EXPORT: readonly ExportEntry[] = [
         "description free text is a recorded limit (KD120).",
     },
   },
+  {
+    table: "refunds",
+    file: "refunds.csv",
+    columns: [
+      "id",
+      "org_id",
+      "settlement_id",
+      "amount_paise",
+      "method",
+      "reference",
+      "paid_on",
+      "recorded_by",
+      "recorded_role",
+      "recorded_at",
+      "ledger_transaction_id",
+    ],
+    omit: { idempotency_key: "A retry key: internal, never exported." },
+    orderBy: ["id"],
+    personal: ["reference"],
+    purge: {
+      kind: "retain",
+      reason:
+        "Financial record: a refund is never changed or deleted (trigger and grants). Its " +
+        "payment reference is a recorded limit (KD120).",
+    },
+  },
 ];

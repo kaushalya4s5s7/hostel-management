@@ -17,6 +17,7 @@ import {
   checkoutTiles,
   listNotices,
   listSettlements,
+  refundsToRecord,
   waitingForApproval,
 } from "@/server/settlement";
 import { SETTLEMENT_STATUSES, SETTLEMENT_STATUS_LABELS } from "@/lib/settlement";
@@ -75,9 +76,10 @@ export default async function CheckoutPage({
   const settlementStatus = SETTLEMENT_STATUSES.find(
     (value) => value === text(query.settlementStatus),
   );
-  const [tiles, waiting, settlementList, list] = await Promise.all([
+  const [tiles, waiting, toRefund, settlementList, list] = await Promise.all([
     orNotFound(checkoutTiles(ctx)),
     orNotFound(waitingForApproval(ctx)),
+    orNotFound(refundsToRecord(ctx)),
     orNotFound(
       listSettlements(ctx, {
         propertyId: properties.find((p) => p.id === text(query.property))?.id,
@@ -104,10 +106,11 @@ export default async function CheckoutPage({
         subtitle={`Notices to leave at ${ctx.orgName}. Record a notice from the resident's page.`}
       />
 
-      <section aria-label="Overview" className="grid gap-4 sm:grid-cols-3">
+      <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Active notices" value={tiles.activeNotices} />
         <StatTile label="Exits due in 7 days" value={tiles.exitsDue} />
         <StatTile label="Waiting for approval" value={waiting} />
+        <StatTile label="Refunds to record" value={toRefund} />
       </section>
 
       <section aria-labelledby="notices">

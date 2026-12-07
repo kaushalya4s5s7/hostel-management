@@ -11,6 +11,7 @@ import { getPageCtx, roleAllows } from "@/server/identity";
 import { env } from "@/server/env";
 import { settlementForStay, stayCheckout } from "@/server/settlement";
 import { orNotFound } from "../../properties/page-guard";
+import { RecordRefund } from "@/components/checkout/record-refund";
 import { SettlementActions } from "@/components/checkout/settlement-actions";
 import { SettlementEditor } from "@/components/checkout/settlement-editor";
 import { SETTLEMENT_STATUS_LABELS, EDITABLE_STATUSES } from "@/lib/settlement";
@@ -19,6 +20,7 @@ import {
   approveSettlementAction,
   confirmSettlementEvidenceUploadAction,
   prepareSettlementAction,
+  recordRefundAction,
   requestSettlementEvidenceUploadAction,
   returnSettlementAction,
   submitSettlementAction,
@@ -183,6 +185,22 @@ export default async function StayCheckoutPage({
                 </dl>
                 {settlement.disputeReason ? (
                   <p className="break-words">Resident&apos;s dispute: {settlement.disputeReason}</p>
+                ) : null}
+                {settlement.refund ? (
+                  <p>
+                    Refund of <strong>{formatPaise(settlement.refund.amountPaise)}</strong> recorded
+                    ({settlement.refund.method.replace("_", " ")}, paid{" "}
+                    {formatDay(settlement.refund.paidOn)}).
+                  </p>
+                ) : null}
+                {settlement.status === "approved" && roleAllows(ctx.role, "settlement.refund") ? (
+                  <RecordRefund
+                    orgSlug={ctx.orgSlug}
+                    settlementId={settlement.id}
+                    refundablePaise={settlement.figures.R}
+                    today={view.today}
+                    submit={recordRefundAction}
+                  />
                 ) : null}
                 {settlement.returnReason && settlement.status === "returned" ? (
                   <p className="break-words">Returned: {settlement.returnReason}</p>
