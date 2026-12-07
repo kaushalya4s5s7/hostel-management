@@ -6,15 +6,21 @@ item by removing it here and noting the commit in the feature's progress.md.
 
 ## Pick up here (in order)
 
-1. **Deploy `integration` to `main`** (the human's go): it carries migrations 0077 to 0083, the
-   demo reset route and the storage check of `/api/ready`. Then `scripts/smoke.sh <url>` must
-   print `smoke: GREEN` (today it is RED only on those three undeployed items).
-2. **Feature `release`** (`python3 scripts/plan.py next docs/plans/release`): tickets 02 and 03
+**Phase 1 is complete** (2026-12-08): all 19 product features are on `main` (`81c3fe1`),
+deployed by Amplify, with `scripts/verify.sh`, the 84 end-to-end tests and `scripts/smoke.sh`
+on the live URL all green. What is left is operations, not product:
+
+1. **Feature `release`** (`python3 scripts/plan.py next docs/plans/release`): tickets 02 and 03
    create AWS resources R1 to R11 and changes C1 to C5; each is shown to the human with its
-   template and monthly cost and created only on their approval. The trigger Lambda's code is
-   ready (`infra/lambda/jobs-trigger.ts`).
-3. Ticket 05 (live end-to-end suite) and 06 (reviews, `v1.0.0`) need the deploy and tickets 02
-   and 03.
+   template and monthly cost and created only on their approval (the account has no credits:
+   only the free ones are worth creating). The trigger Lambda's code is ready
+   (`infra/lambda/jobs-trigger.ts`).
+2. Ticket 05 (live end-to-end suite) and 06 (reviews, `v1.0.0`) follow tickets 02 and 03.
+3. SES is still in the sandbox (`ProductionAccessEnabled` false, 200 mails a day): mail reaches
+   only verified addresses, so a new sign-up cannot verify its email. The demo buttons need no
+   mail.
+4. CI: `tests/db/board.test.ts` (1,000 beds under 300 ms) took 429 ms once on a GitHub runner
+   and failed the `integration` run of `81c3fe1`, while the same commit passed on `main`.
 
 ## Deferred by design (each has a trigger)
 

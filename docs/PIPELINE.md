@@ -39,3 +39,4 @@ Grilling complete; design approved.
 | 2026-12-06 | Grilling: Q1 ADR-002 public TLS RDS accepted; Q2 ADR-004 strict NIST password policy accepted; Q3 ADR-005 RLS in Phase 1 accepted; Q4 ADR-009 simulated + Razorpay test accepted; Q5 interpretations and thresholds confirmed |
 | 2026-12-06 | Design approved; all ADRs Accepted. Phase 0: harness ported to TypeScript (hooks, verify, plan, check_docs, pre-commit, judges); verify GREEN; sensors proven |
 | 2026-12-06 | `foundation` spec approved; 11 tickets planned; repository stays private for now (human) |
+| 2026-12-08 | **Phase 1 complete:** all 19 product features on `main` (`81c3fe1`) and deployed; 113 of 117 tickets resolved; verify, 84 end-to-end tests and the live smoke check green. Left: `release` tickets 02, 03, 05, 06 (operations, human-gated AWS resources) |

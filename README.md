@@ -23,10 +23,14 @@ maintenance, communication and checkout, with a mobile-first resident portal.
 
 </div>
 
-> **Status (7 December 2026):** 113 of 117 tickets resolved. All 19 product features of Phase 1
-> (FR-01 to FR-17 of the [PRD](docs/product/PRD.md)) are built; of the six release tickets, the
-> demo reset and this README's checks are done and the AWS operations resources, the live
-> end-to-end run and the final reviews are left. [Try the demo](#try-the-demo) without an account.
+> **Status (8 December 2026): Phase 1 is complete and live.** All 19 product features (FR-01 to
+> FR-17 of the [PRD](docs/product/PRD.md)) are built, merged to `main` and deployed: 113 tickets
+> resolved, 1,826 Vitest cases against real Postgres and 84 Playwright end-to-end tests green,
+> and `scripts/smoke.sh` green on the live URL. Four operations tickets of the `release` feature
+> are left for after Phase 1 (AWS scheduler, alarms and backups; edge firewall; the live
+> end-to-end run; the final reviews and `v1.0.0` tag): they add no product behaviour and each
+> AWS resource waits for the account owner's approval. [Try the demo](#try-the-demo) without an
+> account.
 
 ## Contents
 
