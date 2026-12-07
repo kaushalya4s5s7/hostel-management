@@ -5,7 +5,15 @@ import { safeNextPath } from "@/lib/next-path";
 import { DEMO_ROLES, demoModeEnabled } from "@/server/identity";
 import { rememberPendingVerificationAction } from "../pending-email-actions";
 
-export const metadata: Metadata = { title: "Sign in" };
+/**
+ * `next` can carry an invitation link (`/sign-in?next=/invite/<token>`): no referrer leaves
+ * this page with it, and search engines must not index it (TD22, as `/invite/[token]`).
+ */
+export const metadata: Metadata = {
+  title: "Sign in",
+  referrer: "no-referrer",
+  robots: { index: false, follow: false },
+};
 
 const NOTICES: Record<string, string> = {
   reset:

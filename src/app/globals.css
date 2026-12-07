@@ -19,6 +19,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -63,6 +64,7 @@
   --popover-foreground: #1b2430;
   --primary: #0f6e74;
   --primary-foreground: #ffffff;
+  --primary-hover: #0b5a5f; /* 7.9:1 with the foreground (TD20: primary/80 was 4.06:1) */
   --secondary: #e8ecf1;
   --secondary-foreground: #1b2430;
   --muted: #eef1f4;
@@ -97,6 +99,7 @@
   --popover-foreground: #e6eaf0;
   --primary: #3fb5ba;
   --primary-foreground: #0a1e20;
+  --primary-hover: #5cc6ca; /* 8.5:1 with the foreground */
   --secondary: #222c38;
   --secondary-foreground: #e6eaf0;
   --muted: #1c2530;

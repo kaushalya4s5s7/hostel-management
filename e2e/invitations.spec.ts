@@ -38,9 +38,6 @@ async function invite(page: Page, slug: string, email: string, role: string) {
 }
 
 async function seriousViolations(page: Page) {
-  // Not over a just-clicked button: the primary button's hover shade is checked separately
-  // (it is below 4.5:1 with white text, a design-token issue outside this ticket).
-  await page.mouse.move(0, 0);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

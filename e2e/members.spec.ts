@@ -47,7 +47,6 @@ async function person(
 }
 
 async function seriousViolations(page: Page) {
-  await page.mouse.move(0, 0);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
