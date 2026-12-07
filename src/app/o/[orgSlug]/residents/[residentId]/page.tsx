@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BedPanel } from "@/components/allocation/bed-panel";
+import { ResidentBilling } from "@/components/billing/resident-billing";
 import { StayHistory } from "@/components/allocation/stay-history";
 import { InviteResident } from "@/components/residents/invite-resident";
 import { DocumentsPanel } from "@/components/residents/documents-panel";
@@ -137,6 +138,10 @@ export default async function ResidentPage({
       ) : null}
 
       <StayHistory stays={stays} />
+
+      {roleAllows(ctx.role, "ledger.view") ? (
+        <ResidentBilling orgSlug={ctx.orgSlug} residentId={resident.id} />
+      ) : null}
 
       <section aria-labelledby="profile" className="mt-8">
         <h2 id="profile" className="sr-only">

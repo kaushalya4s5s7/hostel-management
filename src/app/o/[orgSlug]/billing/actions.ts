@@ -3,15 +3,26 @@
 import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import {
+  addStayCharge,
+  archiveChargeTemplate,
+  archiveChargeTemplateSchema,
   continueCycleRun,
+  endStayCharge,
+  endStayChargeSchema,
   getRun,
+  issueAdhocInvoice,
+  issueAdhocInvoiceSchema,
   previewCycleRun,
   runIdSchema,
   setBillingSettings,
   setBillingSettingsSchema,
   startCycleRun,
   startCycleRunSchema,
+  upsertChargeTemplate,
+  type AddedStayCharge,
   type BillingSettingsChange,
+  type IssuedAdhoc,
+  type SavedTemplate,
   type RunPreview,
   type RunView,
   type StartedRun,
@@ -85,4 +96,71 @@ export async function setBillingSettingsAction(
   input: unknown,
 ): Promise<Result<BillingSettingsChange>> {
   return settings(input);
+}
+
+// The charge schemas are unions (a template or custom fields); the shape is checked here by the
+// organisation slug alone and the service applies the real schema, whose errors come back as
+// field errors.
+const anyInput = z.looseObject({ orgSlug });
+
+const saveTemplate = action(anyInput, async ({ orgSlug, ...input }) =>
+  upsertChargeTemplate(await getCtx(orgSlug), input as never),
+);
+
+/**
+ * `upsertChargeTemplate` (`billing.configure`): creates (`propertyId`) or changes
+ * (`templateId`) a template. Errors `VALIDATION_FAILED`, `NAME_TAKEN` (an active template of the
+ * property has that name), `NOT_FOUND`, `INVALID_TRANSITION` (archived template or property).
+ */
+export async function upsertChargeTemplateAction(input: unknown): Promise<Result<SavedTemplate>> {
+  return saveTemplate(input);
+}
+
+const archiveTemplate = action(
+  archiveChargeTemplateSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => archiveChargeTemplate(await getCtx(orgSlug), input),
+);
+
+/** `archiveChargeTemplate` (`billing.configure`): already archived → `INVALID_TRANSITION`. */
+export async function archiveChargeTemplateAction(
+  input: unknown,
+): Promise<Result<{ templateId: string }>> {
+  return archiveTemplate(input);
+}
+
+const addCharge = action(anyInput, async ({ orgSlug, ...input }) =>
+  addStayCharge(await getCtx(orgSlug), input as never),
+);
+
+/**
+ * `addStayCharge` (`billing.configure`): errors `VALIDATION_FAILED` (amount, dates, a start
+ * before the stay), `INVALID_TRANSITION` (a hold, an ended stay, an archived template),
+ * `NOT_FOUND`. A retry with the same `idempotencyKey` returns the first charge.
+ */
+export async function addStayChargeAction(input: unknown): Promise<Result<AddedStayCharge>> {
+  return addCharge(input);
+}
+
+const endCharge = action(endStayChargeSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  endStayCharge(await getCtx(orgSlug), input),
+);
+
+/** `endStayCharge` (`billing.configure`): a charge that already ended → `INVALID_TRANSITION`. */
+export async function endStayChargeAction(
+  input: unknown,
+): Promise<Result<{ stayChargeId: string }>> {
+  return endCharge(input);
+}
+
+const adhoc = action(issueAdhocInvoiceSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  issueAdhocInvoice(await getCtx(orgSlug), input),
+);
+
+/**
+ * `issueAdhocInvoice` (`billing.invoice`): errors `VALIDATION_FAILED` (a negative total, a past
+ * due date, 0 or more than 20 lines, a resident with no checked-in stay in the property),
+ * `NOT_FOUND`. A retry with the same `idempotencyKey` returns the first invoice.
+ */
+export async function issueAdhocInvoiceAction(input: unknown): Promise<Result<IssuedAdhoc>> {
+  return adhoc(input);
 }

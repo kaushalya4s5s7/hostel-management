@@ -134,6 +134,54 @@ export async function lockResidents(
      order by id for update`);
 }
 
+/**
+ * The recurring charges of each stay's chain (spec F7.2): the stay's own and those of the stays
+ * it continues by transfer (`previous_stay_id`), in the order they were made (the order the
+ * discount cap cuts in). One recursive query for the whole chunk.
+ */
+async function loadCharges(
+  tx: Transaction,
+  orgId: string,
+  stayIds: readonly string[],
+): Promise<Map<string, ChargeInput[]>> {
+  const charges = new Map<string, ChargeInput[]>();
+  if (stayIds.length === 0) return charges;
+  const { rows } = await tx.execute<{
+    stay_id: string;
+    id: string;
+    kind: ChargeInput["kind"];
+    description: string;
+    monthly_paise: string;
+    effective_from: string;
+    effective_to: string | null;
+  }>(sql`
+    with recursive chain(stay_id, ancestor_id, previous_id) as (
+      select id, id, previous_stay_id from stays
+       where org_id = ${orgId} and ${inList(sql`id::text`, stayIds)}
+      union all
+      select c.stay_id, s.id, s.previous_stay_id
+        from chain c join stays s on s.id = c.previous_id and s.org_id = ${orgId}
+    )
+    select c.stay_id, sc.id, sc.kind, sc.description, sc.monthly_paise::text,
+           sc.effective_from::text, sc.effective_to::text
+      from chain c
+      join stay_charges sc on sc.stay_id = c.ancestor_id and sc.org_id = ${orgId}
+     order by c.stay_id, sc.created_at, sc.id`);
+  for (const row of rows) {
+    const list = charges.get(row.stay_id) ?? [];
+    list.push({
+      id: row.id,
+      kind: row.kind,
+      description: row.description,
+      monthlyPaise: Number(row.monthly_paise),
+      effectiveFrom: row.effective_from,
+      effectiveTo: row.effective_to,
+    });
+    charges.set(row.stay_id, list);
+  }
+  return charges;
+}
+
 /** Everything a chunk's plan needs, in a handful of grouped queries (never one per stay). */
 export async function loadChunk(
   tx: Transaction,
@@ -215,7 +263,7 @@ export async function loadChunk(
     stays,
     invoiced: new Set(existing.rows.map((row) => row.resident_id)),
     deposited: new Set(deposits.rows.map((row) => row.stay_id)),
-    charges: new Map(),
+    charges: await loadCharges(tx, orgId, stayIds),
   };
 }
 

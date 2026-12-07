@@ -1675,3 +1675,99 @@ export const ledgerEntries = pgTable(
   ],
 );
 /* ===== end feature 5 (billing): core tables ===== */
+
+/* ===== feature 5 (billing): charges (appended; see docs/plans/PARALLEL.md) ===== */
+// billing
+
+export const CHARGE_KIND_VALUES = ["fee", "extra", "discount", "concession"] as const;
+
+/**
+ * A reusable monthly charge of a property (spec F7.2): a fee or extra (positive) or a discount or
+ * concession (stored positive, billed negative). An archived template can't be attached any more;
+ * charges already attached keep running. The name is unique among the active ones.
+ */
+export const chargeTemplates = pgTable(
+  "charge_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: CHARGE_KIND_VALUES }).notNull(),
+    monthlyPaise: bigint("monthly_paise", { mode: "number" }).notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "charge_templates_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("charge_templates_id_org_key").on(table.id, table.orgId),
+    uniqueIndex("charge_templates_active_name_key")
+      .on(table.propertyId, sql`lower(${table.name})`)
+      .where(sql`${table.archivedAt} is null`),
+    index("charge_templates_property_idx").on(table.orgId, table.propertyId),
+    check("charge_templates_kind_valid", oneOf(table.kind, CHARGE_KIND_VALUES)),
+    check("charge_templates_amount_valid", sql`${table.monthlyPaise} > 0`),
+    check("charge_templates_name_length", sql`length(btrim(${table.name})) between 1 and 80`),
+  ],
+);
+
+/**
+ * A recurring monthly charge on a stay with effective dates (spec F7.2): billed like rent, over
+ * the same ranges, clipped to its dates; it follows the stay through a transfer. Never deleted:
+ * ending sets `effective_to`. `idempotency_key` makes a retried add return the first charge.
+ */
+export const stayCharges = pgTable(
+  "stay_charges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    stayId: uuid("stay_id").notNull(),
+    templateId: uuid("template_id"),
+    kind: text("kind", { enum: CHARGE_KIND_VALUES }).notNull(),
+    description: text("description").notNull(),
+    monthlyPaise: bigint("monthly_paise", { mode: "number" }).notNull(),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    // Exclusive: the first day it no longer applies.
+    effectiveTo: date("effective_to", { mode: "string" }),
+    endedBy: text("ended_by").references(() => user.id),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "stay_charges_stay_fk",
+      columns: [table.stayId, table.orgId],
+      foreignColumns: [stays.id, stays.orgId],
+    }),
+    foreignKey({
+      name: "stay_charges_template_fk",
+      columns: [table.templateId, table.orgId],
+      foreignColumns: [chargeTemplates.id, chargeTemplates.orgId],
+    }),
+    unique("stay_charges_id_org_key").on(table.id, table.orgId),
+    unique("stay_charges_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("stay_charges_stay_idx").on(table.orgId, table.stayId),
+    check("stay_charges_kind_valid", oneOf(table.kind, CHARGE_KIND_VALUES)),
+    check("stay_charges_amount_valid", sql`${table.monthlyPaise} > 0`),
+    check(
+      "stay_charges_dates_valid",
+      sql`${table.effectiveTo} is null or ${table.effectiveTo} > ${table.effectiveFrom}`,
+    ),
+    check(
+      "stay_charges_description_length",
+      sql`length(btrim(${table.description})) between 1 and 120`,
+    ),
+  ],
+);
+/* ===== end feature 5 (billing): charges ===== */

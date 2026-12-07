@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
+import { ChargeTemplates } from "@/components/billing/charge-templates";
 import { CycleStartForm } from "@/components/billing/cycle-start-form";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { formatPaise } from "@/lib/money";
-import { listBillingProperties } from "@/server/billing";
+import { listBillingProperties, listChargeTemplates } from "@/server/billing";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { orNotFound } from "../../properties/page-guard";
-import { setBillingSettingsAction } from "../actions";
+import {
+  archiveChargeTemplateAction,
+  setBillingSettingsAction,
+  upsertChargeTemplateAction,
+} from "../actions";
 
 async function sectionCtx(orgSlug: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -37,6 +42,7 @@ export default async function BillingSettingsPage({
   const properties = (await orNotFound(listBillingProperties(ctx))).filter(
     (property) => property.status === "active",
   );
+  const templates = await orNotFound(listChargeTemplates(ctx));
   const base = `/o/${ctx.orgSlug}/billing`;
   return (
     <div className="flex max-w-4xl flex-col gap-8">
@@ -93,6 +99,18 @@ export default async function BillingSettingsPage({
               propertyName={property.name}
               current={property.cycleStartMonth}
               save={setBillingSettingsAction}
+            />
+            <h3 className="mt-2 font-heading text-lg font-semibold">Charge templates</h3>
+            <p className="-mt-2 text-sm text-muted-foreground">
+              Fees, extras, discounts and concessions you attach to a stay, billed every month like
+              rent from the day they start.
+            </p>
+            <ChargeTemplates
+              orgSlug={ctx.orgSlug}
+              propertyId={property.id}
+              templates={templates.filter((template) => template.propertyId === property.id)}
+              save={upsertChargeTemplateAction}
+              archive={archiveChargeTemplateAction}
             />
           </section>
         ))

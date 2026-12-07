@@ -98,8 +98,13 @@ import { createLogger } from "@/server/logger";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 // billing
 import {
+  addStayCharge,
+  archiveChargeTemplate,
   continueCycleRun,
+  endStayCharge,
   getInvoice,
+  issueAdhocInvoice,
+  upsertChargeTemplate,
   getRun,
   listInvoices,
   previewCycleRun,
@@ -448,6 +453,10 @@ interface World {
     // billing: a cycle run with one invoice
     runId: string;
     invoiceId: string;
+    // billing: a charge template and a stay charge
+    templateId: string;
+    stayId: string;
+    stayChargeId: string;
   };
 }
 
@@ -1040,6 +1049,60 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  upsertChargeTemplateAction: {
+    foreignIds: (w) =>
+      upsertChargeTemplate(
+        w.a.ownerCtx,
+        { templateId: w.b.templateId, name: "Sweep", kind: "fee", monthlyPaise: 100 },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  archiveChargeTemplateAction: {
+    foreignIds: (w) =>
+      archiveChargeTemplate(w.a.ownerCtx, { templateId: w.b.templateId }, billingDeps),
+    expected: "NOT_FOUND",
+  },
+  addStayChargeAction: {
+    foreignIds: (w) =>
+      addStayCharge(
+        w.a.ownerCtx,
+        {
+          stayId: w.b.stayId,
+          kind: "fee",
+          description: "Sweep",
+          monthlyPaise: 100,
+          effectiveFrom: "2026-12-20",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  endStayChargeAction: {
+    foreignIds: (w) =>
+      endStayCharge(
+        w.a.ownerCtx,
+        { stayChargeId: w.b.stayChargeId, effectiveTo: "2027-01-01" },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  issueAdhocInvoiceAction: {
+    foreignIds: (w) =>
+      issueAdhocInvoice(
+        w.a.ownerCtx,
+        {
+          residentId: w.b.residentId,
+          propertyId: w.b.propertyId,
+          dueDate: "2026-12-31",
+          lines: [{ kind: "fee", description: "Sweep", amountPaise: 100 }],
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   setBillingSettingsAction: {
     foreignIds: (w) =>
       setBillingSettings(
@@ -1136,6 +1199,16 @@ async function snapshotOf(w: World) {
         .from(schema.billingSettings)
         .where(eq(schema.billingSettings.orgId, orgId))
         .orderBy(asc(schema.billingSettings.propertyId)),
+      chargeTemplates: await tx
+        .select()
+        .from(schema.chargeTemplates)
+        .where(eq(schema.chargeTemplates.orgId, orgId))
+        .orderBy(asc(schema.chargeTemplates.id)),
+      stayCharges: await tx
+        .select()
+        .from(schema.stayCharges)
+        .where(eq(schema.stayCharges.orgId, orgId))
+        .orderBy(asc(schema.stayCharges.id)),
       cycleRuns: await tx
         .select()
         .from(schema.cycleRuns)
@@ -1246,12 +1319,27 @@ describe("tenant isolation of every server action (AC15)", () => {
       { fullName: "Beta Billed", phone: "9876543299", preferredPropertyId: propertyId },
       residentDeps,
     );
-    await placeStay(b, {
+    const billedStay = await placeStay(b, {
       propertyId,
       bedId: room.bedIds[1]!,
       residentId: billedResident.residentId,
       from: "2026-12-01",
     });
+    const { templateId } = await upsertChargeTemplate(
+      bOwner,
+      { propertyId, name: "Beta food plan", kind: "fee", monthlyPaise: 100_000 },
+      billingDeps,
+    );
+    const { stayChargeId } = await addStayCharge(
+      bOwner,
+      {
+        stayId: billedStay.stayId,
+        templateId,
+        effectiveFrom: "2026-12-15",
+        idempotencyKey: randomUUID(),
+      },
+      billingDeps,
+    );
     const { runId } = await runCycle(b, bOwner, propertyId, "2026-12-01", clockOn("2026-12-07"));
     const invoiceId = (await invoicesOf(b))[0]!.id;
     world = {
@@ -1279,6 +1367,9 @@ describe("tenant isolation of every server action (AC15)", () => {
         taskId,
         runId,
         invoiceId,
+        templateId,
+        stayId: billedStay.stayId,
+        stayChargeId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -2311,6 +2402,88 @@ const AUDIT_CASES: AuditCase[] = [
         billingDeps,
       );
       return [ownerRow(site.org, "billing_settings", site.propertyId)];
+    },
+  },
+  {
+    action: "charge_template.saved",
+    run: async () => {
+      const site = await billingSite("audit-tpl", { beds: 1 });
+      request.id = nextRequestId();
+      const { templateId } = await upsertChargeTemplate(
+        site.org.ownerCtx,
+        { propertyId: site.propertyId, name: "Audit fee", kind: "fee", monthlyPaise: 10_000 },
+        billingDeps,
+      );
+      return [ownerRow(site.org, "charge_template", templateId)];
+    },
+  },
+  {
+    action: "charge_template.archived",
+    run: async () => {
+      const site = await billingSite("audit-tpl2", { beds: 1 });
+      const { templateId } = await upsertChargeTemplate(
+        site.org.ownerCtx,
+        { propertyId: site.propertyId, name: "Audit fee", kind: "fee", monthlyPaise: 10_000 },
+        billingDeps,
+      );
+      request.id = nextRequestId();
+      await archiveChargeTemplate(site.org.ownerCtx, { templateId }, billingDeps);
+      return [ownerRow(site.org, "charge_template", templateId)];
+    },
+  },
+  {
+    action: "stay_charge.added",
+    run: async () => {
+      const site = await billingSite("audit-charge", { beds: 1 });
+      const stay = await placeStay(site.org, {
+        propertyId: site.propertyId,
+        bedId: site.bedIds[0]!,
+        from: "2026-12-01",
+      });
+      request.id = nextRequestId();
+      const { stayChargeId } = await addStayCharge(
+        site.org.ownerCtx,
+        {
+          stayId: stay.stayId,
+          kind: "extra",
+          description: "Audit extra",
+          monthlyPaise: 5_000,
+          effectiveFrom: "2026-12-01",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      );
+      return [ownerRow(site.org, "stay_charge", stayChargeId)];
+    },
+  },
+  {
+    action: "stay_charge.ended",
+    run: async () => {
+      const site = await billingSite("audit-charge2", { beds: 1 });
+      const stay = await placeStay(site.org, {
+        propertyId: site.propertyId,
+        bedId: site.bedIds[0]!,
+        from: "2026-12-01",
+      });
+      const { stayChargeId } = await addStayCharge(
+        site.org.ownerCtx,
+        {
+          stayId: stay.stayId,
+          kind: "extra",
+          description: "Audit extra",
+          monthlyPaise: 5_000,
+          effectiveFrom: "2026-12-01",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      );
+      request.id = nextRequestId();
+      await endStayCharge(
+        site.org.ownerCtx,
+        { stayChargeId, effectiveTo: "2027-01-01" },
+        billingDeps,
+      );
+      return [ownerRow(site.org, "stay_charge", stayChargeId)];
     },
   },
   {

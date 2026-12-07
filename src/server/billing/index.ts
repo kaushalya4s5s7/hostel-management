@@ -33,5 +33,35 @@ export {
   setBillingSettingsSchema,
   type BillingSettingsChange,
 } from "./settings";
+export {
+  addStayCharge,
+  addStayChargeSchema,
+  archiveChargeTemplate,
+  archiveChargeTemplateSchema,
+  endStayCharge,
+  endStayChargeSchema,
+  upsertChargeTemplate,
+  upsertChargeTemplateSchema,
+  type AddedStayCharge,
+  type SavedTemplate,
+} from "./charges";
+export {
+  ADHOC_MAX_LINES,
+  issueAdhocInvoice,
+  issueAdhocInvoiceSchema,
+  type IssuedAdhoc,
+} from "./adhoc";
+export {
+  getResidentBilling,
+  listChargeTemplates,
+  residentBillingSchema,
+  searchBillableResidents,
+  searchResidentsSchema,
+  type BillableResident,
+  type BillingStayView,
+  type ResidentBilling,
+  type StayChargeView,
+  type TemplateView,
+} from "./resident";
 export { amountDue } from "./balance";
 export type { BillingDeps } from "./common";

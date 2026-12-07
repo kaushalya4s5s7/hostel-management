@@ -29,6 +29,7 @@ function staffScope(ctx: AuthzCtx, column: SQL = sql`i.property_id`): SQL {
 
 export const listInvoicesSchema = z.strictObject({
   propertyId: z.uuid({ error: "Pick a property from the list." }).optional(),
+  residentId: z.uuid({ error: "Pick a resident from the list." }).optional(),
   periodStart: dateField("the period").optional(),
   kind: z.enum(INVOICE_KIND_VALUES, { error: "Pick a kind from the list." }).optional(),
   status: z.enum(INVOICE_STATUS_VALUES, { error: "Pick a status from the list." }).optional(),
@@ -80,6 +81,7 @@ export async function listInvoices(
       sql`i.org_id = ${ctx.orgId}`,
       scope,
       input.propertyId ? sql`i.property_id = ${input.propertyId}` : sql`true`,
+      input.residentId ? sql`i.resident_id = ${input.residentId}` : sql`true`,
       input.periodStart ? sql`i.period_start = ${input.periodStart}` : sql`true`,
       input.kind ? sql`i.kind = ${input.kind}` : sql`true`,
       input.status ? sql`i.status = ${input.status}` : sql`true`,
