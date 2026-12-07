@@ -67,8 +67,8 @@ expect_status GET /api/demo/reset 405
 # The one-click demo (ADR-017): every role's button is on the sign-in page.
 signin_status="$(fetch /sign-in "$tmp/signin")"
 if [ "${signin_status: -3}" = "200" ]; then
-  for role in Owner Admin Warden Accountant Maintenance Resident; do
-    grep -q "Try the demo as $role" "$tmp/signin" \
+  for role in owner admin warden accountant maintenance resident; do
+    grep -q "data-demo-role=\"$role\"" "$tmp/signin" \
       && check "/sign-in offers the demo as $role" ok \
       || check "/sign-in offers the demo as $role" missing
   done

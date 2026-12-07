@@ -33,6 +33,11 @@ export default defineConfig({
       BETTER_AUTH_SECRET:
         process.env.BETTER_AUTH_SECRET ?? "playwright-only-better-auth-secret-not-a-secret",
       BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,
+      // Hermetic: `next start` also reads the developer's .env.local, whose demo and backend
+      // choices must not leak into the suite. The process environment wins over .env files.
+      DEMO_MODE: "false",
+      MAIL_BACKEND: "capture",
+      STORAGE_BACKEND: "local",
     },
   },
 });

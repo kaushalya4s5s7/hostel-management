@@ -7,6 +7,7 @@ import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 type SecondFactor = "totp" | "backup";
 
@@ -42,7 +43,7 @@ export function SignInForm({
 
   function fail(message: string) {
     setError(message);
-    requestAnimationFrame(() => alertRef.current?.focus());
+    focusWhenReady(() => alertRef.current);
   }
 
   function signedIn() {
@@ -89,7 +90,7 @@ export function SignInForm({
     setSecondFactor(secondFactor === "totp" ? "backup" : "totp");
     setCode("");
     setError(null);
-    requestAnimationFrame(() => codeRef.current?.focus());
+    focusWhenReady(() => codeRef.current);
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -97,7 +98,7 @@ export function SignInForm({
     if (pending) return;
     if (!email.trim() || !password) {
       setError("Enter your email and password.");
-      requestAnimationFrame(() => alertRef.current?.focus());
+      focusWhenReady(() => alertRef.current);
       return;
     }
     startTransition(async () => {
@@ -109,7 +110,7 @@ export function SignInForm({
           setPassword("");
           setError(null);
           setSecondFactor("totp");
-          requestAnimationFrame(() => codeRef.current?.focus());
+          focusWhenReady(() => codeRef.current);
           return;
         }
         return signedIn();
@@ -128,7 +129,7 @@ export function SignInForm({
             ? WRONG_CREDENTIALS
             : GENERIC_FAILURE,
       );
-      requestAnimationFrame(() => alertRef.current?.focus());
+      focusWhenReady(() => alertRef.current);
     });
   }
 

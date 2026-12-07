@@ -7,6 +7,7 @@ import { PLAN_LIMIT_HINT } from "@/lib/plan-limit";
 import type { Result } from "@/server/errors";
 import { Label } from "@/components/ui/label";
 import { FIELD_CLASS, INLINE_SUBMIT_CLASS } from "./field-class";
+import { focusWhenReady } from "@/lib/focus";
 
 /** The first message per field of a failed result; whole-form problems go under `_form`. */
 export type FieldMessages = Record<string, string>;
@@ -22,12 +23,11 @@ export function messagesOf(result: Extract<Result<unknown>, { ok: false }>): Fie
 
 /** Moves focus to the first invalid field (or the form alert) after the errors render. */
 export function focusFirstProblem(form: HTMLFormElement | null) {
-  requestAnimationFrame(() => {
-    const target =
+  focusWhenReady(
+    () =>
       form?.querySelector<HTMLElement>("[aria-invalid='true']") ??
-      form?.querySelector<HTMLElement>("[role='alert']");
-    target?.focus();
-  });
+      form?.querySelector<HTMLElement>("[role='alert']"),
+  );
 }
 
 export { FIELD_CLASS, INLINE_SUBMIT_CLASS };

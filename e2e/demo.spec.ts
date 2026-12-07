@@ -165,7 +165,7 @@ test.describe("with DEMO_MODE=true", () => {
         0,
       );
       await expect(first.page.getByRole("button", { name: /^End session/ })).toHaveCount(1);
-      await expect(first.page.getByText("(this device)")).toBeVisible();
+      await expect(first.page.getByText("This device", { exact: true })).toBeVisible();
 
       await first.page.goto(`${base}/account/security/setup`);
       await expect(first.page.getByText("can't be set up on it")).toBeVisible();

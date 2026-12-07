@@ -14,6 +14,7 @@ import { useRef, useState, useTransition } from "react";
 import { ORG_ROLE_LABELS, type OrgRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
+import { focusWhenReady } from "@/lib/focus";
 
 const ROLE_TILES: Readonly<Record<OrgRole, { Icon: LucideIcon; text: string }>> = {
   owner: { Icon: Building2, text: "Everything, including billing and staff" },
@@ -39,7 +40,7 @@ export function DemoSignIn({ roles }: { roles: readonly OrgRole[] }) {
 
   function fail(message: string) {
     setError(message);
-    requestAnimationFrame(() => alertRef.current?.focus());
+    focusWhenReady(() => alertRef.current);
   }
 
   function tryAs(role: OrgRole) {
@@ -90,7 +91,7 @@ export function DemoSignIn({ roles }: { roles: readonly OrgRole[] }) {
               <button
                 type="button"
                 disabled={pending}
-                aria-label={`Try the demo as ${ORG_ROLE_LABELS[role]}`}
+                data-demo-role={role}
                 onClick={() => tryAs(role)}
                 className={cn(
                   "flex h-full w-full flex-col items-start gap-1.5 rounded-xl border bg-card p-3.5 text-left transition-colors duration-150",
@@ -100,7 +101,9 @@ export function DemoSignIn({ roles }: { roles: readonly OrgRole[] }) {
                 <span className="flex size-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
                   <Icon aria-hidden="true" className="size-4" />
                 </span>
+                {/* The name is the content: "Try the demo as Owner", then what the role sees. */}
                 <span className="text-sm font-medium">
+                  <span className="sr-only">Try the demo as </span>
                   {pending && chosen === role ? "Opening…" : ORG_ROLE_LABELS[role]}
                 </span>
                 <span className="text-[13px] leading-snug text-muted-foreground">{text}</span>

@@ -70,6 +70,13 @@ test.describe("with APP_ENV=production", () => {
         DATABASE_URL: `${appDatabaseUrl()}?sslmode=verify-full`,
         MAIL_BACKEND: "ses",
         MAIL_FROM: "no-reply@hostel.example",
+        // Everything else production insists on (env.ts): storage, the scheduler's secret and
+        // the payment webhook's. Never used: the mailbox is refused before any of them.
+        STORAGE_BACKEND: "s3",
+        S3_BUCKET: "playwright-only-bucket",
+        JOB_RUNNER_SECRET: "playwright-only-job-runner-secret-0123456789abcdef",
+        PAYMENT_WEBHOOK_SECRET: "playwright-only-webhook-secret-0123456789abcdef",
+        DEMO_MODE: "false",
         BETTER_AUTH_SECRET: "playwright-only-better-auth-secret-not-a-secret",
         BETTER_AUTH_URL: base,
         LOG_LEVEL: "warn",

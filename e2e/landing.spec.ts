@@ -43,6 +43,9 @@ for (const theme of ["light", "dark"] as const) {
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
+      // The page as it reads once revealed: sections below the fold start transparent until
+      // they scroll into view (RevealOnScroll), and with reduced motion they never hide.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
         THEME_KEY,
         theme,

@@ -50,7 +50,7 @@ async function invite(page: Page, slug: string, email: string, role: string) {
   await page.goto(`/o/${slug}/staff`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Role").selectOption({ label: role });
-  await page.getByRole("button", { name: "Send invitation" }).click();
+  await page.getByRole("button", { name: "Send invitation", exact: true }).click();
   await expect(page.getByText(`Invitation sent to ${email}.`).first()).toBeVisible();
 }
 
@@ -281,14 +281,14 @@ test("staff invite and invitation acceptance: inline errors, focus, one request 
   try {
     // Nothing chosen: both fields are marked, focus on the first (Email).
     await page.goto(`/o/${owner.slug}/staff`);
-    await page.getByRole("button", { name: "Send invitation" }).click();
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
     await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel("Email")).toBeFocused();
 
     // The role stays chosen after an email error.
     await page.getByLabel("Email").fill("not-an-email");
     await page.getByLabel("Role").selectOption({ label: "Accountant" });
-    await page.getByRole("button", { name: "Send invitation" }).click();
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
     await expect(page.getByLabel("Email")).toBeFocused();
     await expect(page.getByLabel("Email")).toHaveValue("not-an-email");
     await expect(page.getByLabel("Role")).toHaveValue("accountant");
@@ -297,7 +297,7 @@ test("staff invite and invitation acceptance: inline errors, focus, one request 
     const email = `double-${crypto.randomUUID().slice(0, 8)}@access.example`;
     await page.getByLabel("Email").fill(email);
     const sent = await requestsDuring(page, isServerAction, async () => {
-      await page.getByRole("button", { name: "Send invitation" }).dblclick();
+      await page.getByRole("button", { name: "Send invitation", exact: true }).dblclick();
       await expect(page.getByText(`Invitation sent to ${email}.`).first()).toBeVisible();
     });
     expect(sent).toBe(1);

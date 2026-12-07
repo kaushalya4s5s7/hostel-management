@@ -5,6 +5,7 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 /**
  * Turns two-step sign-in off (AC6) with the password (re-authentication), through Better
@@ -20,7 +21,7 @@ export function DisableMfaForm() {
 
   function fail(message: string) {
     setError(message);
-    requestAnimationFrame(() => alertRef.current?.focus());
+    focusWhenReady(() => alertRef.current);
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 /** What Better Auth's email-code endpoints answer with, in words a user can act on. */
 const MESSAGES: Record<string, string> = {
@@ -50,9 +51,7 @@ export function VerifyEmailForm({
   const [resending, startResend] = useTransition();
 
   const focusError = () =>
-    requestAnimationFrame(() =>
-      formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(),
-    );
+    focusWhenReady(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']"));
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -7,6 +7,7 @@ import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "./password-field";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 type Fields = { name: string; email: string; password: string; orgName: string };
 type FieldErrors = Partial<Record<keyof Fields | "_form", string>>;
@@ -50,10 +51,11 @@ export function SignUpForm({
       setErrors(next);
       setFields((f) => ({ ...f, password: "" }));
       // After React renders the messages: focus the first field that has one.
-      requestAnimationFrame(() => {
-        const invalid = formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']");
-        (invalid ?? formRef.current?.querySelector<HTMLElement>("[role='alert']"))?.focus();
-      });
+      focusWhenReady(
+        () =>
+          formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']") ??
+          formRef.current?.querySelector<HTMLElement>("[role='alert']"),
+      );
     });
   }
 

@@ -6,6 +6,7 @@ import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 type Setup = { qrSvg: string; manualKey: string };
 type Step =
@@ -48,7 +49,7 @@ export function MfaSetup({
 
   function fail(message: string) {
     setError(message);
-    requestAnimationFrame(() => alertRef.current?.focus());
+    focusWhenReady(() => alertRef.current);
   }
 
   function onPassword(event: FormEvent<HTMLFormElement>) {

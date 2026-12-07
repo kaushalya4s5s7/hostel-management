@@ -8,6 +8,7 @@ import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/auth/password-field";
 import { TextField } from "@/components/auth/text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 type Accepted = { orgSlug: string; newAccount: boolean; portal?: true };
 type Input = { token: string; name?: string; password?: string };
@@ -59,10 +60,11 @@ export function AcceptInvitationForm({
       if (Object.keys(next).length === 0) next._form = result.error.message;
       setErrors(next);
       setFields((f) => ({ ...f, password: "" }));
-      requestAnimationFrame(() => {
-        const invalid = formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']");
-        (invalid ?? formRef.current?.querySelector<HTMLElement>("[role='alert']"))?.focus();
-      });
+      focusWhenReady(
+        () =>
+          formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']") ??
+          formRef.current?.querySelector<HTMLElement>("[role='alert']"),
+      );
     });
   }
 

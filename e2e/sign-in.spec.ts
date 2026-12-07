@@ -108,9 +108,9 @@ test("ending another session signs that device out", async ({ browser }) => {
   await page.goto("/account/security");
   const items = page.getByRole("listitem");
   await expect(items).toHaveCount(2);
-  await expect(items.filter({ hasText: "(this device)" })).toHaveCount(1);
+  await expect(items.filter({ hasText: "This device" })).toHaveCount(1);
   await items
-    .filter({ hasNotText: "(this device)" })
+    .filter({ hasNotText: "This device" })
     .getByRole("button", { name: /End session/ })
     .click();
   await expect(items).toHaveCount(1);

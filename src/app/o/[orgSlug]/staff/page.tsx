@@ -141,7 +141,14 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
         <h2 id="members-heading" className="font-heading text-xl font-semibold">
           Members
         </h2>
-        <div className={cn(tableClasses.panel, "mt-4")}>
+        {/* Scrolls sideways on a phone: focusable, so a keyboard can scroll it even when no
+            row holds a control (axe scrollable-region-focusable). */}
+        <div
+          role="group"
+          aria-label="Members table"
+          tabIndex={0}
+          className={cn(tableClasses.panel, "mt-4")}
+        >
           <table className={tableClasses.table}>
             <thead className={tableClasses.head}>
               <tr>

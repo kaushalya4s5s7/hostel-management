@@ -4,8 +4,12 @@
  * onto plain elements: `<div className={tableClasses.panel}><table className={tableClasses.table}>`.
  */
 export const tableClasses = {
-  /** The rounded panel; scrolls sideways inside itself on a narrow screen. */
-  panel: "overflow-x-auto rounded-panel border bg-card",
+  /**
+   * The rounded panel; scrolls sideways inside itself on a narrow screen. `relative` makes it the
+   * containing block of the absolutely positioned screen-reader text in its cells: without it
+   * that text escapes the clip and the whole page scrolls sideways on a phone.
+   */
+  panel: "relative overflow-x-auto rounded-panel border bg-card",
   table: "w-full border-collapse text-left text-sm",
   head: "border-b",
   th: "px-5 py-3 text-[13px] font-normal text-muted-foreground",

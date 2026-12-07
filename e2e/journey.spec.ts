@@ -70,10 +70,22 @@ test("owner signs up, enrols TOTP, invites a warden who joins; revoking signs th
     );
     await enrolTotp(owner, OWNER_PASSWORD);
     await expect(owner).toHaveURL(new RegExp(`/o/${slug}$`));
+    // Every section an owner has, once each Phase 1 feature has added its own.
     expect(await sectionNames(owner)).toEqual([
       "Overview",
+      "Properties",
+      "Residents",
       "Staff",
       "Activity",
+      "Maintenance",
+      "Billing",
+      "Payments",
+      "Announcements",
+      "Inbox",
+      "Reports",
+      "Expenses",
+      "Checkout",
+      "Imports",
       "Account security",
     ]);
 
@@ -102,7 +114,17 @@ test("owner signs up, enrols TOTP, invites a warden who joins; revoking signs th
     await warden.getByRole("button", { name: "Sign in" }).click();
     await expect(warden).toHaveURL(new RegExp(`/o/${slug}$`));
     await expect(warden.getByRole("banner").getByText("Role: Warden")).toBeVisible();
-    expect(await sectionNames(warden)).toEqual(["Overview", "Account security"]);
+    expect(await sectionNames(warden)).toEqual([
+      "Overview",
+      "Properties",
+      "Residents",
+      "Maintenance",
+      "Announcements",
+      "Inbox",
+      "Reports",
+      "Checkout",
+      "Account security",
+    ]);
 
     // 7. The owner revokes the warden, with a reason.
     await owner.goto(`/o/${slug}/staff`);
@@ -111,8 +133,8 @@ test("owner signs up, enrols TOTP, invites a warden who joins; revoking signs th
       .getByRole("row")
       .filter({ hasText: wardenEmail });
     await expect(row).toContainText("Warden");
-    await row.getByRole("button", { name: "Revoke Warden" }).click();
-    const dialog = owner.getByRole("dialog", { name: "Revoke Warden?" });
+    await row.getByRole("button", { name: "Revoke Journey Warden" }).click();
+    const dialog = owner.getByRole("dialog", { name: "Revoke Journey Warden?" });
     await dialog.getByLabel("Reason").fill("Journey complete");
     await dialog.getByRole("button", { name: "Revoke access" }).click();
     await expect(dialog).toBeHidden();

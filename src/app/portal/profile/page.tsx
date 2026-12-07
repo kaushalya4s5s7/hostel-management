@@ -20,12 +20,14 @@ export default async function PortalProfilePage() {
   const ctx = await getPortalCtx();
   const user = await getPageUser();
   // The resident's own record, when an invitation has linked one (F4.3).
-  const resident = await getOwnResident(ctx, { residentId: await ownResidentId(ctx) }).catch(
-    (error: unknown) => {
+  // Both lookups are inside the chain: a member with the resident role and no resident record
+  // yet (invited from Staff) has neither, and still gets the page.
+  const resident = await ownResidentId(ctx)
+    .then((residentId) => getOwnResident(ctx, { residentId }))
+    .catch((error: unknown) => {
       if (error instanceof AppError && error.code === "NOT_FOUND") return null;
       throw error;
-    },
-  );
+    });
   return (
     <>
       <PageHeader title="Profile" />

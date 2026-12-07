@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { FormAlert } from "@/components/inventory/form-kit";
+import { focusWhenReady } from "@/lib/focus";
 
 /**
  * "Check in" on an expected arrival (F6.1): the rules acknowledgement (required; shows when the
@@ -75,11 +76,10 @@ export function CheckIn({
       for (const [name, list] of Object.entries(fields)) if (list[0]) next[name] = list[0];
       if (Object.keys(next).length === 0) next.form = result.error.message;
       setErrors(next);
-      requestAnimationFrame(() =>
+      focusWhenReady(() =>
         document
           .getElementById(`${id}-form`)
-          ?.querySelector<HTMLElement>("[aria-invalid='true'], [role='alert']")
-          ?.focus(),
+          ?.querySelector<HTMLElement>("[aria-invalid='true'], [role='alert']"),
       );
     });
   }

@@ -30,7 +30,9 @@ export function UserMenu({
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
-        aria-label={`${name}, account menu`}
+        // The sidebar trigger shows the name: its accessible name comes from its content (an
+        // aria-label beside visible text fails WCAG 2.5.3 once the avatar letter is counted).
+        aria-label={variant === "sidebar" ? undefined : `${name}, account menu`}
         className={cn(
           "flex min-h-11 items-center gap-2.5 text-sm transition-colors duration-150 hover:bg-muted aria-expanded:bg-muted",
           variant === "sidebar"
@@ -46,7 +48,10 @@ export function UserMenu({
             >
               {name.trim().charAt(0).toUpperCase()}
             </span>
-            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <span className="min-w-0 flex-1 truncate">
+              {name}
+              <span className="sr-only">, account menu</span>
+            </span>
             <ChevronsUpDown aria-hidden="true" className="mr-1.5 size-4 text-muted-foreground" />
           </>
         ) : (

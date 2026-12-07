@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { TextField } from "@/components/auth/text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 type Fields = { email: string; role: OrgRole | "" };
 type FieldErrors = Partial<Record<"email" | "role" | "_form", string>>;
@@ -60,10 +61,11 @@ export function InviteStaffForm({
       if (result.error.code === "ALREADY_MEMBER") next.email = result.error.message;
       if (Object.keys(next).length === 0) next._form = result.error.message;
       setErrors(next);
-      requestAnimationFrame(() => {
-        const invalid = formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']");
-        (invalid ?? formRef.current?.querySelector<HTMLElement>("[role='alert']"))?.focus();
-      });
+      focusWhenReady(
+        () =>
+          formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']") ??
+          formRef.current?.querySelector<HTMLElement>("[role='alert']"),
+      );
     });
   }
 

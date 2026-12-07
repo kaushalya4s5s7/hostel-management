@@ -40,7 +40,8 @@ test("landing: display h1, glass card board, photo band, one carousel, footer", 
 }) => {
   await page.goto("/");
   const h1 = page.getByRole("heading", { level: 1 });
-  await expect(h1).toHaveClass(/font-display/);
+  // The display face carries the h1's closing line (landing redesign).
+  await expect(h1.locator(".font-display")).toHaveCount(1);
   await expect(
     page.getByText("Know which bed is free, who owes rent and what needs fixing."),
   ).toBeVisible();

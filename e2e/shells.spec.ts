@@ -79,9 +79,74 @@ async function noSidewaysScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-// AC16: owner and admin see Overview, Staff, Activity, Account security.
+/**
+ * The sidebar per role, in order: what `managementNav` shows once every Phase 1 feature has
+ * added its section (identity AC16, then each feature's own permission).
+ */
+const SIDEBAR = {
+  owner: [
+    "Overview",
+    "Properties",
+    "Residents",
+    "Staff",
+    "Activity",
+    "Maintenance",
+    "Billing",
+    "Payments",
+    "Announcements",
+    "Inbox",
+    "Reports",
+    "Expenses",
+    "Checkout",
+    "Imports",
+    "Account security",
+  ],
+  admin: [
+    "Overview",
+    "Properties",
+    "Residents",
+    "Staff",
+    "Activity",
+    "Maintenance",
+    "Billing",
+    "Payments",
+    "Announcements",
+    "Inbox",
+    "Reports",
+    "Checkout",
+    "Imports",
+    "Account security",
+  ],
+  warden: [
+    "Overview",
+    "Properties",
+    "Residents",
+    "Maintenance",
+    "Announcements",
+    "Inbox",
+    "Reports",
+    "Checkout",
+    "Account security",
+  ],
+  accountant: [
+    "Overview",
+    "Properties",
+    "Residents",
+    "Billing",
+    "Payments",
+    "Inbox",
+    "Reports",
+    "Expenses",
+    "Checkout",
+    "Imports",
+    "Account security",
+  ],
+  maintenance: ["Overview", "Properties", "Maintenance", "Inbox", "Account security"],
+} as const;
+
+// AC16: owner and admin see every section their role allows, Staff and Activity among them.
 for (const role of ["owner", "admin"] as const) {
-  test(`${role}: the sidebar has Overview, Staff, Activity and Account security`, async ({
+  test(`${role}: the sidebar has every section of the role, with Staff and Activity`, async ({
     browser,
   }) => {
     const { context, page, slug, orgName } = await signedInAs(browser, role);
@@ -91,12 +156,7 @@ for (const role of ["owner", "admin"] as const) {
       const banner = page.getByRole("banner");
       await expect(banner.getByText(orgName)).toBeVisible();
       await expect(banner.getByText(`Role: ${ROLE_LABEL[role]}`, { exact: true })).toBeVisible();
-      expect(await sectionNames(page)).toEqual([
-        "Overview",
-        "Staff",
-        "Activity",
-        "Account security",
-      ]);
+      expect(await sectionNames(page)).toEqual([...SIDEBAR[role]]);
       await expect(sections(page).getByRole("link", { name: "Overview" })).toHaveAttribute(
         "aria-current",
         "page",
@@ -125,10 +185,12 @@ for (const role of ["owner", "admin"] as const) {
   });
 }
 
-// AC16: warden, accountant and maintenance see Overview and Account security only; the other
-// sections' pages are not theirs either.
+// AC16: warden, accountant and maintenance see their own sections, never Staff or Activity; those
+// pages are not theirs either.
 for (const role of ["warden", "accountant", "maintenance"] as const) {
-  test(`${role}: the sidebar has Overview and Account security only`, async ({ browser }) => {
+  test(`${role}: the sidebar has the role's sections, without Staff and Activity`, async ({
+    browser,
+  }) => {
     const { context, page, slug, orgName } = await signedInAs(browser, role);
     try {
       await page.setViewportSize({ width: 1280, height: 900 });
@@ -136,7 +198,7 @@ for (const role of ["warden", "accountant", "maintenance"] as const) {
       const banner = page.getByRole("banner");
       await expect(banner.getByText(orgName)).toBeVisible();
       await expect(banner.getByText(`Role: ${ROLE_LABEL[role]}`, { exact: true })).toBeVisible();
-      expect(await sectionNames(page)).toEqual(["Overview", "Account security"]);
+      expect(await sectionNames(page)).toEqual([...SIDEBAR[role]]);
       // Staff is still the ticket 05 placeholder (404 for them); Activity answers FORBIDDEN
       // (403, identity-and-access-09, AC14).
       const staff = await page.goto(`/o/${slug}/staff`);
@@ -260,7 +322,7 @@ test("keyboard: the mobile menu and the user menu", async ({ browser }) => {
     await expect(sections(page)).toBeVisible();
     await expect(sections(page).getByRole("link", { name: "Overview" })).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(sections(page).getByRole("link", { name: "Staff" })).toBeFocused();
+    await expect(sections(page).getByRole("link", { name: "Properties" })).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(menu).toHaveAttribute("aria-expanded", "false");
@@ -280,7 +342,7 @@ test("keyboard: the mobile menu and the user menu", async ({ browser }) => {
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new RegExp(`/o/${slug}/staff$`));
+    await expect(page).toHaveURL(new RegExp(`/o/${slug}/properties$`));
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
     // The user menu, by keyboard: open, choose Sign out; the session is gone.

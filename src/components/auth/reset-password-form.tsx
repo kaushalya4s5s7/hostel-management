@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
 import { PasswordField } from "./password-field";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 type Field = "email" | "code" | "password";
 
@@ -35,9 +36,7 @@ export function ResetPasswordForm({
 
   const fail = (field: Field, message: string) => {
     setError({ field, message });
-    requestAnimationFrame(() =>
-      formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(),
-    );
+    focusWhenReady(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']"));
   };
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

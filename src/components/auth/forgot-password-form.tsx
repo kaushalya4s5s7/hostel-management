@@ -7,6 +7,7 @@ import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import { GENERIC_FAILURE, postAuth, tooManyTries } from "./auth-api";
 import { TextField } from "./text-field";
+import { focusWhenReady } from "@/lib/focus";
 
 /**
  * Asks for a reset code (AC5). The answer is the same whether or not the account exists, so
@@ -28,9 +29,7 @@ export function ForgotPasswordForm({
     if (pending) return;
     if (!email.trim()) {
       setError("Enter the email address of your account.");
-      requestAnimationFrame(() =>
-        formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(),
-      );
+      focusWhenReady(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']"));
       return;
     }
     startTransition(async () => {
@@ -47,9 +46,7 @@ export function ForgotPasswordForm({
             ? "Enter an email address like name@example.com."
             : GENERIC_FAILURE,
       );
-      requestAnimationFrame(() =>
-        formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(),
-      );
+      focusWhenReady(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']"));
     });
   }
 

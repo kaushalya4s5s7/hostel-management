@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { FIELD_CLASS, FormAlert, numberOrNull, SelectField } from "@/components/inventory/form-kit";
 import type { VacantBed } from "./types";
+import { focusWhenReady } from "@/lib/focus";
 
 /**
  * "Transfer" on a checked-in stay (F3.3): a vacant bed of the property chosen above, the
@@ -82,11 +83,10 @@ export function Transfer({
       }
       if (Object.keys(next).length === 0) next.form = result.error.message;
       setErrors(next);
-      requestAnimationFrame(() =>
+      focusWhenReady(() =>
         document
           .getElementById(`${id}-form`)
-          ?.querySelector<HTMLElement>("[aria-invalid='true'], [role='alert']")
-          ?.focus(),
+          ?.querySelector<HTMLElement>("[aria-invalid='true'], [role='alert']"),
       );
     });
   }
