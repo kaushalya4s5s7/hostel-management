@@ -2,7 +2,7 @@
 type: ticket
 id: landing-redesign-01
 feature: landing-redesign
-status: ready-for-agent
+status: resolved
 spec: docs/specs/landing-redesign.md
 depends_on: []
 acs: [AC1, AC3, AC5, AC6]
