@@ -30,7 +30,7 @@ const LINK_CLASS =
 export default async function NewImportPage({ params }: PageProps<"/o/[orgSlug]/imports/new">) {
   const ctx = await sectionCtx((await params).orgSlug);
   const properties = await orNotFound(listImportProperties(ctx));
-  const kinds = kindsOfRole(ctx.role).filter((kind) => kind !== "occupancy");
+  const kinds = kindsOfRole(ctx.role);
   return (
     <div className="flex max-w-4xl flex-col gap-8">
       <div>

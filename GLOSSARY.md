@@ -219,3 +219,7 @@ read_only, closed. _Avoid_: license
 **Retention window**: The `CLOSURE_RETENTION_DAYS` between closure and purge, during which the owner can reopen. _Avoid_: grace period (that is the time after a plan lapses), cooling-off
 
 **Purge**: Deleting an organisation's stored files and anonymising its personal data after the retention window, by a platform admin; append-only records stay. _Avoid_: delete account, wipe, erase
+
+**Portal access phase**: Whether a resident's portal is `current`, `former` (the property's retention window after checkout, read-only) or `ended` (only the access-ended page). Computed per request. _Avoid_: account status, expiry
+
+**Former resident**: A resident with status `checked_out` whose last stay ended inside the retention window; they keep read access to receipts, documents and contacts. _Avoid_: ex-tenant, alumni

@@ -1,0 +1,2 @@
+ALTER TABLE "payments" DROP CONSTRAINT "payments_method_valid";--> statement-breakpoint
+ALTER TABLE "payments" ADD CONSTRAINT "payments_method_valid" CHECK ("payments"."method" in ('cash', 'bank_transfer', 'upi_offline', 'online', 'opening_balance'));

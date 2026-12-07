@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 import { normalizeName } from "@/lib/residents";
 import type { Database } from "../db/client";
 import {
@@ -11,6 +11,7 @@ import {
   residents,
   roomTypes,
   rooms,
+  stays,
 } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { newInvitationToken } from "../identity/invitation-token";
@@ -227,6 +228,103 @@ export async function seedDemoResidents(
         }
       }
       return { propertyCreated: !existing, residentsCreated };
+    },
+    database,
+  );
+}
+
+/**
+ * Demo data for the resident portal (resident-portal-06, AC18): office contacts on the demo
+ * property and one former resident (checked out, last stay ended inside the retention window).
+ * Idempotent: contacts are set only while empty; the former resident is found by phone.
+ */
+export async function seedDemoPortal(
+  database: Database,
+  site: { orgId: string },
+  now: Date = new Date(),
+): Promise<{ formerCreated: number }> {
+  return withTenant(
+    { orgId: site.orgId },
+    async (tx) => {
+      const [property] = await tx
+        .select({ id: properties.id, timezone: properties.timezone })
+        .from(properties)
+        .where(and(eq(properties.orgId, site.orgId), eq(properties.code, DEMO_PROPERTY_CODE)));
+      if (!property) return { formerCreated: 0 };
+      await tx
+        .update(properties)
+        .set({
+          officePhone: "+919800000001",
+          emergencyPhone: "+919800000002",
+          officeEmail: "office@demo-hostels.example",
+          officeHours: "Mon to Sat, 9am to 6pm",
+        })
+        .where(and(eq(properties.id, property.id), sql`${properties.officePhone} is null`));
+      const phone = "+919876500099";
+      const [have] = await tx
+        .select({ id: residents.id })
+        .from(residents)
+        .where(and(eq(residents.orgId, site.orgId), eq(residents.phoneE164, phone)));
+      if (have) return { formerCreated: 0 };
+      const used = await tx.select({ id: stays.bedId }).from(stays);
+      const [bed] = await tx
+        .select({ id: beds.id, roomType: roomTypes.name })
+        .from(beds)
+        .innerJoin(rooms, eq(rooms.id, beds.roomId))
+        .innerJoin(roomTypes, eq(roomTypes.id, rooms.roomTypeId))
+        .where(
+          and(
+            eq(beds.propertyId, property.id),
+            eq(beds.condition, "ready"),
+            used.length > 0
+              ? notInArray(
+                  beds.id,
+                  used.map((u) => u.id),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(asc(beds.code))
+        .limit(1);
+      const [row] = await tx
+        .insert(residents)
+        .values({
+          orgId: site.orgId,
+          fullName: "Former Demo Resident",
+          nameNormalized: normalizeName("Former Demo Resident"),
+          phoneE164: phone,
+          emergencyName: "Family contact",
+          emergencyPhoneE164: "+919800000000",
+          emergencyRelation: "Parent",
+          status: "checked_out",
+          onboardingStatus: "submitted",
+          onboardingStep: 3,
+          verificationStatus: "verified",
+        })
+        .returning({ id: residents.id });
+      if (!bed || !row) return { formerCreated: row ? 1 : 0 };
+      const day = (offset: number) =>
+        new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+      const start = day(-90);
+      const end = day(-10);
+      await tx.insert(stays).values({
+        orgId: site.orgId,
+        propertyId: property.id,
+        kind: "stay",
+        residentId: row.id,
+        bedId: bed.id,
+        status: "ended",
+        period: `[${start},${end})`,
+        monthlyRatePaise: 800_000,
+        depositPaise: 1_600_000,
+        billingCycle: "monthly",
+        billingStart: start,
+        checkedInAt: new Date(`${start}T08:00:00Z`),
+        rulesAckAt: new Date(`${start}T08:00:00Z`),
+        keysIssued: true,
+        backdated: true,
+      });
+      return { formerCreated: 1 };
     },
     database,
   );

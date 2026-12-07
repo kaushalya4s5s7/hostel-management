@@ -50,13 +50,21 @@ export default async function PortalPaymentPage({
       <AutoRefresh active={payment.status === "pending"} />
       <p aria-live="polite" role="status" className="mt-2 text-sm text-muted-foreground">
         {payment.status === "succeeded"
-          ? "Paid"
+          ? "Payment received"
           : payment.status === "reversed"
             ? "This payment was reversed."
             : payment.status === "pending"
-              ? "Waiting for confirmation."
-              : "This payment did not go through."}
+              ? "We're confirming your payment."
+              : "This payment didn't go through."}
       </p>
+      {payment.status === "failed" ? (
+        <Link
+          href="/portal/payments"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Try again
+        </Link>
+      ) : null}
       <dl className="mt-6 grid gap-3 rounded-lg border bg-card p-4 text-sm">
         <div>
           <dt className="text-muted-foreground">Amount</dt>

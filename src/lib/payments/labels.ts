@@ -5,6 +5,7 @@ export const PAYMENT_METHOD_LABELS = {
   bank_transfer: "Bank transfer",
   upi_offline: "UPI (paid directly)",
   online: "Online",
+  opening_balance: "Opening balance (imported)",
 } as const;
 
 export const PAYMENT_STATUS_LABELS = {

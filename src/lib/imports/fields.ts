@@ -16,11 +16,12 @@ export const IMPORT_KIND_LABELS: Record<ImportKind, string> = {
   occupancy: "Current occupancy",
 };
 
-/** Kinds that can be imported now (part 2's `occupancy` waits for payments). */
+/** Kinds that can be imported now. */
 export const AVAILABLE_KINDS: readonly ImportKind[] = [
   "inventory",
   "residents",
   "opening_balances",
+  "occupancy",
 ];
 
 export interface FieldSpec {
@@ -181,7 +182,7 @@ export const OPENING_BALANCE_FIELDS: readonly FieldSpec[] = [
     key: "amountDue",
     header: "Amount due",
     required: true,
-    format: "Rupees, up to 2 decimals, more than 0",
+    format: "Rupees, up to 2 decimals. A negative amount is an advance credit.",
     example: "4500.50",
   },
   {
@@ -200,11 +201,64 @@ export const OPENING_BALANCE_FIELDS: readonly FieldSpec[] = [
   },
 ];
 
+export const OCCUPANCY_FIELDS: readonly FieldSpec[] = [
+  {
+    key: "residentPhone",
+    header: "Resident phone",
+    required: true,
+    format: "The phone number the resident is registered with",
+    example: "98765 43210",
+  },
+  {
+    key: "bedCode",
+    header: "Bed code",
+    required: true,
+    format: "The bed's code in this property; it must be ready and vacant",
+    example: "101-A",
+  },
+  {
+    key: "movedInDate",
+    header: "Moved in",
+    required: true,
+    format: "YYYY-MM-DD or DD/MM/YYYY, not after the cutover date",
+    example: "2026-06-10",
+  },
+  {
+    key: "monthlyRate",
+    header: "Monthly rate",
+    required: true,
+    format: "Rupees, up to 2 decimals",
+    example: "8500",
+  },
+  {
+    key: "billingCycle",
+    header: "Billing cycle",
+    required: false,
+    format: "monthly, quarterly, semester or annual. Empty means monthly.",
+    example: "monthly",
+  },
+  {
+    key: "depositAgreed",
+    header: "Deposit agreed",
+    required: false,
+    format: "Rupees. Empty means none.",
+    example: "10000",
+  },
+  {
+    key: "depositPaid",
+    header: "Deposit already paid",
+    required: false,
+    format: "Rupees, not above the deposit agreed. Empty means none.",
+    example: "10000",
+  },
+];
+
 /** The field table of a kind; later tickets add the other kinds. */
 export const FIELD_TABLES: Partial<Record<ImportKind, readonly FieldSpec[]>> = {
   residents: RESIDENT_FIELDS,
   inventory: INVENTORY_FIELDS,
   opening_balances: OPENING_BALANCE_FIELDS,
+  occupancy: OCCUPANCY_FIELDS,
 };
 
 export function fieldsOf(kind: ImportKind): readonly FieldSpec[] {

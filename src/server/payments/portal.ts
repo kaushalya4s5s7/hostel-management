@@ -31,7 +31,7 @@ async function ownResidentId(tx: Transaction, ctx: AuthzCtx): Promise<string> {
 export interface OwnPaymentSummary {
   id: string;
   receiptNumber: string | null;
-  method: "cash" | "bank_transfer" | "upi_offline" | "online";
+  method: "cash" | "bank_transfer" | "upi_offline" | "online" | "opening_balance";
   status: "pending" | "succeeded" | "failed" | "reversed";
   amountPaise: number;
   receivedOn: string | null;
@@ -219,6 +219,72 @@ export async function getOwnStatement(
     async (tx) => {
       const residentId = await ownResidentId(tx, ctx);
       return statementPage(tx, ctx.orgId, residentId, input.page ?? 1, pageSizeOf(deps));
+    },
+    deps.database ?? db(),
+  );
+}
+
+export interface OwnReceipt {
+  id: string;
+  receiptNumber: string;
+  method: OwnPaymentSummary["method"];
+  amountPaise: number;
+  receivedOn: string;
+  invoiceNumbers: string[];
+}
+
+/** The resident's own receipts (`ledger.view` ◐), newest first, one page at a time. */
+export async function listOwnReceipts(
+  ctx: AuthzCtx,
+  rawInput: { page?: number } = {},
+  deps: BillingDeps = {},
+): Promise<{ rows: OwnReceipt[]; total: number; page: number; pageSize: number }> {
+  const input = z
+    .strictObject({ page: z.number().int().min(1).max(10_000).optional() })
+    .parse(rawInput);
+  const page = input.page ?? 1;
+  const pageSize = pageSizeOf(deps);
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const residentId = await ownResidentId(tx, ctx);
+      const { rows: count } = await tx.execute<{ n: string }>(sql`
+        select count(*)::text as n from payments
+         where org_id = ${ctx.orgId} and resident_id = ${residentId}
+           and status = 'succeeded' and receipt_number is not null`);
+      const { rows } = await tx.execute<{
+        id: string;
+        receipt_number: string;
+        method: OwnPaymentSummary["method"];
+        amount: string;
+        received_on: string;
+        numbers: string[] | null;
+      }>(sql`
+        select p.id, p.receipt_number, p.method, p.amount_paise::text as amount,
+               coalesce(p.received_on, p.created_at::date)::text as received_on,
+               (select array_agg(distinct i.number order by i.number)
+                  from payment_allocations a
+                  join invoices i on i.id = a.invoice_id and i.org_id = a.org_id
+                 where a.payment_id = p.id and a.org_id = p.org_id
+                   and a.released_at is null) as numbers
+          from payments p
+         where p.org_id = ${ctx.orgId} and p.resident_id = ${residentId}
+           and p.status = 'succeeded' and p.receipt_number is not null
+         order by coalesce(p.received_on, p.created_at::date) desc, p.created_at desc, p.id desc
+         limit ${pageSize} offset ${(page - 1) * pageSize}`);
+      return {
+        total: Number(count[0]!.n),
+        page,
+        pageSize,
+        rows: rows.map((row) => ({
+          id: row.id,
+          receiptNumber: row.receipt_number,
+          method: row.method,
+          amountPaise: Number(row.amount),
+          receivedOn: row.received_on,
+          invoiceNumbers: row.numbers ?? [],
+        })),
+      };
     },
     deps.database ?? db(),
   );

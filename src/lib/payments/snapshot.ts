@@ -12,7 +12,7 @@ export interface ReceiptSnapshot {
   /** The phone is masked to its last 4 digits (N6). */
   resident: { name: string; phoneMasked: string };
   amountPaise: number;
-  method: "cash" | "bank_transfer" | "upi_offline" | "online";
+  method: "cash" | "bank_transfer" | "upi_offline" | "online" | "opening_balance";
   reference: string | null;
   receivedOn: string;
   /** Staff name, or "Online" with the provider's payment id in `providerPaymentId`. */

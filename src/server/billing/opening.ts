@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { residents } from "../db/schema";
 import type { Transaction } from "../db/tenant";
 import { AppError } from "../errors";
@@ -94,4 +94,67 @@ export async function issueOpeningBalance(
     }
     throw error;
   }
+}
+
+export interface StayDepositInput {
+  orgId: string;
+  propertyId: string;
+  residentId: string;
+  stayId: string;
+  amountPaise: number;
+  issueDate: string;
+  dueDate: string;
+  actor: NonNullable<Actor>;
+  importBatchId: string;
+}
+
+/**
+ * Issues a stay's deposit invoice outside a cycle run (the import of current occupancy, where
+ * the deposit is already held): the same invoice the first cycle run would issue, so that run
+ * sees the stay as deposited and skips it. On the caller's transaction.
+ */
+export async function issueStayDeposit(
+  tx: Transaction,
+  input: StayDepositInput,
+): Promise<IssuedInvoice> {
+  const [resident] = await tx
+    .select()
+    .from(residents)
+    .where(and(eq(residents.id, input.residentId), eq(residents.orgId, input.orgId)))
+    .for("update");
+  if (!resident) throw notFound();
+  const property = await loadPropertyContext(tx, input.orgId, input.propertyId);
+  const { rows } = await tx.execute<{ room: string; bed: string }>(sql`
+    select r.number as room, b.code as bed
+      from stays s join beds b on b.id = s.bed_id join rooms r on r.id = b.room_id
+     where s.id = ${input.stayId}::uuid and s.org_id = ${input.orgId}::uuid`);
+  return issueInvoice(tx, {
+    property,
+    residentId: resident.id,
+    resident: { name: resident.fullName, phone: resident.phoneE164 },
+    stayId: input.stayId,
+    kind: "deposit",
+    periodStart: null,
+    issueDate: input.issueDate,
+    dueDate: input.dueDate,
+    lines: [
+      {
+        kind: "deposit",
+        description: "Security deposit (refundable)",
+        amountPaise: input.amountPaise,
+        stayId: input.stayId,
+        stayChargeId: null,
+        periodFrom: null,
+        periodTo: null,
+        capped: false,
+      },
+    ],
+    beds: rows[0] ? [{ room: rows[0].room, bed: rows[0].bed }] : [],
+    lateFee: false,
+    actor: input.actor,
+    ledgerType: "deposit",
+    auditAction: "invoice.issued",
+    auditExtra: { importBatchId: input.importBatchId },
+    skipCredit: true,
+  });
 }

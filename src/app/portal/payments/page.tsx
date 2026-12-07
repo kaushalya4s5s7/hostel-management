@@ -37,6 +37,7 @@ export default async function PortalPaymentsPage({ searchParams }: PageProps<"/p
   const invoiceId = typeof query.invoice === "string" ? query.invoice : undefined;
   const ctx = await getPortalCtx();
   const overview = await getOwnPayments(ctx);
+  const today = propertyDate(systemClock.now(), DEFAULT_TIME_ZONE);
   return (
     <>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">Payments</h1>
@@ -72,7 +73,31 @@ export default async function PortalPaymentsPage({ searchParams }: PageProps<"/p
         confirmUpload={confirmProofUploadAction}
         submit={submitPaymentClaimAction}
       />
-      <p className="mt-4">
+      {overview.payable.length === 0 ? (
+        <p className="mt-6 rounded-lg border bg-card p-4 font-medium">You&apos;re all paid up.</p>
+      ) : (
+        <ul className="mt-4 flex flex-col gap-1 text-sm">
+          {overview.payable.map((invoice) => (
+            <li key={invoice.id}>
+              <Link
+                href={`/portal/invoices/${invoice.id}`}
+                className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+              >
+                {invoice.number}
+              </Link>{" "}
+              due {formatDay(invoice.dueDate)}
+              {invoice.dueDate < today ? <strong> · Overdue</strong> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 flex flex-wrap gap-3">
+        <Link href="/portal/invoices" className={buttonVariants({ variant: "outline" })}>
+          All invoices
+        </Link>
+        <Link href="/portal/receipts" className={buttonVariants({ variant: "outline" })}>
+          Receipts
+        </Link>
         <Link href="/portal/payments/statement" className={buttonVariants({ variant: "outline" })}>
           Statement
         </Link>
