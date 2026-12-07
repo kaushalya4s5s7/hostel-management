@@ -9,6 +9,7 @@
  */
 import { db, pool } from "../src/server/db/client.ts";
 import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identity/demo.ts";
+import { seedDemoStays } from "../src/server/allocation/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
 
@@ -33,6 +34,9 @@ try {
     console.log(
       `  property ${extra.propertyCreated ? "created" : "kept"}, ${extra.residentsCreated} residents added`,
     );
+    // Holds, expected arrivals and stays on that property (spec allocation-and-check-in AC18).
+    const allocation = await seedDemoStays(db(), { orgId: result.orgId });
+    console.log(`  ${allocation.staysCreated} stays and holds added`);
   }
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {

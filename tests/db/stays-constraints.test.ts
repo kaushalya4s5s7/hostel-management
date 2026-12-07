@@ -1,8 +1,11 @@
 import { sql } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@/server/db/tenant";
 import { newBigOrg, newProperty, newResident } from "../support/allocation";
+import { appDatabaseUrl } from "../support/database";
 import { database, newOrg, pool, type Org } from "../support/inventory";
+import { tablesMissingRls } from "../support/rls-catalogue";
 
 /**
  * Invariant 1 in the database (allocation-and-check-in-01, AC6): as app_rw inside `withTenant`
@@ -156,5 +159,26 @@ describe("the stays exclusion constraints (AC6)", () => {
     await expect(
       insert(a, beds[0]!, "[2027-01-01,)", "stay", "active", stranger),
     ).rejects.toBeDefined();
+  });
+});
+
+describe("stays isolation (AC17)", () => {
+  // AC17: the stays table has RLS enabled and forced, with only the tenant_isolation policy
+  it("stays has RLS enabled and forced, and is not among the tables missing it", async () => {
+    const app = new Client({ connectionString: appDatabaseUrl() });
+    await app.connect();
+    try {
+      expect(await tablesMissingRls(app)).not.toContain("public.stays");
+      const { rows } = await app.query<{ rls: boolean; forced: boolean; policies: string[] }>(
+        `select c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}'::text[]) as policies
+           from pg_class c left join pg_policy p on p.polrelid = c.oid
+          where c.oid = 'public.stays'::regclass
+          group by c.relrowsecurity, c.relforcerowsecurity`,
+      );
+      expect(rows[0]).toEqual({ rls: true, forced: true, policies: ["tenant_isolation"] });
+    } finally {
+      await app.end();
+    }
   });
 });

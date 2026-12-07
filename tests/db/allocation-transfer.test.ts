@@ -365,7 +365,7 @@ describe("transfer atomicity (AC13)", () => {
       const outcomes = await Promise.allSettled([
         transferResident(
           org.ownerCtx,
-          { stayId, toBedId: target, reason: "Race", idempotencyKey: key() },
+          { stayId, toBedId: target, reason: `Race ${round}`, idempotencyKey: key() },
           race(),
         ),
         assignBed(
@@ -386,12 +386,12 @@ describe("transfer atomicity (AC13)", () => {
         expect(await staysOfResident(org, residentId)).toEqual(before);
         expect(await bedCondition(org, bedId)).toBe("ready");
         expect(
-          (await auditRows(org, "stay.transferred")).filter((a) => a.reason === "Race"),
+          (await auditRows(org, "stay.transferred")).filter((a) => a.reason === `Race ${round}`),
         ).toHaveLength(0);
       } else {
         expect((await staysOfResident(org, residentId))[0]!.status).toBe("ended");
         expect(
-          (await auditRows(org, "stay.transferred")).filter((a) => a.reason === "Race"),
+          (await auditRows(org, "stay.transferred")).filter((a) => a.reason === `Race ${round}`),
         ).toHaveLength(1);
       }
     }

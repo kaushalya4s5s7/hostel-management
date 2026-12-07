@@ -90,11 +90,11 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 ### Allocation and check-in (F3, F6)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `holdBed` | `allocation.manage` | residentId, bedId, startDate, hours? | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE` |
-| `assignBed` ✱ | `allocation.manage` | residentId, bedId, startDate, monthlyRatePaise, depositPaise, billingCycle | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE`, `RESIDENT_HAS_STAY` |
-| `cancelAllocation` | `allocation.manage` | stayId, reason | `ALREADY_CHECKED_IN` |
-| `transferResident` ✱ | `allocation.manage` | stayId, toBedId, effectiveDate, reason, newRatePaise | `BED_UNAVAILABLE`, `EFFECTIVE_DATE_INVALID` |
-| `checkIn` ✱ | `allocation.checkin` | stayId, arrivalDate, rulesAck, keysIssued | `ALREADY_CHECKED_IN`, `BACKDATE_NOT_ALLOWED` |
+| `holdBed` | `allocation.manage` | residentId, bedId, startDate (today or later in the property's time zone), hours? (1–720; default the property's `hold_hours`) | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE`, `RESIDENT_HAS_HOLD` **[added]**; the same resident holding the same bed again returns the live hold (`existing: true`); a hold past `hold_expires_at` is vacant for every reader (lazy expiry) |
+| `assignBed` ✱ | `allocation.manage` | residentId, bedId, startDate, monthlyRatePaise, depositPaise, billingCycle, idempotencyKey | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE` ("This bed was just taken. Pick another bed."), `RESIDENT_HAS_STAY`; closes the resident's own hold on the bed |
+| `cancelAllocation` | `allocation.manage` | stayId, reason | `ALREADY_CHECKED_IN`, `INVALID_TRANSITION` (already cancelled, expired or ended) |
+| `transferResident` ✱ | `allocation.manage` | stayId, toBedId, effectiveDate? (today by default), reason, newRatePaise?, idempotencyKey | `BED_NOT_SELLABLE`, `BED_UNAVAILABLE`, `EFFECTIVE_DATE_INVALID`, `BACKDATE_NOT_ALLOWED`, `INVALID_TRANSITION` (an expected arrival or a stay that isn't current), `VALIDATION_FAILED` (no reason, same bed) |
+| `checkIn` ✱ | `allocation.checkin` | stayId, arrivalDate? (today by default), rulesAck (must be true), keysIssued, idempotencyKey | `ALREADY_CHECKED_IN`, `BACKDATE_NOT_ALLOWED` (403: an earlier date needs `stay.backdate`), `INVALID_TRANSITION` (a hold, or not current), `BED_UNAVAILABLE`, `VALIDATION_FAILED` (rules not acknowledged, future date) |
 
 ### Billing (F7)
 | Action | Perm | Input | Specific errors |
@@ -226,6 +226,8 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `ORG_READ_ONLY` | 403 | Subscription in read-only (exports still allowed, F17.3) |
 | `NOT_FOUND` | 404 | Missing **or** in another org/property/outside own records (never 403) |
 | `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
+| `BED_NOT_SELLABLE`, `RESIDENT_HAS_STAY`, `RESIDENT_HAS_HOLD` **[added]**, `ALREADY_CHECKED_IN`, `EFFECTIVE_DATE_INVALID` | 409 | Allocation: a bed that isn't ready or is archived; a resident who already has a bed or a live hold; a second check-in; a transfer date outside the stay (allocation-and-check-in) |
+| `BACKDATE_NOT_ALLOWED` | 403 | A check-in or transfer dated before today without `stay.backdate` (owner, admin) |
 | `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
 | `PLAN_BELOW_USAGE` | 409 | A platform plan change below the organisation's current usage |
 | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` | 400 | Upload type outside PDF/JPEG/PNG/WebP, or over `MAX_UPLOAD_BYTES` (residents) |
