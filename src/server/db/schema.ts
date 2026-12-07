@@ -1036,6 +1036,8 @@ export const tickets = pgTable(
       foreignColumns: [memberships.id, memberships.orgId],
     }),
     unique("tickets_id_org_key").on(table.id, table.orgId),
+    // Target of a task's foreign key: a task and its ticket are in the same property.
+    unique("tickets_id_property_key").on(table.id, table.propertyId),
     unique("tickets_org_idempotency_key").on(table.orgId, table.idempotencyKey),
     // doc 04 §4.3: the queue, and the maintenance member's work list (F14 AC).
     index("tickets_queue_idx").on(
@@ -1109,6 +1111,68 @@ export const ticketEvents = pgTable(
     check(
       "ticket_events_to_status_valid",
       sql`${table.toStatus} is null or ${oneOf(table.toStatus, TICKET_STATUS_VALUES)}`,
+    ),
+  ],
+);
+
+/**
+ * A unit of staff work (F14.1), optionally linked to a ticket of the same property, assigned to
+ * a membership whose scope covers the property. `due_on` is a calendar date in the property's
+ * time zone; overdue is computed from the Clock, never stored. Never deleted: `cancelled` and
+ * `done` keep the row. `idempotency_key` makes a retried create return the first task.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    title: text("title").notNull(),
+    details: text("details"),
+    assigneeMembershipId: uuid("assignee_membership_id").notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    status: text("status", { enum: TASK_STATUS_VALUES }).notNull().default("open"),
+    ticketId: uuid("ticket_id"),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "tasks_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "tasks_assignee_fk",
+      columns: [table.assigneeMembershipId, table.orgId],
+      foreignColumns: [memberships.id, memberships.orgId],
+    }),
+    // The ticket belongs to the task's property (and so to its organisation).
+    foreignKey({
+      name: "tasks_ticket_fk",
+      columns: [table.ticketId, table.propertyId],
+      foreignColumns: [tickets.id, tickets.propertyId],
+    }),
+    unique("tasks_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("tasks_assignee_idx").on(
+      table.orgId,
+      table.assigneeMembershipId,
+      table.status,
+      table.dueOn,
+    ),
+    index("tasks_property_idx").on(table.orgId, table.propertyId, table.status, table.dueOn),
+    check("tasks_status_valid", oneOf(table.status, TASK_STATUS_VALUES)),
+    check("tasks_title_length", sql`length(btrim(${table.title})) between 1 and 120`),
+    check(
+      "tasks_details_length",
+      sql`${table.details} is null or length(${table.details}) <= 1000`,
     ),
   ],
 );

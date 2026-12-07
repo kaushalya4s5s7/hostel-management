@@ -37,6 +37,7 @@ import {
   type MaintenanceDeps,
   type TicketRecord,
 } from "./common";
+import { routeEmergency, sendEmergencyMail, type PendingMail } from "./emergency";
 import { photosOf, type TicketPhoto } from "./photos";
 import { ticketActions, type TicketActions } from "./workflow";
 
@@ -228,11 +229,11 @@ export async function createTicket(
       );
 
   try {
-    return await withTenant(
+    const done = await withTenant(
       ctx,
       async (tx) => {
         const [first] = await existing(tx);
-        if (first) return { ticketId: first.id, created: false };
+        if (first) return { ticketId: first.id, created: false, mails: [] as PendingMail[] };
 
         const place = isResident ? await residentPlace(tx, ctx) : await staffPlace(tx, ctx, input);
 
@@ -275,10 +276,15 @@ export async function createTicket(
           propertyId: row!.propertyId,
           after: snapshotOf(row!),
         });
-        return { ticketId: row!.id, created: true };
+        // An emergency is routed in the same transaction (the event); the mail goes out after.
+        const mails =
+          row!.priority === "emergency" ? await routeEmergency(tx, ctx, row!, deps) : [];
+        return { ticketId: row!.id, created: true, mails };
       },
       database,
     );
+    await sendEmergencyMail(done.mails, deps);
+    return { ticketId: done.ticketId, created: done.created };
   } catch (error) {
     // A concurrent retry with the same key won the insert: return its ticket.
     if (uniqueViolation(error) === "tickets_org_idempotency_key") {

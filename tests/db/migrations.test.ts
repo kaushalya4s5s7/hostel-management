@@ -65,6 +65,7 @@ describe("committed migrations on an empty database", () => {
       "support_access_grants",
       "support_cases",
       "support_messages",
+      "tasks",
       "ticket_events",
       "tickets",
       "two_factor",

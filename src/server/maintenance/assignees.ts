@@ -28,7 +28,7 @@ export interface Assignee {
   role: OrgRole;
 }
 
-const SCOPE_COVERS = (orgId: string, propertyId: string) =>
+export const SCOPE_COVERS = (orgId: string, propertyId: string) =>
   sql<boolean>`(${memberships.allProperties} or exists (select 1 from membership_properties mp
       where mp.membership_id = ${memberships.id} and mp.org_id = ${orgId}
         and mp.property_id = ${propertyId}))`;
@@ -101,25 +101,34 @@ export async function loadEligibleMember(
   };
 }
 
-export const listAssigneesSchema = z.strictObject({ propertyId: idField });
+export const listAssigneesSchema = z.strictObject({
+  propertyId: idField,
+  /** Who the list is for: tickets go to maintenance and wardens, tasks also to owners and admins. */
+  for: z.enum(["ticket", "task"]).default("ticket"),
+});
 
 /**
- * The members a triage role may assign a ticket of this property to (`ticket.manage`), for the
- * assign form. A property outside the caller's scope is `NOT_FOUND`.
+ * The members a triage role may assign a ticket (or a task) of this property to
+ * (`ticket.manage`), for the assign form. A property outside the caller's scope is `NOT_FOUND`.
  */
 export async function listAssignees(
   ctx: AuthzCtx,
   rawInput: z.input<typeof listAssigneesSchema>,
   deps: MaintenanceDeps = {},
 ): Promise<Assignee[]> {
-  const { propertyId } = listAssigneesSchema.parse(rawInput);
+  const { propertyId, for: purpose } = listAssigneesSchema.parse(rawInput);
   requireTriage(ctx);
   if (!UUID.test(propertyId)) throw notFound();
   return withTenant(
     ctx,
     async (tx) => {
       await loadProperty(tx, ctx, "property.view", propertyId);
-      return eligibleMembers(tx, ctx.orgId, propertyId, TICKET_ASSIGNEE_ROLES);
+      return eligibleMembers(
+        tx,
+        ctx.orgId,
+        propertyId,
+        purpose === "task" ? TASK_ASSIGNEE_ROLES : TICKET_ASSIGNEE_ROLES,
+      );
     },
     deps.database ?? db(),
   );

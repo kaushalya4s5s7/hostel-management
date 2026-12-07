@@ -130,6 +130,14 @@ export default async function TicketPage({
         </div>
       </dl>
 
+      {roleAllows(ctx.role, "task.manage") && ctx.role !== "maintenance" ? (
+        <p className="mt-4">
+          <Link href={`${base}/tasks/new?ticket=${ticket.id}`} className={LINK_CLASS}>
+            Create a task for this ticket
+          </Link>
+        </p>
+      ) : null}
+
       <section aria-labelledby="description" className="mt-8">
         <h2 id="description" className="font-heading text-xl font-semibold">
           Description

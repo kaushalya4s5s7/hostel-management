@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { resetCodeMail, staffInvitationMail, verificationCodeMail } from "./templates";
+import {
+  resetCodeMail,
+  staffInvitationMail,
+  ticketEmergencyMail,
+  verificationCodeMail,
+} from "./templates";
 
 describe("mail templates", () => {
   // AC17
@@ -65,5 +70,35 @@ describe("mail templates", () => {
     expect(mail.html).not.toContain("<script>");
     expect(mail.html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; Co");
     expect(mail.text).toContain(`<script>alert("x")</script> & Co`);
+  });
+});
+
+// feature 8 (maintenance)
+describe("ticket emergency mail", () => {
+  const input = {
+    organizationName: "Sunrise PG",
+    propertyName: "Lake House",
+    location: "Room 101 · Bed 101-A · 2nd floor",
+    category: "Electrical",
+    title: "Sparking socket",
+    link: "https://app.example/o/sunrise/maintenance/abc",
+  };
+
+  // AC11
+  it("names the organisation, property, location, category and title, with the link", () => {
+    const mail = ticketEmergencyMail(input);
+    expect(mail.kind).toBe("ticket_emergency");
+    expect(mail.subject).toContain("Lake House");
+    expect(mail.subject).toContain("Sparking socket");
+    for (const body of [mail.text, mail.html ?? ""]) {
+      for (const value of Object.values(input)) expect(body).toContain(value);
+    }
+  });
+
+  // AC11: the title is user input; the HTML part must not carry markup from it.
+  it("escapes values in the HTML part", () => {
+    const mail = ticketEmergencyMail({ ...input, title: "<img src=x onerror=alert(1)>" });
+    expect(mail.html).not.toContain("<img");
+    expect(mail.html).toContain("&lt;img");
   });
 });

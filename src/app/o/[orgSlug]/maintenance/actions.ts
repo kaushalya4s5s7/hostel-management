@@ -8,6 +8,8 @@ import {
   assignTicketSchema,
   closeTicket,
   closeTicketSchema,
+  createTask,
+  createTaskSchema,
   createTicket,
   createTicketSchema,
   confirmTicketPhotoUpload,
@@ -18,9 +20,12 @@ import {
   requestTicketPhotoUploadSchema,
   setTicketPriority,
   setTicketPrioritySchema,
+  updateTask,
   updateTicketStatus,
+  type CreatedTask,
   type CreatedTicket,
   type PhotoUpload,
+  type TaskChange,
   type TicketChange,
 } from "@/server/maintenance";
 
@@ -125,4 +130,36 @@ export async function confirmTicketPhotoUploadAction(
   input: unknown,
 ): Promise<Result<{ documentId: string; status: string }>> {
   return confirmPhoto(input);
+}
+
+const createTaskAct = action(createTaskSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  createTask(await getCtx(orgSlug), input),
+);
+
+/**
+ * `createTask` (`task.manage`, triage roles): errors `ASSIGNEE_NOT_ELIGIBLE`,
+ * `VALIDATION_FAILED` (a ticket of another property), `NOT_FOUND`, `INVALID_TRANSITION`
+ * (archived property). A retry with the same `idempotencyKey` returns the first task.
+ */
+export async function createTaskAction(input: unknown): Promise<Result<CreatedTask>> {
+  return createTaskAct(input);
+}
+
+// The shape check of a discriminated union that can't be `.extend`ed; the service applies the
+// real schema.
+const updateTaskAct = action(
+  z.looseObject({
+    orgSlug,
+    taskId: z.string().max(64),
+    action: z.enum(["done", "cancel", "edit"]),
+  }),
+  async ({ orgSlug, ...input }) => updateTask(await getCtx(orgSlug), input as never),
+);
+
+/**
+ * `updateTask` (`task.manage`): the assignee marks it done; triage roles also edit, reassign
+ * and cancel. Errors `FORBIDDEN`, `INVALID_TRANSITION`, `NOT_FOUND`.
+ */
+export async function updateTaskAction(input: unknown): Promise<Result<TaskChange>> {
+  return updateTaskAct(input);
 }

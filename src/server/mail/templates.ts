@@ -99,3 +99,32 @@ export function residentInvitationMail(input: {
   };
 }
 // --- end track A ---
+
+// feature 8 (maintenance)
+/**
+ * The alert for an emergency ticket (F12.2): who it concerns and where, with a link. It never
+ * carries the description, a resident's phone, email or documents, or any token.
+ */
+export function ticketEmergencyMail(input: {
+  organizationName: string;
+  propertyName: string;
+  location: string;
+  category: string;
+  title: string;
+  link: string;
+}): MailContent {
+  const paragraphs = [
+    `An emergency ticket was raised at ${input.propertyName} (${input.organizationName}).`,
+    `Title: ${input.title}`,
+    `Category: ${input.category}`,
+    `Where: ${input.location}`,
+    `Open the ticket: ${input.link}`,
+    `— ${PRODUCT}`,
+  ];
+  return {
+    kind: "ticket_emergency",
+    subject: `Emergency at ${input.propertyName}: ${input.title}`,
+    text: paragraphs.join("\n\n"),
+    html: html(paragraphs),
+  };
+}

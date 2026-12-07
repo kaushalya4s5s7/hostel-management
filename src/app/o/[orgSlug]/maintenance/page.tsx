@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PriorityBadge, StatusBadge } from "@/components/maintenance/badges";
+import { MaintenanceTabs } from "@/components/maintenance/tabs";
+import { TaskButtons } from "@/components/maintenance/task-buttons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -16,8 +18,9 @@ import {
 } from "@/lib/maintenance";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
-import { listTickets } from "@/server/maintenance";
+import { listTasks, listTickets } from "@/server/maintenance";
 import { orNotFound } from "../properties/page-guard";
+import { updateTaskAction } from "./actions";
 
 /** An accountant has no `ticket.view`: the section does not exist for them (AC13). */
 async function sectionCtx(orgSlug: string) {
@@ -86,6 +89,10 @@ export default async function MaintenancePage({
       page: Number.isInteger(pageNumber) && pageNumber >= 1 ? pageNumber : undefined,
     }),
   );
+  // "My work" also lists the member's open tasks, earliest due date (overdue) first.
+  const myTasks = mine
+    ? (await orNotFound(listTasks(ctx, triage ? { assignee: ctx.membershipId } : {}))).tasks
+    : [];
   const canTriage = triage && !mine;
   const base = `/o/${ctx.orgSlug}/maintenance`;
   const filtered = FILTER_KEYS.some((key) => text(query[key]));
@@ -111,6 +118,13 @@ export default async function MaintenancePage({
           </Link>
         ) : null}
       </div>
+
+      <MaintenanceTabs
+        base={base}
+        current={mine ? "mine" : "queue"}
+        showQueue={triage}
+        showTasks={triage && roleAllows(ctx.role, "task.view")}
+      />
 
       <form
         method="get"
@@ -281,6 +295,41 @@ export default async function MaintenancePage({
           </table>
         </div>
       )}
+
+      {mine ? (
+        <section aria-labelledby="my-tasks" className="mt-12">
+          <h2 id="my-tasks" className="font-heading text-xl font-semibold">
+            My tasks
+          </h2>
+          {myTasks.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">No open tasks assigned to you.</p>
+          ) : (
+            <ul className="mt-4 flex flex-col gap-3">
+              {myTasks.map((task) => (
+                <li key={task.id} className="rounded-lg border bg-card p-4 text-sm">
+                  <p className="font-medium break-words">{task.title}</p>
+                  <p className="text-muted-foreground">
+                    {task.propertyName} · Due {task.dueOn}
+                    {task.overdue ? (
+                      <span className="font-medium text-destructive"> · Overdue</span>
+                    ) : null}
+                  </p>
+                  {task.details ? <p className="mt-1 break-words">{task.details}</p> : null}
+                  <div className="mt-2">
+                    <TaskButtons
+                      orgSlug={ctx.orgSlug}
+                      taskId={task.id}
+                      canDone
+                      canCancel={false}
+                      update={updateTaskAction}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       {lastPage > 1 ? (
         <nav aria-label="Pages" className="mt-6 flex items-center gap-4 text-sm">

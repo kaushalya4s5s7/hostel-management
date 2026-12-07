@@ -190,6 +190,20 @@
       "when": 1796617568265,
       "tag": "0032_maintenance_documents_ticket",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796617907156,
+      "tag": "0033_maintenance_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796617913459,
+      "tag": "0034_maintenance_tasks_rls",
+      "breakpoints": true
     }
   ]
 }

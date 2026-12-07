@@ -19,6 +19,7 @@ import { withTenant, type Transaction } from "../db/tenant";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { loadEligibleMember, TICKET_ASSIGNEE_ROLES } from "./assignees";
+import { routeEmergency, sendEmergencyMail, type PendingMail } from "./emergency";
 import {
   clockOf,
   forbidden,
@@ -479,7 +480,8 @@ export async function setTicketPriority(
 ): Promise<TicketChange> {
   const input = setTicketPrioritySchema.parse(rawInput);
   requireTriage(ctx);
-  return withTenant(
+  let mails: PendingMail[] = [];
+  const change = await withTenant(
     ctx,
     async (tx) => {
       const { ticket } = await loadTicket(tx, ctx, "ticket.manage", input.ticketId, "update");
@@ -504,10 +506,15 @@ export async function setTicketPriority(
         before: snapshotOf(ticket),
         after: snapshotOf(after!),
       });
+      // Raised to emergency from anything else: routed in this transaction (the event), mailed
+      // after it. Lowering and raising again routes again.
+      if (input.priority === "emergency") mails = await routeEmergency(tx, ctx, after!, deps);
       return { ticketId: ticket.id, status: after!.status, changed: true };
     },
     deps.database ?? db(),
   );
+  await sendEmergencyMail(mails, deps);
+  return change;
 }
 
 /** What the caller may do with a ticket right now, for the pages (the services still decide). */
