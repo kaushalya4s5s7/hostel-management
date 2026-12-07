@@ -366,3 +366,52 @@ export async function assertPaymentInvariants(org: { orgId: string }): Promise<v
     database,
   );
 }
+
+/**
+ * A succeeded online payment planted straight into the tables (until the online flow exists, and
+ * for the cases that need one in a known state): the ledger transaction, the receipt and the row
+ * in one transaction, allocated oldest due first.
+ */
+export async function plantOnlinePayment(
+  site: Site,
+  residentId: string,
+  rupees: number,
+): Promise<string> {
+  const { randomUUID: uuid } = await import("node:crypto");
+  const { insertAllocations } = await import("@/server/payments/allocate");
+  const { settlePayment } = await import("@/server/payments/settle");
+  const paymentId = uuid();
+  await withTenant(
+    site.org,
+    async (tx) => {
+      await tx.execute(
+        sql`select id from residents where id = ${residentId} and org_id = ${site.org.orgId} for update`,
+      );
+      const settled = await settlePayment(
+        tx,
+        {
+          id: paymentId,
+          orgId: site.org.orgId,
+          propertyId: site.propertyId,
+          residentId,
+          amountPaise: rupees * 100,
+          method: "online",
+          reference: null,
+          providerPaymentId: `pay_${paymentId}`,
+        },
+        { strict: false, receivedOn: "2026-12-10", recordedBy: null },
+      );
+      await tx.execute(sql`
+        insert into payments (id, org_id, property_id, resident_id, method, provider,
+          provider_payment_id, status, amount_paise, received_on, receipt_number, snapshot,
+          ledger_transaction_id, idempotency_key)
+        values (${paymentId}, ${site.org.orgId}, ${site.propertyId}, ${residentId}, 'online',
+          'simulated', ${`pay_${paymentId}`}, 'succeeded', ${rupees * 100}, '2026-12-10',
+          ${settled.receiptNumber}, ${JSON.stringify(settled.snapshot)}::jsonb,
+          ${settled.ledgerTransactionId}, ${uuid()})`);
+      await insertAllocations(tx, site.org.orgId, paymentId, settled.allocations);
+    },
+    database,
+  );
+  return paymentId;
+}

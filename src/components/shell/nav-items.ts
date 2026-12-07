@@ -131,6 +131,8 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
   // billing
   { label: "Invoices", href: "/portal/invoices", icon: "billing" },
+  // payments
+  { label: "Payments", href: "/portal/payments", icon: "payments" },
   // communications
   { label: "Inbox", href: "/portal/inbox", icon: "inbox" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },

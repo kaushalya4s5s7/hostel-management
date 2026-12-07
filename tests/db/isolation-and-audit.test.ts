@@ -117,6 +117,7 @@ import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
 import { previewAllocation } from "@/server/payments/queries";
 import { recordOfflinePayment } from "@/server/payments/record";
+import { reversePayment } from "@/server/payments/reverse";
 import { adhoc, pay, payResident, paySite } from "../support/payments";
 // subscriptions part 2
 import { exportDownload, requestOrgExport } from "@/server/export/service";
@@ -533,6 +534,8 @@ interface World {
     stayChargeId: string;
     // billing: a correction waiting for approval
     correctionId: string;
+    // payments-and-ledger: a payment of org B
+    paymentId: string;
     // communications
     announcementId: string;
     notificationId: string;
@@ -1322,6 +1325,11 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  reversePaymentAction: {
+    foreignIds: (w) =>
+      reversePayment(w.a.ownerCtx, { paymentId: w.b.paymentId, reason: "Sweep" }, billingDeps),
+    expected: "NOT_FOUND",
+  },
   previewAllocationAction: {
     foreignIds: (w) =>
       previewAllocation(
@@ -1597,6 +1605,19 @@ describe("tenant isolation of every server action (AC15)", () => {
     );
     const { runId } = await runCycle(b, bOwner, propertyId, "2026-12-01", clockOn("2026-12-07"));
     const invoiceId = (await invoicesOf(b))[0]!.id;
+    // payments-and-ledger: a cash payment of org B's billed resident
+    const { paymentId } = await recordOfflinePayment(
+      bOwner,
+      {
+        residentId: billedResident.residentId,
+        propertyId,
+        amountPaise: 1000,
+        method: "cash",
+        receivedOn: "2026-12-07",
+        idempotencyKey: randomUUID(),
+      },
+      billingDeps,
+    );
     const waiting = await createAdjustment(
       bOwner,
       {
@@ -1659,6 +1680,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         taskId,
         runId,
         invoiceId,
+        paymentId,
         templateId,
         stayId: billedStay.stayId,
         stayChargeId,
@@ -3396,6 +3418,28 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   // payments-and-ledger
+  {
+    action: "payment.reversed",
+    run: async () => {
+      const site = await paySite("audit-rev", 1);
+      const resident = await payResident(site, 0);
+      const paid = await pay(site, resident.residentId, 500, {}, "2026-12-07");
+      request.id = nextRequestId();
+      await reversePayment(
+        site.accountant,
+        { paymentId: paid.paymentId, reason: "Entered twice" },
+        billingDeps,
+      );
+      return [
+        {
+          orgId: site.org.orgId,
+          actor: { userId: site.accountantId, role: "accountant" as Role },
+          entity: { type: "payment", id: paid.paymentId },
+          reason: "Entered twice",
+        },
+      ];
+    },
+  },
   {
     action: "payment.recorded",
     run: async () => {

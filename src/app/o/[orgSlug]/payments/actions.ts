@@ -6,8 +6,10 @@ import { getCtx } from "@/server/identity";
 import {
   previewAllocation,
   recordOfflinePayment,
+  reversePayment,
   type AllocationPreview,
   type RecordedPayment,
+  type ReversedPayment,
 } from "@/server/payments";
 
 /*
@@ -41,4 +43,17 @@ const preview = action(anyInput, async ({ orgSlug, ...input }) =>
  */
 export async function previewAllocationAction(input: unknown): Promise<Result<AllocationPreview>> {
   return preview(input);
+}
+
+const reverse = action(anyInput, async ({ orgSlug, ...input }) =>
+  reversePayment(await getCtx(orgSlug), input as never),
+);
+
+/**
+ * `reversePayment` (`payment.reverse`): reverses a succeeded offline payment with a reason.
+ * Errors `ALREADY_REVERSED`, `INVALID_TRANSITION` (an online payment), `VALIDATION_FAILED`,
+ * `NOT_FOUND`, `FORBIDDEN`, `ORG_READ_ONLY`.
+ */
+export async function reversePaymentAction(input: unknown): Promise<Result<ReversedPayment>> {
+  return reverse(input);
 }

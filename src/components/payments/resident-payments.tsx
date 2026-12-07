@@ -28,11 +28,19 @@ export async function ResidentPayments({
         <h2 id="payments" className="font-heading text-xl font-semibold">
           Payments
         </h2>
-        {roleAllows(ctx.role, "payment.record") ? (
-          <Link href={`${base}/new`} className={buttonVariants({ variant: "outline" })}>
-            Record payment
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/o/${ctx.orgSlug}/residents/${residentId}/statement`}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Statement
           </Link>
-        ) : null}
+          {roleAllows(ctx.role, "payment.record") ? (
+            <Link href={`${base}/new`} className={buttonVariants({ variant: "outline" })}>
+              Record payment
+            </Link>
+          ) : null}
+        </div>
       </div>
       {list.payments.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">No payments yet.</p>

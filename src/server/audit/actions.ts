@@ -96,6 +96,7 @@ export const AUDIT_ACTIONS = {
   "org.purged": "Organisation data deleted",
   // payments-and-ledger
   "payment.recorded": "Payment recorded",
+  "payment.reversed": "Payment reversed",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

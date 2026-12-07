@@ -90,11 +90,12 @@ describe("management navigation (AC16)", () => {
 });
 
 describe("resident portal navigation (AC16)", () => {
-  it("has Home, Complaints, Invoices, Inbox and Profile", () => {
+  it("has Home, Complaints, Invoices, Payments, Inbox and Profile", () => {
     expect(PORTAL_NAV.map((i) => [i.label, i.href])).toEqual([
       ["Home", "/portal"],
       ["Complaints", "/portal/complaints"],
       ["Invoices", "/portal/invoices"],
+      ["Payments", "/portal/payments"],
       ["Inbox", "/portal/inbox"],
       ["Profile", "/portal/profile"],
     ]);

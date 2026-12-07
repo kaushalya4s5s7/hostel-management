@@ -3,7 +3,9 @@ import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
+import { ReversePayment } from "@/components/payments/reverse-payment";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { formatInstant } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/payments/labels";
@@ -11,6 +13,7 @@ import { formatDay } from "@/lib/stays";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { getPayment } from "@/server/payments";
 import { orNotFound } from "../../properties/page-guard";
+import { reversePaymentAction } from "../actions";
 
 async function load(orgSlug: string, paymentId: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -54,6 +57,28 @@ export default async function PaymentPage({
             </span>
           }
           subtitle={`${PAYMENT_METHOD_LABELS[payment.method]} from ${payment.residentName}, ${payment.propertyName}`}
+          actions={
+            payment.receiptNumber ? (
+              <>
+                <a
+                  href={`/api/receipts/${payment.id}/pdf?org=${ctx.orgSlug}`}
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  Download receipt
+                </a>
+                {payment.status === "succeeded" &&
+                payment.method !== "online" &&
+                roleAllows(ctx.role, "payment.reverse") ? (
+                  <ReversePayment
+                    orgSlug={ctx.orgSlug}
+                    paymentId={payment.id}
+                    receiptNumber={payment.receiptNumber}
+                    reverse={reversePaymentAction}
+                  />
+                ) : null}
+              </>
+            ) : null
+          }
         />
       </div>
 
