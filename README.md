@@ -1,16 +1,209 @@
+<div align="center">
+
 # Hostel Management
 
-A multi-tenant SaaS for hostels and paying-guest (PG) operators: properties, rooms and beds,
-residents, allocation, billing, payments, an append-only ledger, checkout and deposit
-settlement, maintenance, communications, reports and a mobile-first resident portal.
-It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PRD.md).
+**One reliable record of beds, residents, dues and payments for hostels and paying-guest (PG) operators.**
 
-> **Status:** Phase 1 design approved; Phase 0 harness in place. Features are built in the
-> order of [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md).
-> **Live:** https://main.d1szi60yyemdty.amplifyapp.com (deploys from `main`). Demo accounts
-> and the full configuration table are added as features land.
+A multi-tenant SaaS covering the whole stay: setup, allocation, check-in, billing, payments,
+maintenance, communication and checkout, with a mobile-first resident portal.
 
-## What works today
+[Live app](https://main.d1szi60yyemdty.amplifyapp.com) ·
+[Product requirements](docs/product/PRD.md) ·
+[Decisions](docs/decisions/08-decisions.md) ·
+[Specs](docs/specs/) ·
+[How it was built](docs/harness/METHODOLOGY.md)
+
+![Next.js 16.5](https://img.shields.io/badge/Next.js-16.5-black)
+![React 19.3](https://img.shields.io/badge/React-19.3-149eca)
+![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791)
+![AWS Amplify](https://img.shields.io/badge/AWS-Amplify%20ap--south--1-ff9900)
+
+<img src="docs/screenshots/overview.jpg" alt="The owner's overview: occupancy, sellable vacancy, arrivals, overdue dues and open tickets for the demo organisation" width="900">
+
+</div>
+
+> **Status (7 December 2026):** 98 of 111 tickets resolved. 12 of 15 features are complete, 3
+> are partly built, and the release work is planned. It implements Phase 1 (FR-01 to FR-17) of
+> the [PRD](docs/product/PRD.md). Try it without an account: open the live app and choose
+> **Try the demo as** Owner, Admin, Warden, Accountant, Maintenance or Resident.
+
+## Contents
+
+- [The problem](#the-problem)
+- [Product tour](#product-tour)
+- [How a stay flows through the product](#how-a-stay-flows-through-the-product)
+- [Deliverables and status](#deliverables-and-status)
+- [Key decisions](#key-decisions)
+- [How this was built](#how-this-was-built)
+- [Stack](#stack) · [Run and test](#run-and-test) · [Deploy](#deploy-stage-0-ap-south-1) · [Configuration](#configuration)
+
+## The problem
+
+Hostel and PG operators run on spreadsheets, paper registers and messaging groups. That
+produces four recurring failures, and each one shaped a part of this product:
+
+| What goes wrong today | What the product does about it |
+| --- | --- |
+| The same bed is promised to two people | A bed has at most one active stay. The database itself refuses the second one, even when two staff click at once |
+| Dues are missed, and nobody agrees on who paid what | Invoices are generated per cycle, payments are allocated oldest-due-first, and every rupee is in a ledger that is never edited |
+| Deposits are disputed at checkout | Deposits are tracked apart from income, and deductions and refunds need an approval trail |
+| Nobody knows who changed something, or who is responsible | Every change writes an audit entry; maintenance tickets have an owner, a timeline and a history that cannot be deleted |
+
+It is built for private hostels and PGs of roughly 30 to 300 beds, with one organisation able to
+run several properties and each organisation's data kept strictly apart from every other's.
+
+## Product tour
+
+All screenshots are of the demo organisation (sample data), taken from the running app.
+
+### Properties, rooms and beds
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/occupancy-board.jpg" alt="Occupancy board with every bed's state"><br><sub><b>Occupancy board.</b> Every bed with its state (vacant, reserved, occupied, cleaning, maintenance, blocked), and physical against sellable counts.</sub></td>
+<td width="50%"><img src="docs/screenshots/rooms-and-rates.jpg" alt="Room types with dated rate cards"><br><sub><b>Room types and rates.</b> Rent and deposit are dated rate cards, so a price change never rewrites an old invoice.</sub></td>
+</tr>
+</table>
+
+### Residents and allocation
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/residents.jpg" alt="Residents list"><br><sub><b>Residents.</b> Profiles with duplicate review, private ID documents and verification.</sub></td>
+<td width="50%"><img src="docs/screenshots/resident-profile.jpg" alt="A resident's page"><br><sub><b>One resident.</b> Stays, holds, documents, charges and the statement in one place.</sub></td>
+</tr>
+</table>
+
+### Billing and payments
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/billing.jpg" alt="Billing section"><br><sub><b>Billing.</b> A cycle run per property and period, previewed first, safe to repeat.</sub></td>
+<td width="50%"><img src="docs/screenshots/invoice-pdf.png" alt="An invoice PDF with a prorated first period"><br><sub><b>Invoice PDF.</b> The first period is prorated to the paisa (8 of 30 days), with gap-free numbers.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/payments.jpg" alt="Payments list"><br><sub><b>Payments.</b> Cash, bank transfer, UPI and online; receipts, reversals and claims waiting for review.</sub></td>
+<td width="50%"><img src="docs/screenshots/reconciliation.jpg" alt="Reconciliation page"><br><sub><b>Reconciliation.</b> Money that does not yet match a settlement is listed until someone resolves it.</sub></td>
+</tr>
+</table>
+
+### Operations
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/maintenance.jpg" alt="Maintenance queue"><br><sub><b>Maintenance.</b> Emergency first, with assignment, a status timeline, photos and reopen.</sub></td>
+<td width="50%"><img src="docs/screenshots/announcements.jpg" alt="Announcements"><br><sub><b>Announcements.</b> Sent to chosen properties and roles, with a delivery log per recipient.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/reports.jpg" alt="Reports"><br><sub><b>Reports.</b> A drill-down per dashboard metric, exported as CSV, Excel or PDF.</sub></td>
+<td width="50%"><img src="docs/screenshots/import-batch.jpg" alt="An import batch"><br><sub><b>Bulk import.</b> Upload, map columns, dry run every row, then commit; bad rows are listed, never half-saved.</sub></td>
+</tr>
+</table>
+
+### Resident portal (phone size)
+
+<table>
+<tr>
+<td width="25%"><img src="docs/screenshots/portal-home.jpg" alt="Portal home"></td>
+<td width="25%"><img src="docs/screenshots/portal-invoices.jpg" alt="Portal invoices"></td>
+<td width="25%"><img src="docs/screenshots/portal-payments.jpg" alt="Portal payments"></td>
+<td width="25%"><img src="docs/screenshots/portal-complaints.jpg" alt="Portal complaints"></td>
+</tr>
+<tr>
+<td><sub><b>Home.</b> Their bed, rent and open complaints.</sub></td>
+<td><sub><b>Invoices.</b> Their own, with PDFs.</sub></td>
+<td><sub><b>Payments.</b> Receipts and statement.</sub></td>
+<td><sub><b>Complaints.</b> Raise and follow a ticket.</sub></td>
+</tr>
+</table>
+
+### Real email, through Amazon SES
+
+These two were delivered by the deployed app to a real inbox: a staff invitation and a
+password reset code. (The invitation link is blanked in the screenshot because it is a live
+credential for seven days.)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/email-invitation.jpg" alt="Staff invitation email delivered through Amazon SES"><br><sub><b>Staff invitation.</b> A role-specific link that expires in 7 days.</sub></td>
+<td width="50%"><img src="docs/screenshots/email-password-reset.jpg" alt="Password reset code email delivered through Amazon SES"><br><sub><b>Password reset.</b> A six-digit code, valid for 10 minutes and three tries.</sub></td>
+</tr>
+</table>
+
+## How a stay flows through the product
+
+```mermaid
+flowchart LR
+  A[Owner signs up<br>14-day trial] --> B[Properties, rooms,<br>beds, rate cards]
+  B --> C[Add or import<br>residents]
+  C --> D[Hold a bed,<br>then assign]
+  D --> E[Check-in<br>billing starts]
+  E --> F[Cycle run<br>issues invoices]
+  F --> G[Payment<br>cash, UPI, online]
+  G --> H[Receipt and<br>ledger entry]
+  H --> F
+  E --> I[Complaints and<br>maintenance]
+  E --> J[Notice and exit]
+  J --> K[Inspection, deductions,<br>approval, refund]
+```
+
+1. **Set up.** An owner signs up, adds a property, its blocks and floors, room types with rate
+   cards, then rooms and beds. Staff are invited by email with a role and the properties they
+   may see.
+2. **Bring people in.** Residents are added one by one or imported from CSV or Excel with a dry
+   run. A resident gets an invitation and finishes their own registration in the portal.
+3. **Allocate.** Staff hold a bed (the hold expires by itself), then assign it with an agreed
+   rate, deposit and billing cycle. Check-in records house rules, keys and the billing start.
+4. **Bill and collect.** A cycle run issues one invoice per resident per period. Payments are
+   recorded by staff or made online; each is allocated to the oldest dues first, gets a receipt
+   and is posted to the ledger. Reminders go out before, on and after the due date.
+5. **Run the building.** Residents raise complaints from their phone; staff triage, assign and
+   close them. Announcements reach chosen properties and roles.
+6. **Leave.** A notice leads to an exit date. Inspection, deductions, approval and the deposit
+   refund are the part still being built (see below).
+
+## Deliverables and status
+
+What the assignment asked for:
+
+| Asked for | Where it is |
+| --- | --- |
+| Next.js for frontend and backend | One Next.js 16.5 application: App Router pages, server actions and route handlers |
+| A CSS component library | Tailwind CSS 4 with shadcn/ui |
+| A public live link | https://main.d1szi60yyemdty.amplifyapp.com (AWS Amplify, Mumbai), with one-click demo roles |
+| A public GitHub repository | https://github.com/kaushalya4s5s7/hostel-management |
+| A working product, not a UI prototype | Real PostgreSQL, real email (SES), private file storage (S3), background jobs, payments in test mode |
+| Effective use of AI tools, in clear phases | [How this was built](#how-this-was-built): design, spec, tickets, one gate, independent review |
+| Testing, including edge cases | 216 test files and over 2,500 tests on a real PostgreSQL, plus 15 Playwright suites |
+
+The PRD's Phase 1, requirement by requirement. Each feature has a spec with numbered acceptance
+criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
+[`docs/plans/`](docs/plans/); `python3 scripts/plan.py status` prints every ticket.
+
+| PRD requirement | Feature | Tickets | State |
+| --- | --- | --- | --- |
+| FR-01 Organisation and multi-property setup | Properties and inventory | 5/5 | Done |
+| FR-02 Room and bed inventory | Properties and inventory | 5/5 | Done |
+| FR-03 Bed allocation and transfer | Allocation and check-in | 6/6 | Done |
+| FR-04 Resident onboarding and documents | Residents | 5/5 | Done |
+| FR-05 Bulk migration and opening balances | Bulk import | 5/6 | Left: occupancy, deposits and advances in an import |
+| FR-06 Check-in and resident history | Allocation and check-in | 6/6 | Done |
+| FR-07 Recurring billing and invoices | Billing | 7/7 | Done |
+| FR-08 Payments and receipts | Payments and ledger | 6/6 | Done (simulated provider and Razorpay test mode; no live money) |
+| FR-09 Reconciliation and resident ledger | Payments and ledger | 6/6 | Done |
+| FR-10 Notice, checkout and deposit settlement | Checkout and settlement | 2/6 | Notice and exit done. Left: inspection, deductions, approval, refund |
+| FR-11 Expenses and basic finance reports | Dashboard and reports | 5/5 | Part 1 done; the finance report is planned as part 2 |
+| FR-12 Maintenance and complaints | Maintenance | 5/5 | Done |
+| FR-13 Announcements and reminders | Communications, parts 1 and 2 | 10/10 | Done |
+| FR-14 Staff and task access | Identity and access, Maintenance | 12/12 | Done |
+| FR-15 Resident portal and documents | Resident portal | 4/6 | Left: paying dues online from the portal; final sweep |
+| FR-16 Operational dashboard and reporting | Dashboard and reports | 5/5 | Part 1 done; departures are planned as part 2 |
+| FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
+| Non-functional (security, backup, monitoring) | Foundation, Release | 11/17 | Foundation done (11/11). Release planned (0/6): production hardening, demo reset, live end-to-end run |
+
+<details>
+<summary><b>What works today, feature by feature</b> (the long version)</summary>
 
 - **Accounts and access** (identity-and-access): sign-up, sign-in with optional two-step, staff
   invitations, roles and the permission matrix, the management shell and the resident portal shell.
@@ -81,6 +274,56 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
 
+</details>
+
+## Key decisions
+
+All 28 decisions, with the alternatives rejected, are in
+[`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md). The ones that shape the product:
+
+| Decision                                                                   | Why                                                                                         |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Tenant isolation in two layers: scoped queries and Postgres row-level security (ADR-005) | A bug in one layer cannot leak another organisation's data; a foreign id is a 404           |
+| Money as integer paise in an append-only ledger that sums to zero (ADR-006) | No rounding errors; history is never rewritten, corrections are new entries                  |
+| Bed allocation guarded by a Postgres exclusion constraint (ADR-007)         | Two people assigning the same bed at once: the database lets exactly one win                 |
+| An idempotency key on every retryable write (ADR-008)                       | A double click or a repeated webhook never creates a second payment or invoice              |
+| Payment provider behind an adapter: simulated and Razorpay test mode (ADR-009) | The whole payment flow is testable without real money                                     |
+| Background work through a database outbox and a job runner (ADR-010, ADR-023) | An email or job is sent only if its transaction commits; no extra infrastructure           |
+| Second approver for adjustments and refunds above a threshold (ADR-006)     | One person cannot both raise and approve a money correction                                  |
+| Files in private S3 with short-lived presigned links (ADR-011)              | ID proofs are never public and never pass through the app server                             |
+| One Next.js application with enforced layers, not services (ADR-001)        | Simple to deploy and reason about; `dependency-cruiser` keeps business rules out of pages    |
+| Tests on a real PostgreSQL (ADR-014)                                        | Constraints, row-level security and races are tested where they actually run                 |
+
+## How this was built
+
+Built with Claude Code, in phases, with a gate between each. The AI wrote the code; the
+process decided what it was allowed to call done.
+
+1. **Design first.** Requirements, API contract, data model and decisions were written and
+   approved before any feature code ([`docs/design/`](docs/design/), six documents).
+2. **A spec per feature.** Each of the 19 specs lists behaviour, edge cases and numbered
+   acceptance criteria (AC1, AC2, …), and records every open question with the decision taken.
+3. **Small tickets.** A spec is cut into tickets with dependencies (111 in all). One ticket is
+   one slice of working behaviour: claim it, write the failing test tagged with its AC, write
+   the code, commit, mark it resolved, note progress.
+4. **One definition of done.** `scripts/verify.sh` runs format, lint, types, architecture
+   rules, doc checks, migration drift and the tests. A commit needs `verify: GREEN`; hooks
+   block skipped or deleted tests.
+5. **Independent review.** A read-only reviewer agent compares each slice with its spec, and
+   an evaluator agent tests the running app through the browser per role.
+6. **Mistakes become rules.** Every mistake is logged with its permanent fix (a test, a hook
+   or a rule): 78 entries in [`docs/harness/retro-log.md`](docs/harness/retro-log.md).
+7. **Parallel tracks.** Independent features were built at the same time in separate git
+   worktrees, each with its own test database, port and reserved migration numbers, then
+   merged in a fixed order ([`docs/plans/PARALLEL.md`](docs/plans/PARALLEL.md)).
+
+Tests: 216 unit and integration test files (over 2,000 tests, on a real PostgreSQL, not
+mocks) and 15 Playwright suites, including accessibility scans and a 320 px layout.
+
+The process is [`docs/harness/METHODOLOGY.md`](docs/harness/METHODOLOGY.md); the current
+status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
+[`docs/README.md`](docs/README.md).
+
 ## Stack
 
 Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
@@ -102,14 +345,6 @@ pnpm dev               # http://localhost:3000
 scripts/verify.sh      # the definition of done: prints "verify: GREEN"
 pnpm test:e2e          # Playwright on a production build (resets hostel_test first)
 ```
-
-## How this was built
-
-AI-assisted, spec-driven and gated: design docs → grilling → specs with numbered acceptance
-criteria → tickets → test-first code, with one verification gate and independent review
-agents. The process is [`docs/harness/METHODOLOGY.md`](docs/harness/METHODOLOGY.md); the
-current status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
-[`docs/README.md`](docs/README.md).
 
 ## Deploy (Stage 0, `ap-south-1`)
 
@@ -137,6 +372,9 @@ To rotate an app password: `ALTER ROLE app_rw PASSWORD …` as the master user, 
 Every environment variable is listed in doc 09 §9.5 and, once used, in `.env.example`
 (names only, no values). Secrets live in Amplify environment secrets / AWS Secrets Manager,
 never in the repository.
+
+<details>
+<summary><b>Every environment variable</b></summary>
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -220,3 +458,5 @@ Local values for the compose database: `DATABASE_URL=postgres://app_rw:app_rw@12
 `DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel`,
 `MIGRATOR_PASSWORD=migrator`, `APP_RW_PASSWORD=app_rw` (local-only credentials).
 Tests use `hostel_test` and reset it on every run (`TEST_DATABASE_ADMIN_URL` overrides it in CI).
+
+</details>

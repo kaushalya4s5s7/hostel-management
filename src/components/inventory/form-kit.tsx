@@ -6,6 +6,7 @@ import { useId, type ComponentProps } from "react";
 import { PLAN_LIMIT_HINT } from "@/lib/plan-limit";
 import type { Result } from "@/server/errors";
 import { Label } from "@/components/ui/label";
+import { FIELD_CLASS, INLINE_SUBMIT_CLASS } from "./field-class";
 
 /** The first message per field of a failed result; whole-form problems go under `_form`. */
 export type FieldMessages = Record<string, string>;
@@ -29,8 +30,7 @@ export function focusFirstProblem(form: HTMLFormElement | null) {
   });
 }
 
-export const FIELD_CLASS =
-  "h-11 w-full rounded-xl border border-input bg-card px-3.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive";
+export { FIELD_CLASS, INLINE_SUBMIT_CLASS };
 
 export function FormAlert({ message }: { message: string | undefined }) {
   const pathname = usePathname();

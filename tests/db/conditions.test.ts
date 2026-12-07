@@ -226,12 +226,24 @@ describe("setBedCondition and bedAllocatable (AC8)", () => {
       );
       const bedId = room.bedIds[0]!;
       const residentId = await newResident(org);
+      // One clock for both sides, as in the test above: with the hold on the fixed test clock
+      // and the block on the system clock, the hold looked expired once the real time passed
+      // the fixed time plus an hour, and both succeeded.
+      const clock = newClock();
       const [hold, block] = await Promise.all([
         codeOf(
-          holdBed(org.ownerCtx, { residentId, bedId, startDate: TODAY, hours: 1 }, allocDeps()),
+          holdBed(
+            org.ownerCtx,
+            { residentId, bedId, startDate: TODAY, hours: 1 },
+            allocDeps(clock),
+          ),
         ),
         codeOf(
-          setBedCondition(org.ownerCtx, { bedId, condition: "blocked", reason: "Race" }, deps),
+          setBedCondition(
+            org.ownerCtx,
+            { bedId, condition: "blocked", reason: "Race" },
+            { ...deps, clock },
+          ),
         ),
       ]);
       expect([hold, block].filter((code) => code === "ok")).toHaveLength(1);

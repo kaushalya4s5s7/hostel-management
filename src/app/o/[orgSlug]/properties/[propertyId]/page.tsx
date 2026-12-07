@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ZodError } from "zod";
 import { BedStateBadge, bedStateLabel } from "@/components/bed-state-badge";
 import { BedConditionControl } from "@/components/inventory/bed-condition";
-import { FIELD_CLASS } from "@/components/inventory/form-kit";
+import { FIELD_CLASS } from "@/components/inventory/field-class";
 import { PropertyHeader } from "@/components/inventory/property-header";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";

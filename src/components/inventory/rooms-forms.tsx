@@ -19,6 +19,7 @@ import { toast } from "@/components/ui/toast";
 import {
   FIELD_CLASS,
   FormAlert,
+  INLINE_SUBMIT_CLASS,
   SelectField,
   focusFirstProblem,
   messagesOf,
@@ -105,9 +106,10 @@ export function RoomTypeForm({
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
       <FormAlert message={errors._form} />
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr_3fr_auto] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr_3fr_auto] sm:items-start">
         <TextField
           label="Name"
+          placeholder="e.g. Double sharing"
           value={name}
           onChange={(e) => setName(e.target.value)}
           error={errors.name}
@@ -116,6 +118,7 @@ export function RoomTypeForm({
         />
         <TextField
           label="Capacity"
+          placeholder="e.g. 2"
           inputMode="numeric"
           value={capacity}
           onChange={(e) => setCapacity(e.target.value)}
@@ -125,15 +128,22 @@ export function RoomTypeForm({
         />
         <TextField
           label="Amenities"
+          placeholder="AC, attached bath"
           value={amenities}
           onChange={(e) => setAmenities(e.target.value)}
           error={errors.amenities}
-          hint="Separated by commas, e.g. AC, attached bath."
+          hint="Separated by commas."
           disabled={readOnly}
           autoComplete="off"
         />
         {readOnly ? null : (
-          <Button type="submit" variant="outline" disabled={pending} aria-disabled={pending}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={pending}
+            aria-disabled={pending}
+            className={INLINE_SUBMIT_CLASS}
+          >
             {roomType ? "Save" : "Add room type"}
           </Button>
         )}
@@ -195,9 +205,10 @@ export function RateForm({
       className="flex flex-col gap-3"
     >
       <FormAlert message={errors._form} />
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-start">
         <TextField
           label="Monthly rent (₹)"
+          placeholder="e.g. 9000"
           inputMode="decimal"
           value={monthly}
           onChange={(e) => setMonthly(e.target.value)}
@@ -205,6 +216,7 @@ export function RateForm({
         />
         <TextField
           label="Deposit (₹)"
+          placeholder="e.g. 18000"
           inputMode="decimal"
           value={deposit}
           onChange={(e) => setDeposit(e.target.value)}
@@ -217,7 +229,13 @@ export function RateForm({
           onChange={(e) => setFrom(e.target.value)}
           error={errors.effectiveFrom}
         />
-        <Button type="submit" variant="outline" disabled={pending} aria-disabled={pending}>
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={pending}
+          aria-disabled={pending}
+          className={INLINE_SUBMIT_CLASS}
+        >
           Add rate
         </Button>
       </div>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent } from "react";
+import { scopeLabel } from "@/lib/scope-label";
 import type { Result } from "@/server/errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,13 +26,6 @@ interface Option {
   id: string;
   name: string;
   code: string;
-}
-
-/** A staff member's property scope in words (also read by the Staff table). */
-export function scopeLabel(allProperties: boolean, propertyIds: readonly string[]): string {
-  if (allProperties) return "All properties";
-  if (propertyIds.length === 0) return "No properties";
-  return propertyIds.length === 1 ? "1 property" : `${propertyIds.length} properties`;
 }
 
 /**

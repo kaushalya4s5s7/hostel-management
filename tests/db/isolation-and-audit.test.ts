@@ -255,7 +255,11 @@ const auth = createAuth({ database, config, sendCode: async () => {}, logger: si
 
 const run = randomUUID().slice(0, 8);
 const PASSWORD = "blue mango rides daily";
-const clock = fakeClock("2026-12-07T10:00:00Z");
+// Never before the real time: a job enqueued with the database's now() would not be due yet
+// (the fixed 10:00Z clock made report_export.downloaded fail after 15:30 IST, retro R79).
+const clock = fakeClock(
+  new Date(Math.max(Date.now() + 60_000, Date.parse("2026-12-07T10:00:00Z"))).toISOString(),
+);
 
 const sent: InvitationMail[] = [];
 const invitationDeps: InvitationDeps = {
@@ -670,9 +674,11 @@ const reportSweepLimits = {
   EXPORT_KEEP_DAYS: 7,
   MAX_UPLOAD_BYTES: 1_000_000,
 };
+// A clock made when the deps are: the export job is enqueued with the database's now(), and in
+// a full run this file reaches the report cases long after it was loaded (retro R79).
 const reportSweepDeps = () => ({
   database,
-  clock,
+  clock: fakeClock(new Date(Date.now() + 60_000)),
   storage,
   limits: reportSweepLimits,
   services: { storage, exportLimits: reportSweepLimits },
