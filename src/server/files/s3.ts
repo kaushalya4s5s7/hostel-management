@@ -1,11 +1,12 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { FileStorage, ObjectHead } from "./types";
 
 /**
  * The production backend (ADR-011): a private bucket, credentials from the runtime's role (the
- * SSR compute role needs only `s3:PutObject` and `s3:GetObject` on `org/*`). `confirmUpload`
+ * SSR compute role needs only `s3:PutObject` and `s3:GetObject` on `org/*`; `putObject` is the
+ * server-side write of files the app made itself, such as invoice PDFs). `confirmUpload`
  * reads the first bytes with a ranged GetObject, so no permission beyond GetObject is needed
  * (HeadObject is authorised by `s3:GetObject` too, but the ranged read gives size and bytes at
  * once). `client` is injectable: tests build the presigned POST with fake credentials and never
@@ -43,6 +44,18 @@ export function createS3Storage(config: {
           ResponseContentType: contentType,
         }),
         { expiresIn: expiresInSeconds },
+      );
+    },
+
+    async putObject({ key, body, contentType }) {
+      // Server-side encryption is the bucket's default (ADR-011); the role needs s3:PutObject.
+      await client.send(
+        new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+        }),
       );
     },
 

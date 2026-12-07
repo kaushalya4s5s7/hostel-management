@@ -105,6 +105,8 @@ import {
   createAdjustment,
   endStayCharge,
   getInvoice,
+  getOwnInvoice,
+  invoicePdfUrl,
   issueAdhocInvoice,
   upsertChargeTemplate,
   getRun,
@@ -1521,6 +1523,24 @@ describe("tenant isolation of every server action (AC15)", () => {
     );
     const found = await listInvoices(world.a.ownerCtx, {}, billingDeps);
     expect(found.invoices.map((i) => i.id)).not.toContain(world.b.invoiceId);
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // billing: GET /api/invoices/:id/pdf and the portal reads are not server actions either
+  it("GET /api/invoices/:id/pdf (invoicePdfUrl) and the portal's getOwnInvoice with org B's invoice are NOT_FOUND", async () => {
+    const before = await snapshotOf(world);
+    for (const ctx of [world.a.ownerCtx, world.a.residentCtx]) {
+      expect(
+        await codeOf(
+          invoicePdfUrl(ctx, { invoiceId: world.b.invoiceId }, { ...billingDeps, storage }),
+        ),
+      ).toBe("NOT_FOUND");
+    }
+    expect(
+      await codeOf(
+        getOwnInvoice(world.a.residentCtx, { invoiceId: world.b.invoiceId }, billingDeps),
+      ),
+    ).toBe("NOT_FOUND");
     expect(await snapshotOf(world)).toEqual(before);
   });
 

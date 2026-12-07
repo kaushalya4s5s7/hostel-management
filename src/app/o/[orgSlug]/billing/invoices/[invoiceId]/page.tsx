@@ -5,6 +5,7 @@ import { InvoiceActions } from "@/components/billing/invoice-actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import {
   ADJUSTMENT_REASON_LABELS,
   INVOICE_KIND_LABELS,
@@ -63,15 +64,23 @@ export default async function InvoicePage({
           }
           subtitle={`${INVOICE_KIND_LABELS[invoice.kind]} for ${invoice.residentName}, ${invoice.propertyName}`}
           actions={
-            <InvoiceActions
-              orgSlug={ctx.orgSlug}
-              invoiceId={invoice.id}
-              number={invoice.number}
-              can={invoice.can}
-              thresholdPaise={env().APPROVAL_THRESHOLD_PAISE}
-              adjust={createAdjustmentAction}
-              voidInvoice={voidInvoiceAction}
-            />
+            <>
+              <a
+                href={`/api/invoices/${invoice.id}/pdf?org=${ctx.orgSlug}`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Download PDF
+              </a>
+              <InvoiceActions
+                orgSlug={ctx.orgSlug}
+                invoiceId={invoice.id}
+                number={invoice.number}
+                can={invoice.can}
+                thresholdPaise={env().APPROVAL_THRESHOLD_PAISE}
+                adjust={createAdjustmentAction}
+                voidInvoice={voidInvoiceAction}
+              />
+            </>
           }
         />
         {invoice.pendingCorrections.length > 0 ? (

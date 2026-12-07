@@ -107,6 +107,8 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Home", href: "/portal", icon: "home", exact: true },
   // feature 8 (maintenance)
   { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
+  // billing
+  { label: "Invoices", href: "/portal/invoices", icon: "billing" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },
 ];
 

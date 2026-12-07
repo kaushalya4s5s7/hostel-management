@@ -28,6 +28,7 @@
     "@aws-sdk/client-sesv2": "3.1185.0",
     "@aws-sdk/s3-presigned-post": "3.1185.0",
     "@aws-sdk/s3-request-presigner": "3.1185.0",
+    "@react-pdf/renderer": "4.9.2",
     "better-auth": "1.7.29",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",

@@ -124,6 +124,12 @@ export async function ResidentBilling({
                 {invoice.periodStart ? ` · from ${formatDay(invoice.periodStart)}` : ""}
               </span>
               <span className="tabular-nums">
+                <a
+                  href={`/api/invoices/${invoice.id}/pdf?org=${ctx.orgSlug}`}
+                  className="mr-3 text-primary underline-offset-4 hover:underline"
+                >
+                  PDF
+                </a>
                 {formatPaise(invoice.totalPaise)}{" "}
                 <Badge variant={invoice.status === "void" ? "outline" : "secondary"}>
                   {INVOICE_STATUS_LABELS[invoice.status]}

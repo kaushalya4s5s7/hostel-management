@@ -2,7 +2,7 @@
 type: ticket
 id: billing-06
 feature: billing
-status: ready-for-agent
+status: resolved
 spec: docs/specs/billing.md
 depends_on: [billing-05]
 acs: [AC20, AC21]
