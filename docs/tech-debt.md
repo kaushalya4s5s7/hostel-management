@@ -19,8 +19,8 @@ deployed by Amplify, with `scripts/verify.sh`, the 84 end-to-end tests, `pnpm te
 3. SES is still in the sandbox (`ProductionAccessEnabled` false, 200 mails a day): mail reaches
    only verified addresses, so a new sign-up cannot verify its email. The demo buttons need no
    mail.
-4. CI: `tests/db/board.test.ts` (1,000 beds under 300 ms) took 429 ms once on a GitHub runner
-   and failed the `integration` run of `81c3fe1`, while the same commit passed on `main`.
+4. `main` is protected (2026-12-08): the CI check `verify` must pass on a commit before `main`
+   can move to it, so push `integration` first, wait for CI, then `git push origin integration:main`.
 
 ## Deferred by design (each has a trigger)
 

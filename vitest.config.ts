@@ -9,6 +9,13 @@ import { defineConfig } from "vitest/config";
  */
 export const CLOCK_FILES = ["tests/db/sign-in.test.ts", "tests/db/sign-up.test.ts"];
 
+/**
+ * Test files that assert a wall-clock budget (the 1,000-bed board under 300 ms). Beside the
+ * other files they measure the machine's load, not the query: on a two-core CI runner the same
+ * read took 430 ms. Each runs alone, after everything else; the budget itself is unchanged.
+ */
+export const TIMING_FILES = ["tests/db/board.test.ts"];
+
 const shared = {
   environment: "node" as const,
   restoreMocks: true,
@@ -39,7 +46,7 @@ export default defineConfig({
           ...shared,
           name: "default",
           include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.{ts,tsx}"],
-          exclude: ["node_modules/**", "e2e/**", ".next/**", ...CLOCK_FILES],
+          exclude: ["node_modules/**", "e2e/**", ".next/**", ...CLOCK_FILES, ...TIMING_FILES],
           sequence: { groupOrder: 0 },
         },
       },
@@ -50,6 +57,15 @@ export default defineConfig({
           name: `clock-${index + 1}`,
           include: [file],
           sequence: { groupOrder: index + 1 },
+        },
+      })),
+      ...TIMING_FILES.map((file, index) => ({
+        extends: true as const,
+        test: {
+          ...shared,
+          name: `timing-${index + 1}`,
+          include: [file],
+          sequence: { groupOrder: CLOCK_FILES.length + index + 1 },
         },
       })),
     ],

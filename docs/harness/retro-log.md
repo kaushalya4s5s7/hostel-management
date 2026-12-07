@@ -744,3 +744,11 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
   (`uploadOriginOf`), checked to be a plain https origin; tests pin both cases.
 - **Permanent fix:** the release spec's live E2E uploads a real file; a live check after a
   deploy reads the CSP header and asserts the bucket origin is in `connect-src`.
+
+### R82: the 1,000-bed timing test failed CI three times in eight runs
+- **Problem:** `tests/db/board.test.ts` asserts the board read under 300 ms, but it ran beside
+  230 other test files, so on a two-core GitHub runner its median was 430 ms. With `main`
+  protected by the CI check, a release could not move.
+- **How it was tackled:** the budget stays 300 ms; the file runs alone after everything else
+  (`TIMING_FILES` in `vitest.config.ts`, the same mechanism as `CLOCK_FILES`).
+- **Permanent fix:** a test that asserts a wall-clock budget goes into `TIMING_FILES`.
