@@ -11,7 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { FileStorage, ObjectHead, ObjectWriter } from "./types";
+import type { FileStorage, ObjectBody, ObjectHead, ObjectWriter } from "./types";
 
 /** Multipart parts are 8 MB (S3 needs 5 MB or more for every part but the last). */
 export const PART_BYTES = 8 * 1024 * 1024;
@@ -170,6 +170,25 @@ export function createS3Storage(config: {
         if (out.Errors && out.Errors.length > 0) {
           throw new Error(`deleteObjects: ${out.Errors.length} keys were not deleted`);
         }
+      }
+    },
+
+    async getObject(key, maxBytes): Promise<ObjectBody> {
+      try {
+        // One byte more than the limit tells an object over it from one exactly at it.
+        const out = await client.send(
+          new GetObjectCommand({ Bucket: config.bucket, Key: key, Range: `bytes=0-${maxBytes}` }),
+        );
+        const bytes = (await out.Body?.transformToByteArray()) ?? new Uint8Array();
+        const total = /\/(\d+)$/.exec(out.ContentRange ?? "")?.[1];
+        const sizeBytes = total ? Number(total) : bytes.length;
+        if (sizeBytes > maxBytes) return { exists: true, sizeBytes, body: null };
+        return { exists: true, sizeBytes, body: bytes };
+      } catch (error) {
+        const name = (error as { name?: string }).name;
+        if (name === "NoSuchKey" || name === "NotFound") return { exists: false };
+        if (name === "InvalidRange") return { exists: true, sizeBytes: 0, body: new Uint8Array() };
+        throw error;
       }
     },
 

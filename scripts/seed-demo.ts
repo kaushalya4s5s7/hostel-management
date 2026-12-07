@@ -13,6 +13,7 @@ import { seedDemoStays } from "../src/server/allocation/demo.ts";
 import { seedDemoBilling } from "../src/server/billing/demo.ts";
 import { seedDemoCommunications } from "../src/server/communications/demo.ts";
 import { seedDemoReports } from "../src/server/expenses/demo.ts";
+import { seedDemoImports } from "../src/server/imports/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoPayments } from "../src/server/payments/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
@@ -83,6 +84,9 @@ try {
     });
     console.log(`  ${spending.expensesCreated} expenses added`);
   }
+  // bulk-import: a committed residents batch and a validated inventory batch, once.
+  const imports = await seedDemoImports(db(), { orgId: result.orgId });
+  console.log(`  ${imports.batchesCreated} import batches added`);
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
   code = 1;

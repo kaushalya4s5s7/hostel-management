@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { redact } from "@/lib/redact";
 import { sql } from "drizzle-orm";
 import type { Transaction } from "../db/tenant";
@@ -22,6 +23,17 @@ export interface AuditEntry {
   requestId?: string | null;
 }
 
+const systemAudit = new AsyncLocalStorage<true>();
+
+/**
+ * Runs `fn` with every audit row written inside it (jobs it runs included) recorded by the
+ * system (a null actor). Only the demo seeds use it: they drive the real services as the demo
+ * owner, but the demo organisation's audit rows are the system's (spec identity AC20).
+ */
+export function auditAsSystem<T>(fn: () => Promise<T>): Promise<T> {
+  return systemAudit.run(true, fn);
+}
+
 const ACTION = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
 /**
@@ -36,12 +48,13 @@ export async function recordAudit(tx: Transaction, entry: AuditEntry): Promise<v
   }
   const before = entry.before === undefined ? null : JSON.stringify(redact(entry.before));
   const after = entry.after === undefined ? null : JSON.stringify(redact(entry.after));
+  const system = systemAudit.getStore() === true;
   const requestId = entry.requestId ?? (await currentRequestId());
   // Only the columns app_rw may insert (migration 0005): the database assigns id, created_at.
   await tx.execute(sql`
     insert into audit_log (org_id, actor_user_id, actor_role, action, entity_type, entity_id,
                            property_id, reason, before, after, request_id)
-    values (${entry.orgId}, ${entry.actor?.userId ?? null}, ${entry.actor?.role ?? null},
+    values (${entry.orgId}, ${system ? null : (entry.actor?.userId ?? null)}, ${system ? null : (entry.actor?.role ?? null)},
             ${entry.action}, ${entry.entity.type}, ${entry.entity.id},
             ${entry.propertyId ?? null}, ${entry.reason ?? null},
             ${before}::jsonb, ${after}::jsonb, ${requestId})`);

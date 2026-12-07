@@ -42,6 +42,9 @@ export interface JobLimits {
   DUES_REMINDER_CATCH_UP_DAYS?: number;
   DUES_REMINDER_CHUNK?: number;
   ANNOUNCEMENT_MAX_RECIPIENTS?: number;
+  // bulk-import
+  IMPORT_CHUNK_ROWS?: number;
+  IMPORT_MAX_ROWS?: number;
 }
 
 export interface JobServices {
@@ -52,7 +55,7 @@ export interface JobServices {
   deliverMail?: (message: MailMessage) => Promise<MailResult>;
   /** The public origin used in links (default `BETTER_AUTH_URL`). */
   baseUrl?: string;
-  /** File storage (report exports; default the configured backend). */
+  /** File storage (report exports, bulk-import uploads); default the configured backend. */
   storage?: FileStorage;
   /** Report export limits (default the env module). */
   exportLimits?: { EXPORT_MAX_ROWS?: number; EXPORT_PDF_MAX_ROWS?: number };

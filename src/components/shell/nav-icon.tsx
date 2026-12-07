@@ -13,9 +13,9 @@ import {
   Wallet,
   Megaphone,
   Inbox,
-  Wallet,
   ChartColumn,
   LogOut,
+  FileUp,
   type LucideIcon,
 } from "lucide-react";
 import type { NavIcon } from "./nav-items";
@@ -45,6 +45,8 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   expenses: Wallet,
   // checkout-and-settlement
   checkout: LogOut,
+  // bulk-import
+  imports: FileUp,
 };
 
 /** A nav item's icon: decorative, the label always carries the meaning. */

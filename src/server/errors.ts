@@ -82,6 +82,9 @@ const ERROR_STATUS = {
   // checkout-and-settlement
   NOTICE_EXISTS: 409,
   NOTICE_REQUIRED: 409,
+  // bulk-import
+  BATCH_NOT_VALIDATED: 409,
+  TOTALS_MISMATCH: 409,
   INTERNAL: 500,
 } as const;
 

@@ -205,6 +205,13 @@ const schema = z
     EXPORT_MAX_ROWS: positiveInt.default(250_000),
     EXPORT_PDF_MAX_ROWS: boundedInt(1, 10_000).default(2000),
     EXPORT_KEEP_DAYS: boundedInt(1, 30).default(7),
+    // bulk-import: most data rows of one file, largest upload (5 MB, below the platform limit),
+    // largest an .xlsx may uncompress to (a zip bomb is refused before parsing) and rows staged,
+    // validated or committed per transaction.
+    IMPORT_MAX_ROWS: boundedInt(1, 100_000).default(25_000),
+    IMPORT_MAX_BYTES: boundedInt(1_024, 52_428_800).default(5_242_880),
+    IMPORT_MAX_UNCOMPRESSED_BYTES: boundedInt(1_024, 524_288_000).default(52_428_800),
+    IMPORT_CHUNK_ROWS: boundedInt(1, 5000).default(1000),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

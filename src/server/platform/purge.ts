@@ -6,6 +6,7 @@ import { recordAudit } from "../audit/record";
 import { db, type Database } from "../db/client";
 import {
   documents,
+  importBatches,
   invitations,
   memberships,
   orgExports,
@@ -105,7 +106,12 @@ export async function purgeOrganisation(
         .select({ key: reportExports.storageKey })
         .from(reportExports)
         .where(eq(reportExports.orgId, orgId));
-      return [...docKeys, ...exportKeys, ...reportKeys].flatMap((row) =>
+      // bulk-import: a batch's file is kept until it is committed or cancelled.
+      const importKeys = await tx
+        .select({ key: importBatches.storageKey })
+        .from(importBatches)
+        .where(and(eq(importBatches.orgId, orgId), sql`${importBatches.storageKey} is not null`));
+      return [...docKeys, ...exportKeys, ...reportKeys, ...importKeys].flatMap((row) =>
         row.key ? [row.key] : [],
       );
     },
@@ -158,6 +164,14 @@ export async function purgeOrganisation(
         );
         counts[entry.table] = result.rowCount ?? 0;
       }
+
+      // bulk-import: the files are deleted, so the keys go too.
+      const imports = await tx
+        .update(importBatches)
+        .set({ storageKey: null })
+        .where(and(eq(importBatches.orgId, orgId), sql`${importBatches.storageKey} is not null`))
+        .returning({ id: importBatches.id });
+      counts.import_batches_files = imports.length;
 
       const docs = await tx
         .update(documents)

@@ -146,8 +146,8 @@ read revenue accounts only, so deposits never count as revenue (F11.3).
 | Table | Key columns | Constraints |
 |---|---|---|
 | `jobs` | org_id (**a tenant table**, ADR-023), `type`, payload (ids only), `dedup_key`, status (queued/running/succeeded/failed/dead), attempts, max_attempts, run_after, locked_until, last_error | `UNIQUE(org_id, dedup_key) WHERE dedup_key IS NOT NULL`; RLS forced; claimed with `FOR UPDATE SKIP LOCKED` inside the organisation's `withTenant` (ADR-010, ADR-023) |
-| `import_batches` | kind (residents/beds/opening_balances), file_document_id, `file_sha256`, mapping, status (uploaded/validating/validated/committing/committed/failed), totals | **`UNIQUE(org_id, kind, file_sha256)`** (idempotent batch, F5.3) |
-| `import_rows` | batch_id, row_number, data, errors, action (create/skip/duplicate), target_id | `UNIQUE(batch_id, row_number)` |
+| `import_batches` | property_id, kind (inventory/residents/opening_balances/occupancy), status (pending_upload, uploaded, parsing, parsed, mapped, validating, validated, committing, committed, failed, cancelled), file_name, `storage_key` (internal, deleted at commit or cancel), `file_sha256`, headers, mapping, cutover_date, source, note, row_count, counts, cursor_row, control_count and control_total_paise (opening balances), last_error, commit_started_at, created_by | **`UNIQUE(org_id, kind, file_sha256) WHERE status <> 'cancelled'`** (idempotent batch, F5.3); composite FK to `properties`; RLS forced, no DELETE for `app_rw` |
+| `import_rows` | batch_id, row_number, `data` (cells by header; an ID number only as its last 4 characters), `norm` (normalised values of the dry run), outcome (pending/valid/invalid/duplicate/exists), errors, resolution (skip/create), target_id, committed_at | `UNIQUE(batch_id, row_number)`; RLS forced, no DELETE |
 | `plans` | `code`, name, max_beds, max_properties, features | `UNIQUE(code)`; seeded (PRD §12 tiers) |
 | `subscriptions` | org_id, plan_id, status (trialing/active/read_only/closed; grace is computed), trial_ends_at, current_period_end, closed_at, closed_by, purge_after, status_before_closure, purged_at | `UNIQUE(org_id)`; `closed` if and only if the closure columns are set; `purged_at` only when closed |
 | `support_cases`, `support_messages` | org_id, opened_by, subject, status / body, author | — |
@@ -341,10 +341,15 @@ An S3 object without a confirmed row is an orphan that the sweep job removes. A 
 
 ### Import commit (F5)
 ```
-upload file (as above) → INSERT import_batches(file_sha256 UNIQUE) ── duplicate file → existing batch
-dry run job: parse → validate rows → import_rows(errors, action) → status='validated' (writes no domain rows)
-commit job (chunks of 1,000): BEGIN create residents/beds/opening-balance ledger entries
-                              (provenance memo) for valid rows not yet committed; audit COMMIT
+requestImportUpload → batch pending_upload + presigned POST; browser uploads; confirmImportUpload reads the
+  object (≤ IMPORT_MAX_BYTES), checks it, hashes it ── same hash as a live batch of the kind → existing batch
+import.parse job: first sheet → import_rows (ID numbers cut to their last 4) → proposed mapping → 'parsed'
+setImportMapping → 'mapped'; import.validate job (IMPORT_CHUNK_ROWS per call): one lookup per rule per chunk
+  → outcome and errors per row, counts and control totals → 'validated' (writes no domain row, no audit)
+setRowResolutions (skip/create per duplicate) → commitImport(confirm totals for opening balances)
+import.commit job (chunks): BEGIN per chunk; each row in its own savepoint through the domain function the
+  form uses (createResident / createRoomIn / issueOpeningBalance), target_id stored, a row that fails now
+  becomes invalid; a chunk that throws rolls back and is retried; COMMIT; the file is deleted at 'committed'
 ```
 
 ## 4.6 Module layout

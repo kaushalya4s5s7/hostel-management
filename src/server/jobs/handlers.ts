@@ -9,6 +9,10 @@ import { DUES_REMINDERS_JOB, handleDuesReminders } from "../communications/remin
 import { env } from "../env";
 import { REPORT_EXPORT_JOB } from "../reports/exports/constants";
 import { failExportOfDeadJob, handleReportExport } from "../reports/exports/job";
+import { failBatchOfDeadJob, COMMIT_JOB, handleImportCommit } from "../imports/commit";
+import { handleImportParse } from "../imports/parse";
+import { handleImportValidate, VALIDATE_JOB } from "../imports/validate";
+import { PARSE_JOB } from "../imports/upload";
 import { handleEmergencyMail } from "../maintenance/emergency-job";
 import { PAYMENT_EXPIRE_JOB, handleExpireOnline } from "../payments/online";
 
@@ -30,3 +34,7 @@ registerJob(DUES_REMINDERS_JOB, handleDuesReminders, {
 registerJob(PUBLISH_SCHEDULED_JOB, handlePublishScheduled);
 // dashboard-and-reports
 registerJob(REPORT_EXPORT_JOB, handleReportExport, { onDead: failExportOfDeadJob });
+// bulk-import
+registerJob(PARSE_JOB, handleImportParse, { onDead: failBatchOfDeadJob });
+registerJob(VALIDATE_JOB, handleImportValidate, { onDead: failBatchOfDeadJob });
+registerJob(COMMIT_JOB, handleImportCommit, { onDead: failBatchOfDeadJob });

@@ -2,6 +2,8 @@ import { tmpdir } from "node:os";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getInvoice, invoicePdfUrl, listInvoices } from "@/server/billing";
+import { getImport, importReport, listImportRows, listImports } from "@/server/imports";
+import { importDeps } from "../support/imports";
 import { withTenant } from "@/server/db/tenant";
 import { listPayments } from "@/server/payments";
 import { receiptPdfUrl } from "@/server/payments/receipt-url";
@@ -71,6 +73,8 @@ async function counts(org: Org) {
           (select count(*)::int from provider_settlements) as provider_settlements,
           (select count(*)::int from expenses) as expenses,
           (select count(*)::int from report_exports) as report_exports,
+          (select count(*)::int from import_batches) as import_batches,
+          (select count(*)::int from import_rows) as import_rows,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,
@@ -153,6 +157,16 @@ describe("a read-only organisation (AC5)", () => {
       { ...reading, storage },
     );
     expect(receipt.fileName).toBe("RCT-000001.pdf");
+    // bulk-import: the batch list, the batch page, its rows and its report still work.
+    const reads = await importDeps();
+    expect((await listImports(ctx, {}, reads)).batches.map((b) => b.id)).toContain(
+      fixtures.importBatchId,
+    );
+    expect((await getImport(ctx, { batchId: fixtures.importBatchId }, reads)).canWrite).toBe(false);
+    expect((await listImportRows(ctx, { batchId: fixtures.importBatchId }, reads)).total).toBe(1);
+    expect(
+      (await importReport(ctx, { batchId: fixtures.importBatchId }, reads)).bytes.length,
+    ).toBeGreaterThan(10);
   });
 
   it("after a renewal writes work again", async () => {

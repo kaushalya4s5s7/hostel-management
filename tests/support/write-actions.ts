@@ -46,6 +46,16 @@ import { startOnlinePayment } from "@/server/payments/online";
 import { recordOfflinePayment } from "@/server/payments/record";
 import { reversePayment } from "@/server/payments/reverse";
 import { matchProviderSettlement, syncProviderSettlements } from "@/server/payments/settlements";
+import {
+  cancelImport,
+  commitImport,
+  confirmImportUpload,
+  continueImport,
+  requestImportUpload,
+  runDryRun,
+  setImportMapping,
+  setRowResolutions,
+} from "@/server/imports";
 import { billDeps, clockOn, placeStay, runCycle } from "./billing";
 import {
   confirmExpenseReceiptUpload,
@@ -53,6 +63,7 @@ import {
   requestExpenseReceiptUpload,
   voidExpense,
 } from "@/server/expenses";
+import { csv, importDeps, RESIDENT_HEADER, validatedBatch } from "./imports";
 import { database, deps, newOrg, newStaff, roomDeps, setSubscription, type Org } from "./inventory";
 
 /**
@@ -91,6 +102,8 @@ export interface WriteFixtures {
   };
   /** dashboard-and-reports: an expense and a receipt upload not yet confirmed. */
   expense: { expenseId: string; pendingDocumentId: string };
+  /** bulk-import: a validated residents batch. */
+  importBatchId: string;
 }
 
 /** dashboard-and-reports: the deps of the expense services in the sweeps. */
@@ -218,6 +231,12 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
     { expenseId, fileName: "r.png", contentType: "image/png", sizeBytes: 10 },
     expenseDeps,
   );
+  // bulk-import: a validated batch, made while writes still work.
+  const importBatchId = await validatedBatch(org.ownerCtx, await importDeps(), {
+    kind: "residents",
+    propertyId,
+    bytes: csv(RESIDENT_HEADER, [["Lapse Import", "9876500077", "", "", ""]]),
+  });
   return {
     org,
     propertyId,
@@ -239,6 +258,7 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
       paymentId: recorded.paymentId,
     },
     expense: { expenseId, pendingDocumentId: pending.documentId },
+    importBatchId,
   };
 }
 
@@ -431,6 +451,24 @@ function billingWrites(ctx: Ctx, f: WriteFixtures): Record<string, () => Promise
       ),
     confirmExpenseReceiptUpload: () =>
       confirmExpenseReceiptUpload(ctx, { documentId: f.expense.pendingDocumentId }, expenseDeps),
+    // bulk-import
+    requestImportUpload: async () =>
+      requestImportUpload(
+        ctx,
+        { kind: "residents", propertyId, fileName: "a.csv", contentType: "text/csv", sizeBytes: 5 },
+        await importDeps(),
+      ),
+    confirmImportUpload: async () =>
+      confirmImportUpload(ctx, { batchId: f.importBatchId }, await importDeps()),
+    setImportMapping: async () =>
+      setImportMapping(ctx, { batchId: f.importBatchId, mapping: {} }, await importDeps()),
+    runDryRun: async () => runDryRun(ctx, { batchId: f.importBatchId }, await importDeps()),
+    setRowResolutions: async () =>
+      setRowResolutions(ctx, { batchId: f.importBatchId, all: "skip" }, await importDeps()),
+    commitImport: async () => commitImport(ctx, { batchId: f.importBatchId }, await importDeps()),
+    cancelImport: async () => cancelImport(ctx, { batchId: f.importBatchId }, await importDeps()),
+    continueImport: async () =>
+      continueImport(ctx, { batchId: f.importBatchId }, await importDeps()),
   };
 }
 

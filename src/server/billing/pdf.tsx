@@ -127,6 +127,16 @@ function InvoiceDocument({ snapshot, voided }: { snapshot: InvoiceSnapshot; void
           </View>
         </View>
 
+        {snapshot.provenance ? (
+          <View style={styles.block}>
+            <Text>
+              Carried over from {snapshot.provenance.source}, as of{" "}
+              {formatDay(snapshot.provenance.cutoverDate)}. {snapshot.provenance.batchNote}
+              {snapshot.provenance.rowNote ? ` ${snapshot.provenance.rowNote}` : ""}
+            </Text>
+          </View>
+        ) : null}
+
         {adjusts ? (
           <View style={styles.block}>
             <Text>

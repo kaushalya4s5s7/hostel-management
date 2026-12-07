@@ -25,7 +25,9 @@ export type NavIcon =
   | "reports"
   | "expenses"
   // checkout-and-settlement
-  | "checkout";
+  | "checkout"
+  // bulk-import
+  | "imports";
 
 export interface NavItem {
   label: string;
@@ -132,6 +134,14 @@ const SECTIONS: readonly Section[] = [
     path: "/checkout",
     inOrg: true,
     permission: "checkout.view",
+  },
+  // bulk-import
+  {
+    label: "Imports",
+    icon: "imports",
+    path: "/imports",
+    inOrg: true,
+    permission: "import.manage",
   },
   {
     label: "Account security",

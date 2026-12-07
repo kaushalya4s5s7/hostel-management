@@ -120,6 +120,14 @@ export const AUDIT_ACTIONS = {
   "notice.submitted": "Notice given",
   "notice.withdrawn": "Notice withdrawn",
   "stay.exited": "Resident moved out",
+  // bulk-import
+  "import_batch.created": "Import started",
+  "import_batch.mapped": "Import columns mapped",
+  "import_batch.reviewed": "Import duplicates reviewed",
+  "import_batch.cancelled": "Import cancelled",
+  "import_batch.commit_started": "Import commit started",
+  "import_batch.committed": "Import committed",
+  "import_batch.failed": "Import failed",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

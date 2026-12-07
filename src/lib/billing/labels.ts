@@ -5,6 +5,7 @@ export const INVOICE_KIND_LABELS = {
   adhoc: "One-off invoice",
   deposit: "Deposit invoice",
   adjustment: "Adjustment",
+  opening_balance: "Opening balance",
 } as const;
 
 export const INVOICE_STATUS_LABELS = {
@@ -30,6 +31,7 @@ export const LINE_KIND_LABELS = {
   concession: "Concession",
   late_fee: "Late fee",
   adjustment: "Adjustment",
+  opening_balance: "Opening balance",
 } as const;
 
 export const RUN_STATUS_LABELS = {

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { blocks, floors } from "../db/schema";
-import { withTenant } from "../db/tenant";
+import { withTenant, type Transaction } from "../db/tenant";
 import { AppError } from "../errors";
 import type { AuthzCtx } from "../identity/authorize";
 import {
@@ -63,6 +63,52 @@ function mapTaken(error: unknown, constraint: string): never {
   throw error;
 }
 
+/** A block on a caller's transaction: the row and its `block.created` audit row. */
+export async function createBlockIn(
+  tx: Transaction,
+  actor: { orgId: string; userId: string; role: string },
+  propertyId: string,
+  name: string,
+  extra: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const [row] = await tx
+    .insert(blocks)
+    .values({ orgId: actor.orgId, propertyId, name })
+    .returning({ id: blocks.id });
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: "block.created",
+    entity: { type: "block", id: row!.id },
+    propertyId,
+    after: { name, ...extra },
+  });
+  return { id: row!.id };
+}
+
+/** A floor on a caller's transaction: the row and its `floor.created` audit row. */
+export async function createFloorIn(
+  tx: Transaction,
+  actor: { orgId: string; userId: string; role: string },
+  propertyId: string,
+  values: { label: string; level: number },
+  extra: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const [row] = await tx
+    .insert(floors)
+    .values({ orgId: actor.orgId, propertyId, ...values })
+    .returning({ id: floors.id });
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: "floor.created",
+    entity: { type: "floor", id: row!.id },
+    propertyId,
+    after: { ...values, ...extra },
+  });
+  return { id: row!.id };
+}
+
 /** Create a block, or rename the one named by `blockId`. Audited `block.created` / `block.updated`. */
 export async function upsertBlock(
   ctx: AuthzCtx,
@@ -79,19 +125,13 @@ export async function upsertBlock(
         await assertPropertyWritable(tx, ctx, "inventory.manage", input.propertyId);
         const actor = { userId: ctx.userId, role: ctx.role };
         if (input.blockId === undefined) {
-          const [row] = await tx
-            .insert(blocks)
-            .values({ orgId: ctx.orgId, propertyId: input.propertyId, name: input.name })
-            .returning({ id: blocks.id });
-          await recordAudit(tx, {
-            orgId: ctx.orgId,
-            actor,
-            action: "block.created",
-            entity: { type: "block", id: row!.id },
-            propertyId: input.propertyId,
-            after: { name: input.name },
-          });
-          return { blockId: row!.id };
+          const row = await createBlockIn(
+            tx,
+            { orgId: ctx.orgId, ...actor },
+            input.propertyId,
+            input.name,
+          );
+          return { blockId: row.id };
         }
         const [before] = await tx
           .select({ name: blocks.name })
@@ -134,19 +174,13 @@ export async function upsertFloor(
         const actor = { userId: ctx.userId, role: ctx.role };
         const after = { label: input.label, level: input.level };
         if (input.floorId === undefined) {
-          const [row] = await tx
-            .insert(floors)
-            .values({ orgId: ctx.orgId, propertyId: input.propertyId, ...after })
-            .returning({ id: floors.id });
-          await recordAudit(tx, {
-            orgId: ctx.orgId,
-            actor,
-            action: "floor.created",
-            entity: { type: "floor", id: row!.id },
-            propertyId: input.propertyId,
+          const row = await createFloorIn(
+            tx,
+            { orgId: ctx.orgId, ...actor },
+            input.propertyId,
             after,
-          });
-          return { floorId: row!.id };
+          );
+          return { floorId: row.id };
         }
         const [before] = await tx
           .select({ label: floors.label, level: floors.level })

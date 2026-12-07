@@ -463,6 +463,27 @@
       "when": 1796624423665,
       "tag": "0071_property_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796624426665,
+      "tag": "0074_bulk_import_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796624427665,
+      "tag": "0075_bulk_import_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796624428665,
+      "tag": "0076_bulk_import_opening_balances",
+      "breakpoints": true
     }
   ]
 }

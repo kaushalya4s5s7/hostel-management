@@ -134,6 +134,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `JOB_BATCH_SECONDS` | `40` (5–50) | Max work per runner call (< 60 s platform limit, doc 02 §2.4); a job's lease is twice this | 5 |
 | `JOB_KICK_SECONDS` / `JOB_MAX_ATTEMPTS` | `10` (1–20) / `5` (1–20) | Longest the in-request kick works after a commit; attempts before a failing job is `dead` | 5 |
 | `BILLING_CHUNK_SIZE` | `500` | Residents per billing transaction (doc 02 §2.4) | 5 |
+| `IMPORT_MAX_ROWS` / `IMPORT_MAX_BYTES` / `IMPORT_MAX_UNCOMPRESSED_BYTES` / `IMPORT_CHUNK_ROWS` | `25000` / `5242880` / `52428800` / `1000` (1–5000) | Bulk import (F5): data rows per file, file size, uncompressed `.xlsx` size, rows per transaction | 12 |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) | 0 |
 | `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; client abandons a hung query 1 s later, freeing the pool slot (doc 06 §6.3) | 0 |
 | `MAIL_MAX_PER_SECOND` | `10` | Pacing of delivery-log email (doc 02 §2.7); built in communications part 1 | 11 |

@@ -123,6 +123,17 @@ export default async function InvoicePage({
             </Link>
           </dd>
         </div>
+        {invoice.snapshot.provenance ? (
+          <div className="sm:col-span-3">
+            <dt className="text-muted-foreground">Carried over from</dt>
+            <dd className="font-medium">
+              {invoice.snapshot.provenance.source}, as of{" "}
+              {formatDay(invoice.snapshot.provenance.cutoverDate)}.{" "}
+              {invoice.snapshot.provenance.batchNote}
+              {invoice.snapshot.provenance.rowNote ? ` ${invoice.snapshot.provenance.rowNote}` : ""}
+            </dd>
+          </div>
+        ) : null}
         {invoice.adjustsInvoiceId ? (
           <div className="sm:col-span-3">
             <dt className="text-muted-foreground">Adjusts</dt>

@@ -176,37 +176,54 @@ export async function createResident(
     ctx,
     async (tx) => {
       await checkPreferredProperty(tx, ctx, input.preferredPropertyId);
-      const values = valuesOf(input);
-      const candidates = await findDuplicates(tx, ctx.orgId, {
-        phone: values.phoneE164,
-        email: values.email,
-        nameNormalized: values.nameNormalized,
-        idDocLast4: values.idDocLast4,
-      });
-      if (candidates.length > 0 && !input.confirmDuplicate) {
-        throw new PossibleDuplicateError(candidates);
-      }
-      const [row] = await tx
-        .insert(residents)
-        .values({ orgId: ctx.orgId, ...values })
-        .returning();
-      // One audit row per mutation (invariant 6): a confirmed duplicate is the same creation,
-      // recorded under its own action with the candidates the user saw.
-      await recordAudit(tx, {
-        orgId: ctx.orgId,
-        actor: { userId: ctx.userId, role: ctx.role },
-        action: candidates.length > 0 ? "resident.duplicate_confirmed" : "resident.created",
-        entity: { type: "resident", id: row!.id },
-        propertyId: row!.preferredPropertyId,
-        after: {
-          ...snapshotOf(row!),
-          ...(candidates.length > 0 ? { candidateIds: candidates.map((c) => c.id) } : {}),
-        },
-      });
-      return { residentId: row!.id };
+      return insertResident(tx, { orgId: ctx.orgId, userId: ctx.userId, role: ctx.role }, input);
     },
     deps.database ?? db(),
   );
+}
+
+/**
+ * The write of `createResident` on a transaction the caller owns: duplicate review, the insert
+ * and its one audit row. The bulk import's commit job calls this with its own transaction, so
+ * a row from a file follows exactly the rules of the form (spec bulk-import "no second copy").
+ * The caller has authorised `resident.manage` and checked the preferred property.
+ * `importBatchId` is recorded on the audit row when the resident comes from an import.
+ */
+export async function insertResident(
+  tx: Parameters<Parameters<typeof withTenant>[1]>[0],
+  actor: { orgId: string; userId: string; role: string },
+  input: z.output<typeof createResidentSchema>,
+  options: { importBatchId?: string } = {},
+): Promise<{ residentId: string }> {
+  const values = valuesOf(input);
+  const candidates = await findDuplicates(tx, actor.orgId, {
+    phone: values.phoneE164,
+    email: values.email,
+    nameNormalized: values.nameNormalized,
+    idDocLast4: values.idDocLast4,
+  });
+  if (candidates.length > 0 && !input.confirmDuplicate) {
+    throw new PossibleDuplicateError(candidates);
+  }
+  const [row] = await tx
+    .insert(residents)
+    .values({ orgId: actor.orgId, ...values })
+    .returning();
+  // One audit row per mutation (invariant 6): a confirmed duplicate is the same creation,
+  // recorded under its own action with the candidates the user saw.
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: candidates.length > 0 ? "resident.duplicate_confirmed" : "resident.created",
+    entity: { type: "resident", id: row!.id },
+    propertyId: row!.preferredPropertyId,
+    after: {
+      ...snapshotOf(row!),
+      ...(candidates.length > 0 ? { candidateIds: candidates.map((c) => c.id) } : {}),
+      ...(options.importBatchId ? { importBatchId: options.importBatchId } : {}),
+    },
+  });
+  return { residentId: row!.id };
 }
 
 /**

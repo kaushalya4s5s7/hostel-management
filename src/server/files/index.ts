@@ -5,7 +5,7 @@ import { createLocalStorage, type LocalStorage } from "./local";
 import { createS3Storage } from "./s3";
 import type { FileStorage } from "./types";
 
-export type { FileStorage, ObjectHead, PresignedUpload } from "./types";
+export type { FileStorage, ObjectBody, ObjectHead, PresignedUpload } from "./types";
 export { newStorageKey, isStorageKey } from "./keys";
 export {
   ALLOWED_CONTENT_TYPES,

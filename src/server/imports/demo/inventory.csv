@@ -1,0 +1,7 @@
+Room type,Capacity,Monthly rate,Room number,Bed code,Block,Floor,Accessible
+Quad,4,5000,C301,C301-A,C Block,3,no
+Quad,4,5000,C301,C301-B,C Block,3,no
+Quad,4,5000,C301,C301-C,C Block,3,no
+Quad,4,5000,C301,C301-D,C Block,3,no
+Studio,1,15000,C302,C302-A,C Block,3,yes
+Studio,1,15000,C303,C303-A,C Block,3,no
