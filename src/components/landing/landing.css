@@ -1,0 +1,115 @@
+/*
+ * Landing-only styles (docs/specs/landing-redesign.md). The palette lives on `.landing`, so the
+ * app's global tokens are untouched; dark follows the `.dark` class next-themes puts on <html>.
+ * Text pairs are checked by tests/ui/landing-palette.test.ts: keep each block one `--ld-*: #hex`
+ * per line.
+ */
+.landing {
+  --ld-bg: #ffffff;
+  --ld-fg: #111613;
+  --ld-muted: #4d5852;
+  --ld-line: #dfe5e1;
+  --ld-accent: #1f6b5c;
+  --ld-accent-fg: #ffffff;
+  --ld-accent-hover: #17554a;
+  --ld-mint: #d9f0ea;
+  --ld-mint-fg: #0e2a24;
+  --ld-mint-muted: #3b524b;
+  --ld-mint-hover: #c5e8df;
+  --ld-footer: #f6f3ee;
+  --ld-footer-fg: #1a1d1b;
+  --ld-footer-muted: #5b5a55;
+  --ld-focus: #1f6b5c;
+
+  background: var(--ld-bg);
+  color: var(--ld-fg);
+  font-family: var(--font-landing-sans), system-ui, sans-serif;
+}
+
+.dark .landing {
+  --ld-bg: #0d1210;
+  --ld-fg: #eef2ef;
+  --ld-muted: #a5b0aa;
+  --ld-line: #26302b;
+  --ld-accent: #5fc4ae;
+  --ld-accent-fg: #07201a;
+  --ld-accent-hover: #7fd3c0;
+  --ld-mint: #173a33;
+  --ld-mint-fg: #e6f4f0;
+  --ld-mint-muted: #a9c9c1;
+  --ld-mint-hover: #1f4a41;
+  --ld-footer: #151a17;
+  --ld-footer-fg: #eef2ef;
+  --ld-footer-muted: #aab3ad;
+  --ld-focus: #5fc4ae;
+}
+
+.landing :focus-visible {
+  outline: 2px solid var(--ld-focus);
+  outline-offset: 3px;
+}
+
+.landing .ld-serif {
+  font-family: var(--font-landing-serif), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Headline lines rise and fade in on load, staggered. Content ends visible even without JS. */
+@keyframes ld-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.landing .ld-rise {
+  animation: ld-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.landing .ld-rise-2 {
+  animation-delay: 0.12s;
+}
+.landing .ld-rise-3 {
+  animation-delay: 0.24s;
+}
+.landing .ld-rise-4 {
+  animation-delay: 0.36s;
+}
+
+/* Reveal on scroll: the script adds `ld-pre` (after mount) then `ld-in` when in view. */
+.landing .ld-pre {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s ease;
+}
+.landing .ld-pre.ld-in {
+  opacity: 1;
+  transform: none;
+}
+
+.landing .ld-pill {
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing .ld-rise {
+    animation: none;
+  }
+  .landing .ld-pre,
+  .landing .ld-pre.ld-in {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .landing .ld-pill {
+    transition: none;
+  }
+}

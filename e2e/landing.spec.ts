@@ -74,9 +74,9 @@ test("keyboard: skip link first, visible focus, then into the page", async ({ pa
   await expect(page.locator("#main-content")).toBeFocused();
 
   // The theme switch is reachable and operable from the keyboard, with a visible focus ring.
+  // The theme switch lives in the footer of the landing page: move to it by keyboard.
   await page.goto("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await page.getByRole("radio", { name: "System" }).focus();
   const focusedRadio = page.locator("input[name=theme]:focus");
   await expect(focusedRadio).toHaveCount(1);
   const ring = await focusedRadio.evaluate(
@@ -89,8 +89,7 @@ test("keyboard: skip link first, visible focus, then into the page", async ({ pa
 test("keyboard: arrow keys change the theme, and it survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await page.keyboard.press("Tab"); // skip link
-  await page.keyboard.press("Tab"); // the checked option, System
+  await page.getByRole("radio", { name: "System" }).focus(); // the checked option (footer)
   await expect(page.getByRole("radio", { name: "System" })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();

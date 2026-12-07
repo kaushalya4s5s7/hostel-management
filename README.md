@@ -19,6 +19,9 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (`bedAllocatable` for allocation), the occupancy board with physical and sellable counts, archive
   instead of delete.
 
+- **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
+  footer; own fonts, self-hosted photos and a scoped palette, light and dark.
+
 ## Stack
 
 Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·

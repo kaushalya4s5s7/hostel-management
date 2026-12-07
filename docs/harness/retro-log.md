@@ -518,3 +518,10 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   second run on the same database with a message naming `TEST_DATABASE_ADMIN_URL`; `globalSetup`
   sits on the root `test` config only. Sensors: `tests/db/test-run-lock.test.ts` (the lock is
   held during a run) and `tests/harness/vitest-config.test.ts` (no project has its own setup).
+
+### R54: a search page's photo id can disagree with its caption (landing track)
+- **Problem:** the Unsplash search listing gave one id with the caption "woman in purple shirt",
+  but the downloaded file showed a man with a laptop. Crediting by caption would have been wrong.
+- **Permanent fix:** look at every downloaded image before crediting it in
+  `docs/design/landing-credits.md`; drop any whose photographer cannot be matched to what it
+  shows (that one was dropped).
