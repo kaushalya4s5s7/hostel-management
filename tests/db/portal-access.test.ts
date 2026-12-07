@@ -183,12 +183,12 @@ describe("the access phase from real rows (AC2)", () => {
     expect((await portalAt(lost.userId, "2027-02-10T10:00:00Z")).portalAccess).toBe("ended");
   });
 
-  it("gives the access-ended page the last property (name and address only)", async () => {
+  it("gives the access-ended page the last property (with its office contacts)", async () => {
     const former = await checkedOutResident(site.bed1, "Ended Page");
     const ctx = await portalAt(former.userId, "2028-01-01T10:00:00Z");
     expect(ctx.portalAccess).toBe("ended");
-    expect(await lastStayProperty(ctx, { database })).toEqual({
-      name: expect.stringContaining("House"),
+    expect(await lastStayProperty(ctx, { database })).toMatchObject({
+      propertyName: expect.stringContaining("House"),
       address: "1 Test Road",
     });
   });

@@ -49,6 +49,10 @@ export default async function PropertySettingsPage({
             lateFeeRupees: String(property.lateFeeRupees),
             holdHours: String(property.holdHours),
             checkoutRetentionDays: String(property.checkoutRetentionDays),
+            officePhone: property.officePhone ?? "",
+            emergencyPhone: property.emergencyPhone ?? "",
+            officeEmail: property.officeEmail ?? "",
+            officeHours: property.officeHours ?? "",
           }}
           submit={updatePropertyAction}
         />

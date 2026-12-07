@@ -20,6 +20,10 @@ export interface PropertyFormValues {
   lateFeeRupees: string;
   holdHours: string;
   checkoutRetentionDays: string;
+  officePhone: string;
+  emergencyPhone: string;
+  officeEmail: string;
+  officeHours: string;
 }
 
 /** The defaults of a new property (spec "Create a property"). */
@@ -35,6 +39,10 @@ export const NEW_PROPERTY: PropertyFormValues = {
   lateFeeRupees: "0",
   holdHours: "48",
   checkoutRetentionDays: "90",
+  officePhone: "",
+  emergencyPhone: "",
+  officeEmail: "",
+  officeHours: "",
 };
 
 const MODES = [
@@ -88,6 +96,10 @@ export function PropertyForm({
         lateFeeRupees: numberOrNull(values.lateFeeRupees),
         holdHours: numberOrNull(values.holdHours),
         checkoutRetentionDays: numberOrNull(values.checkoutRetentionDays),
+        officePhone: values.officePhone,
+        emergencyPhone: values.emergencyPhone,
+        officeEmail: values.officeEmail,
+        officeHours: values.officeHours,
       });
       if (result.ok) {
         setErrors({});
@@ -206,6 +218,51 @@ export function PropertyForm({
             value={values.checkoutRetentionDays}
             onChange={set("checkoutRetentionDays")}
             error={errors.checkoutRetentionDays}
+          />
+        </div>
+      </fieldset>
+
+      <fieldset disabled={readOnly} className="flex flex-col gap-5">
+        <legend className="font-heading text-lg font-semibold">Office contacts</legend>
+        <p className="text-sm text-muted-foreground">
+          Residents see these on their portal. All are optional.
+        </p>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            label="Office phone"
+            name="officePhone"
+            type="tel"
+            value={values.officePhone}
+            onChange={set("officePhone")}
+            error={errors.officePhone}
+            autoComplete="off"
+          />
+          <TextField
+            label="Emergency phone"
+            name="emergencyPhone"
+            type="tel"
+            value={values.emergencyPhone}
+            onChange={set("emergencyPhone")}
+            error={errors.emergencyPhone}
+            autoComplete="off"
+          />
+          <TextField
+            label="Office email"
+            name="officeEmail"
+            type="email"
+            value={values.officeEmail}
+            onChange={set("officeEmail")}
+            error={errors.officeEmail}
+            autoComplete="off"
+          />
+          <TextField
+            label="Office hours"
+            name="officeHours"
+            value={values.officeHours}
+            onChange={set("officeHours")}
+            error={errors.officeHours}
+            hint="For example Mon to Sat, 9 am to 6 pm. At most 120 characters."
+            autoComplete="off"
           />
         </div>
       </fieldset>

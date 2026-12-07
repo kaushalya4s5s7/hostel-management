@@ -1,3 +1,4 @@
+import { ContactsCard, type ContactsCardProps } from "@/components/portal/contacts-card";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { formatDay } from "@/lib/stays";
@@ -14,7 +15,7 @@ export function AccessEnded({
   orgName: string;
   /** The first day without access, `YYYY-MM-DD`. */
   endedOn: string | null;
-  property: { name: string; address: string } | null;
+  property: ContactsCardProps | null;
 }) {
   return (
     <>
@@ -27,13 +28,9 @@ export function AccessEnded({
         }
       />
       {property ? (
-        <section aria-labelledby="office" className="mt-6 rounded-panel border bg-card p-5">
-          <h2 id="office" className="font-medium">
-            Need something from the office?
-          </h2>
-          <p className="mt-1 text-sm break-words">{property.name}</p>
-          <p className="text-sm break-words text-muted-foreground">{property.address}</p>
-        </section>
+        <div className="mt-6">
+          <ContactsCard {...property} />
+        </div>
       ) : null}
       <SignOutButton className="mt-8" />
     </>

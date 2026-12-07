@@ -45,3 +45,4 @@ export {
 export { inviteResident, inviteResidentSchema, type ResidentInvitationMail } from "./invite";
 // resident-portal
 export { lastStayProperty, type LastProperty } from "./portal-access";
+export { ownContactsSchema, ownPropertyContacts, type PropertyContacts } from "./contacts";

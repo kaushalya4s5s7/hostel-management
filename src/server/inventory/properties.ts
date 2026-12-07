@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { normalizePhone } from "@/lib/residents";
 import { paiseToRupees, rupeesToPaise } from "@/lib/money";
 import { systemClock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
@@ -70,6 +71,60 @@ const policyShape = {
   checkoutRetentionDays: wholeNumber("the retention days", 0, 3650).default(90),
 };
 
+/**
+ * An optional office contact (resident-portal, [added] A142): left out → unchanged on edit; blank
+ * → cleared; otherwise validated. Phones are normalised to E.164 like a resident's.
+ */
+const blankToNull = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? null : value;
+
+const optionalPhone = (label: string) =>
+  z.preprocess(
+    blankToNull,
+    z
+      .string({ error: `Enter ${label}.` })
+      .trim()
+      .max(30, "Use at most 30 characters.")
+      .transform((value, ctx) => {
+        const phone = normalizePhone(value);
+        if (!phone) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Enter a phone number like 98765 43210, or with a country code (+44…).",
+          });
+          return z.NEVER;
+        }
+        return phone;
+      })
+      .nullable()
+      .optional(),
+  );
+
+const contactShape = {
+  officePhone: optionalPhone("the office phone"),
+  emergencyPhone: optionalPhone("the emergency phone"),
+  officeEmail: z.preprocess(
+    blankToNull,
+    z
+      .string({ error: "Enter an email address." })
+      .trim()
+      .toLowerCase()
+      .max(254, "Use at most 254 characters.")
+      .pipe(z.email("Enter an email address like name@example.com."))
+      .nullable()
+      .optional(),
+  ),
+  officeHours: z.preprocess(
+    blankToNull,
+    z
+      .string({ error: "Enter the office hours." })
+      .trim()
+      .max(120, "Use at most 120 characters.")
+      .nullable()
+      .optional(),
+  ),
+};
+
 const propertyFields = {
   name: z
     .string({ error: "Enter a name." })
@@ -99,6 +154,7 @@ const propertyFields = {
     .default(DEFAULT_TIME_ZONE),
   mode: z.enum(PROPERTY_MODES, { error: "Choose PG, hostel or co-living." }),
   ...policyShape,
+  ...contactShape,
 };
 
 export const createPropertySchema = z.strictObject(propertyFields);
@@ -139,6 +195,10 @@ export interface PropertyDetail {
   lateFeeRupees: number;
   holdHours: number;
   checkoutRetentionDays: number;
+  officePhone: string | null;
+  emergencyPhone: string | null;
+  officeEmail: string | null;
+  officeHours: string | null;
   archivedAt: Date | null;
 }
 
@@ -157,6 +217,10 @@ function detailOf(row: PropertyRecord): PropertyDetail {
     lateFeeRupees: paiseToRupees(row.lateFeePaise),
     holdHours: row.holdHours,
     checkoutRetentionDays: row.checkoutRetentionDays,
+    officePhone: row.officePhone,
+    emergencyPhone: row.emergencyPhone,
+    officeEmail: row.officeEmail,
+    officeHours: row.officeHours,
     archivedAt: row.archivedAt,
   };
 }
@@ -175,6 +239,10 @@ function snapshotOf(row: PropertyRecord) {
     lateFeePaise: row.lateFeePaise,
     holdHours: row.holdHours,
     checkoutRetentionDays: row.checkoutRetentionDays,
+    officePhone: row.officePhone,
+    emergencyPhone: row.emergencyPhone,
+    officeEmail: row.officeEmail,
+    officeHours: row.officeHours,
   };
 }
 
@@ -191,6 +259,11 @@ function valuesOf(input: z.output<typeof createPropertySchema>) {
     lateFeePaise: rupeesToPaise(input.lateFeeRupees),
     holdHours: input.holdHours,
     checkoutRetentionDays: input.checkoutRetentionDays,
+    // Only the contacts the caller sent (a blank one arrives as null and clears the column).
+    ...(input.officePhone !== undefined ? { officePhone: input.officePhone } : {}),
+    ...(input.emergencyPhone !== undefined ? { emergencyPhone: input.emergencyPhone } : {}),
+    ...(input.officeEmail !== undefined ? { officeEmail: input.officeEmail } : {}),
+    ...(input.officeHours !== undefined ? { officeHours: input.officeHours } : {}),
   };
 }
 
