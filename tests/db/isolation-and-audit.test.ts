@@ -101,6 +101,10 @@ import {
 } from "@/server/communications/inbox";
 import { setNotificationPreference } from "@/server/communications/preferences";
 import { retryReminderEmails } from "@/server/communications/reminder-log";
+import {
+  cancelScheduledAnnouncement,
+  scheduleAnnouncement,
+} from "@/server/communications/scheduled";
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
@@ -1307,6 +1311,33 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     expected: "NOT_FOUND",
   },
   // communications part 2
+  scheduleAnnouncementAction: {
+    // A property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      scheduleAnnouncement(
+        w.a.ownerCtx,
+        {
+          propertyIds: [w.b.propertyId],
+          roles: ["warden"],
+          title: "Sweep",
+          body: "Sweep",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+          publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+        commsDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  cancelScheduledAnnouncementAction: {
+    foreignIds: (w) =>
+      cancelScheduledAnnouncement(
+        w.a.ownerCtx,
+        { scheduledAnnouncementId: randomUUID() },
+        commsDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   retryReminderEmailsAction: {
     foreignIds: (w) => retryReminderEmails(w.a.ownerCtx, { invoiceId: w.b.invoiceId }, commsDeps),
     expected: "NOT_FOUND",
@@ -3418,6 +3449,101 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = job.id;
       // The system acts: no user, no role; the correlation id is the job's.
       return [{ orgId: org.orgId, actor: null, entity: { type: "job", id: job.id } }];
+    },
+  },
+  {
+    action: "announcement.scheduled",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { scheduledAnnouncementId } = await scheduleAnnouncement(
+        owner,
+        {
+          propertyIds: [propertyId],
+          roles: ["warden"],
+          title: "Audit schedule",
+          body: "Audit body",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+          publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+        commsDeps,
+      );
+      return [ownerRow(org, "scheduled_announcement", scheduledAnnouncementId)];
+    },
+  },
+  {
+    action: "announcement.schedule_cancelled",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { scheduledAnnouncementId } = await scheduleAnnouncement(
+        owner,
+        {
+          propertyIds: [propertyId],
+          roles: ["warden"],
+          title: "Audit cancel",
+          body: "Audit body",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+          publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+        commsDeps,
+      );
+      request.id = nextRequestId();
+      await cancelScheduledAnnouncement(owner, { scheduledAnnouncementId }, commsDeps);
+      return [ownerRow(org, "scheduled_announcement", scheduledAnnouncementId)];
+    },
+  },
+  {
+    action: "announcement.schedule_failed",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      // Nobody is in the audience (no warden besides the owner's role): the job refuses.
+      const { scheduledAnnouncementId } = await scheduleAnnouncement(
+        owner,
+        {
+          propertyIds: [propertyId],
+          roles: ["resident"],
+          title: "Audit failure",
+          body: "Audit body",
+          urgent: false,
+          idempotencyKey: randomUUID(),
+          publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+        commsDeps,
+      );
+      await setSubscription(org, { status: "active", currentPeriodEnd: null });
+      await runJobs({
+        budgetMs: 30_000,
+        orgId: org.orgId,
+        clock: fakeClock(new Date(Date.now() + 2 * 86_400_000)),
+        database,
+        limits: { JOB_BATCH_SECONDS: 40, JOB_KICK_SECONDS: 10 },
+        services: {
+          limits: { GRACE_DAYS: 7, JOB_MAX_ATTEMPTS: 5, ANNOUNCEMENT_MAX_RECIPIENTS: 100 },
+        },
+        ensureDaily: false,
+      });
+      const job = (
+        await withTenant(
+          org,
+          (tx) =>
+            tx.execute<{ id: string }>(
+              sql`select id from jobs where type = 'communications.publish_scheduled'`,
+            ),
+          database,
+        )
+      ).rows[0]!;
+      request.id = job.id;
+      return [
+        {
+          orgId: org.orgId,
+          actor: null,
+          entity: { type: "scheduled_announcement", id: scheduledAnnouncementId },
+        },
+      ];
     },
   },
   {

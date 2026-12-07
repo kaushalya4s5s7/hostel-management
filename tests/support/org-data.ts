@@ -10,6 +10,7 @@ import {
 import { publishAnnouncement } from "@/server/communications/announcements";
 import { sendAnnouncementEmails } from "@/server/communications/deliveries";
 import { setNotificationPreference } from "@/server/communications/preferences";
+import { scheduleAnnouncement } from "@/server/communications/scheduled";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { billDeps, clockOn, runCycle } from "./billing";
@@ -370,6 +371,21 @@ async function seedBillingAndCommunications(
     ctx,
     { announcementId: published.announcementId },
     { ...commsDeps, deliver: async () => ({ ok: true, providerMessageId: "seed" }) },
+  );
+
+  // scheduled_announcements (communications part 2)
+  await scheduleAnnouncement(
+    ctx,
+    {
+      propertyIds: [ids.propertyId],
+      roles: ["warden"],
+      title: "Scheduled notice",
+      body: "Scheduled body.",
+      urgent: false,
+      idempotencyKey: randomUUID(),
+      publishAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+    },
+    commsDeps,
   );
 
   // notification_preferences

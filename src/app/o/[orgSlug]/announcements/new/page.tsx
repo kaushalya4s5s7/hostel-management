@@ -5,7 +5,11 @@ import { AnnouncementForm } from "@/components/communications/announcement-form"
 import { PageHeader } from "@/components/layout/page-header";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
-import { previewAudienceAction, publishAnnouncementAction } from "../actions";
+import {
+  previewAudienceAction,
+  publishAnnouncementAction,
+  scheduleAnnouncementAction,
+} from "../actions";
 
 async function guard(orgSlug: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -51,6 +55,7 @@ export default async function NewAnnouncementPage({
           properties={active.map((p) => ({ id: p.id, name: p.name }))}
           preview={previewAudienceAction}
           submit={publishAnnouncementAction}
+          schedule={scheduleAnnouncementAction}
         />
       )}
     </div>

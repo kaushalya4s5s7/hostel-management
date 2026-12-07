@@ -26,6 +26,7 @@ export interface CommunicationsDeps {
     // part 2
     JOB_MAX_ATTEMPTS?: number;
     DUES_REMINDER_OFFSETS?: readonly number[];
+    ANNOUNCEMENT_SCHEDULE_MAX_DAYS?: number;
   };
   /** Email delivery (ticket 02); tests pass a fake, the app uses the configured mailer. */
   deliver?: (message: MailMessage) => Promise<MailResult>;

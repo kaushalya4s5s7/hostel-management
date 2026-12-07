@@ -40,6 +40,7 @@ export interface JobLimits {
   DUES_REMINDER_HOUR_UTC?: number;
   DUES_REMINDER_CATCH_UP_DAYS?: number;
   DUES_REMINDER_CHUNK?: number;
+  ANNOUNCEMENT_MAX_RECIPIENTS?: number;
 }
 
 export interface JobServices {

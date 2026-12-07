@@ -170,6 +170,8 @@ const schema = z
       .default(2),
     // Invoices per reminder sweep transaction.
     DUES_REMINDER_CHUNK: boundedInt(1, 5000).default(500),
+    // How far ahead an announcement may be scheduled (days).
+    ANNOUNCEMENT_SCHEDULE_MAX_DAYS: boundedInt(1, 365).default(30),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

@@ -116,8 +116,11 @@ export async function publishAnnouncement(
       const now = clock.now();
       const since = new Date(now.getTime() - DAY_MS);
       const { rows: recent } = await tx.execute<{ n: number }>(
-        sql`select count(*)::int as n from announcements
-             where org_id = ${ctx.orgId}::uuid and created_at > ${since}::timestamptz`,
+        // Published in the last 24 hours plus scheduled ones still waiting (they hold a slot).
+        sql`select ((select count(*) from announcements
+                      where org_id = ${ctx.orgId}::uuid and created_at > ${since}::timestamptz)
+                  + (select count(*) from scheduled_announcements
+                      where org_id = ${ctx.orgId}::uuid and status = 'scheduled'))::int as n`,
       );
       if ((recent[0]?.n ?? 0) >= limits.perDay) {
         throw new AppError(
@@ -126,95 +129,139 @@ export async function publishAnnouncement(
         );
       }
 
-      const counts = await countAudience(tx, ctx.orgId, input);
-      if (counts.total === 0) {
-        throw new AppError("AUDIENCE_EMPTY", "Nobody matches these properties and roles yet.");
-      }
-      if (counts.total > limits.maxRecipients) {
-        throw new AppError("AUDIENCE_TOO_LARGE", "Choose fewer properties or roles.");
-      }
-
-      const [created] = await tx
-        .insert(announcements)
-        .values({
-          orgId: ctx.orgId,
-          title: input.title,
-          body: input.body,
-          urgent: input.urgent,
-          audienceRoles: input.roles,
-          publishedByUserId: ctx.userId,
-          publishedByRole: ctx.role,
-          staffCount: counts.staff,
-          residentCount: counts.residents,
-          recipientCount: counts.total,
-          idempotencyKey: input.idempotencyKey,
-          createdAt: now,
-        })
-        .returning({ id: announcements.id });
-      const announcementId = created!.id;
-      await tx.insert(announcementProperties).values(
-        input.propertyIds.map((propertyId) => ({
-          orgId: ctx.orgId,
-          announcementId,
-          propertyId,
-        })),
-      );
-
-      // In-app delivery: one set-based insert for the whole audience.
-      const kind = input.urgent ? "announcement_urgent" : "announcement";
-      await tx.execute(sql`
-        insert into notifications (org_id, user_id, kind, title, announcement_id, dedup_key, created_at)
-        select ${ctx.orgId}::uuid, audience.user_id, ${kind}, ${input.title},
-               ${announcementId}::uuid, ${`announcement:${announcementId}`}, ${now}::timestamptz
-          from (${audienceSql(ctx.orgId, input.propertyIds, input.roles)}) audience
-        on conflict (org_id, user_id, dedup_key) do nothing`);
-
-      // Email delivery: one row per recipient, in the same transaction; nothing is sent here.
-      const emails = await queueAnnouncementEmails(tx, {
+      const published = await publishInTx(tx, {
         orgId: ctx.orgId,
-        announcementId,
-        urgent: input.urgent,
-        propertyIds: input.propertyIds,
-        roles: input.roles,
+        publisher: { userId: ctx.userId, role: ctx.role },
+        input,
         now,
-      });
-      // The outbox (part 2): a job sends the email without anyone keeping the page open.
-      await enqueue(tx, {
-        orgId: ctx.orgId,
-        type: EMAIL_DISPATCH_JOB,
-        dedupKey: `email_dispatch:announcement:${announcementId}`,
-        maxAttempts: jobMaxAttempts(deps),
-      });
-
-      await recordAudit(tx, {
-        orgId: ctx.orgId,
-        actor: { userId: ctx.userId, role: ctx.role },
-        action: "announcement.published",
-        entity: { type: "announcement", id: announcementId },
-        // Ids, roles and counts only: never the title or the body (N6).
-        after: {
-          propertyIds: input.propertyIds,
-          roles: input.roles,
-          urgent: input.urgent,
-          staff: counts.staff,
-          residents: counts.residents,
-          recipients: counts.total,
-          // Not named `email…`: the audit redactor hides such keys.
-          deliveriesQueued: emails.queued,
-          deliveriesSkipped: emails.skipped,
-        },
+        maxRecipients: limits.maxRecipients,
+        jobAttempts: jobMaxAttempts(deps),
       });
       await deps.afterWrite?.(tx);
-      return {
-        announcementId,
-        recipientCount: counts.total,
-        staffCount: counts.staff,
-        residentCount: counts.residents,
-        created: true,
-      };
+      return published;
     },
     deps.database ?? db(),
   );
+}
+
+export interface PublishCoreInput {
+  orgId: string;
+  publisher: { userId: string; role: OrgRole };
+  input: {
+    propertyIds: string[];
+    roles: OrgRole[];
+    title: string;
+    body: string;
+    urgent: boolean;
+    idempotencyKey: string;
+  };
+  now: Date;
+  maxRecipients: number;
+  jobAttempts: number;
+  /** A job's correlation id for the audit row (default: the current request's id). */
+  requestId?: string;
+  /** More fields for the audit row's `after` (ids only). */
+  auditExtra?: Record<string, string>;
+}
+
+/**
+ * The part of a publish after authorisation, the idempotency lookup and the daily limit
+ * (spec "publish core"): checks the audience, writes the announcement, its properties, one
+ * notification and one email delivery per recipient, the dispatch job and the audit row, in the
+ * caller's transaction. A scheduled publish calls it with the scheduler as publisher. Throws
+ * `AUDIENCE_EMPTY` / `AUDIENCE_TOO_LARGE` before writing anything.
+ */
+export async function publishInTx(
+  tx: Transaction,
+  o: PublishCoreInput,
+): Promise<PublishedAnnouncement> {
+  const counts = await countAudience(tx, o.orgId, o.input);
+  if (counts.total === 0) {
+    throw new AppError("AUDIENCE_EMPTY", "Nobody matches these properties and roles yet.");
+  }
+  if (counts.total > o.maxRecipients) {
+    throw new AppError("AUDIENCE_TOO_LARGE", "Choose fewer properties or roles.");
+  }
+
+  const [created] = await tx
+    .insert(announcements)
+    .values({
+      orgId: o.orgId,
+      title: o.input.title,
+      body: o.input.body,
+      urgent: o.input.urgent,
+      audienceRoles: o.input.roles,
+      publishedByUserId: o.publisher.userId,
+      publishedByRole: o.publisher.role,
+      staffCount: counts.staff,
+      residentCount: counts.residents,
+      recipientCount: counts.total,
+      idempotencyKey: o.input.idempotencyKey,
+      createdAt: o.now,
+    })
+    .returning({ id: announcements.id });
+  const announcementId = created!.id;
+  await tx.insert(announcementProperties).values(
+    o.input.propertyIds.map((propertyId) => ({
+      orgId: o.orgId,
+      announcementId,
+      propertyId,
+    })),
+  );
+
+  // In-app delivery: one set-based insert for the whole audience.
+  const kind = o.input.urgent ? "announcement_urgent" : "announcement";
+  await tx.execute(sql`
+    insert into notifications (org_id, user_id, kind, title, announcement_id, dedup_key, created_at)
+    select ${o.orgId}::uuid, audience.user_id, ${kind}, ${o.input.title},
+           ${announcementId}::uuid, ${`announcement:${announcementId}`}, ${o.now}::timestamptz
+      from (${audienceSql(o.orgId, o.input.propertyIds, o.input.roles)}) audience
+    on conflict (org_id, user_id, dedup_key) do nothing`);
+
+  // Email delivery: one row per recipient, in the same transaction; nothing is sent here.
+  const emails = await queueAnnouncementEmails(tx, {
+    orgId: o.orgId,
+    announcementId,
+    urgent: o.input.urgent,
+    propertyIds: o.input.propertyIds,
+    roles: o.input.roles,
+    now: o.now,
+  });
+  // The outbox (part 2): a job sends the email without anyone keeping the page open.
+  await enqueue(tx, {
+    orgId: o.orgId,
+    type: EMAIL_DISPATCH_JOB,
+    dedupKey: `email_dispatch:announcement:${announcementId}`,
+    maxAttempts: o.jobAttempts,
+  });
+
+  await recordAudit(tx, {
+    orgId: o.orgId,
+    actor: { userId: o.publisher.userId, role: o.publisher.role },
+    action: "announcement.published",
+    requestId: o.requestId,
+    entity: { type: "announcement", id: announcementId },
+    // Ids, roles and counts only: never the title or the body (N6).
+    after: {
+      propertyIds: o.input.propertyIds,
+      roles: o.input.roles,
+      urgent: o.input.urgent,
+      staff: counts.staff,
+      residents: counts.residents,
+      recipients: counts.total,
+      // Not named `email…`: the audit redactor hides such keys.
+      deliveriesQueued: emails.queued,
+      deliveriesSkipped: emails.skipped,
+      ...o.auditExtra,
+    },
+  });
+  return {
+    announcementId,
+    recipientCount: counts.total,
+    staffCount: counts.staff,
+    residentCount: counts.residents,
+    created: true,
+  };
 }
 
 /* ---------- reading ---------- */

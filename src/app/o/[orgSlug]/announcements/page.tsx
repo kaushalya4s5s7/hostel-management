@@ -3,15 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Megaphone } from "lucide-react";
 import { UrgentBadge } from "@/components/communications/badges";
+import { CancelScheduled } from "@/components/communications/cancel-scheduled";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
 import { buttonVariants } from "@/components/ui/button";
 import { formatInstant } from "@/lib/dates";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
-import { listAnnouncements } from "@/server/communications";
+import { listAnnouncements, listScheduledAnnouncements } from "@/server/communications";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { orNotFound } from "../properties/page-guard";
+import { cancelScheduledAnnouncementAction } from "./actions";
 
 /** Accountant, maintenance and resident have no `announcement.view`: the section doesn't exist. */
 async function sectionCtx(orgSlug: string) {
@@ -26,6 +28,15 @@ export async function generateMetadata({
   await sectionCtx((await params).orgSlug);
   return { title: "Announcements" };
 }
+
+const SCHEDULE_FAILURE_LABELS: Record<string, string> = {
+  ORG_CLOSED: "The organisation is closed",
+  ORG_READ_ONLY: "The plan had lapsed",
+  PUBLISHER_NOT_ALLOWED: "The person who scheduled it can no longer publish there",
+  PROPERTY_ARCHIVED: "A property was archived",
+  AUDIENCE_EMPTY: "Nobody was in the audience",
+  AUDIENCE_TOO_LARGE: "The audience was too large",
+};
 
 const LINK_CLASS =
   "inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline";
@@ -46,6 +57,7 @@ export default async function AnnouncementsPage({
       page: Number.isInteger(requested) && requested >= 1 ? requested : 1,
     }),
   );
+  const scheduled = await orNotFound(listScheduledAnnouncements(ctx, {}));
   const base = `/o/${ctx.orgSlug}/announcements`;
   const canPublish = roleAllows(ctx.role, "announcement.publish");
   const lastPage = Math.max(1, Math.ceil(list.total / list.pageSize));
@@ -62,6 +74,80 @@ export default async function AnnouncementsPage({
         subtitle={`What ${ctx.orgName} has told its people, and who has read it.`}
         actions={newButton}
       />
+      <section aria-labelledby="scheduled" className="flex flex-col gap-3">
+        <h2 id="scheduled" className="font-heading text-xl font-semibold">
+          Scheduled
+        </h2>
+        {scheduled.scheduled.length === 0 ? (
+          <EmptyState headingLevel={3} title="Nothing scheduled">
+            Announcements you schedule for later wait here until they are sent.
+          </EmptyState>
+        ) : (
+          <div className={tableClasses.panel}>
+            <table className={tableClasses.table}>
+              <thead className={tableClasses.head}>
+                <tr>
+                  {["Announcement", "Audience", "Sends", "Status"].map((heading) => (
+                    <th key={heading} scope="col" className={tableClasses.th}>
+                      {heading}
+                    </th>
+                  ))}
+                  <th scope="col" className={tableClasses.th}>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {scheduled.scheduled.map((item) => (
+                  <tr key={item.id} className={tableClasses.row}>
+                    <td className={tableClasses.cell}>
+                      {item.title}
+                      {item.urgent ? (
+                        <span className="ml-2">
+                          <UrgentBadge />
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className={tableClasses.cell}>
+                      {item.properties.map((p) => p.name).join(", ")}
+                      <span className="block text-muted-foreground">
+                        {item.roles.map((role) => ORG_ROLE_LABELS[role]).join(", ")}
+                      </span>
+                    </td>
+                    <td className={tableClasses.cell}>{formatInstant(item.publishAt)}</td>
+                    <td className={tableClasses.cell}>
+                      {item.status === "scheduled" ? "Scheduled" : null}
+                      {item.status === "cancelled" ? "Cancelled" : null}
+                      {item.status === "published" ? (
+                        item.announcementId ? (
+                          <Link href={`${base}/${item.announcementId}`} className={LINK_CLASS}>
+                            Published
+                          </Link>
+                        ) : (
+                          "Published"
+                        )
+                      ) : null}
+                      {item.status === "failed"
+                        ? `Not sent: ${SCHEDULE_FAILURE_LABELS[item.failureCode ?? ""] ?? "Unknown reason"}`
+                        : null}
+                    </td>
+                    <td className={tableClasses.cell}>
+                      {canPublish && item.status === "scheduled" ? (
+                        <CancelScheduled
+                          orgSlug={ctx.orgSlug}
+                          scheduledAnnouncementId={item.id}
+                          title={item.title}
+                          cancel={cancelScheduledAnnouncementAction}
+                        />
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
       {list.announcements.length === 0 ? (
         <EmptyState icon={<Megaphone />} title="No announcements yet" action={newButton}>
           Publish one to reach the residents and staff of a property.

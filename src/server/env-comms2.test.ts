@@ -63,4 +63,17 @@ describe("communications part 2 configuration", () => {
       expect(() => parseEnv({ ...valid, DUES_REMINDER_CHUNK: bad })).toThrow(/DUES_REMINDER_CHUNK/);
     }
   });
+
+  // AC11
+  it("reads ANNOUNCEMENT_SCHEDULE_MAX_DAYS from 1 to 365, 30 by default", () => {
+    expect(parseEnv(valid).ANNOUNCEMENT_SCHEDULE_MAX_DAYS).toBe(30);
+    expect(
+      parseEnv({ ...valid, ANNOUNCEMENT_SCHEDULE_MAX_DAYS: "7" }).ANNOUNCEMENT_SCHEDULE_MAX_DAYS,
+    ).toBe(7);
+    for (const bad of ["0", "366", "x"]) {
+      expect(() => parseEnv({ ...valid, ANNOUNCEMENT_SCHEDULE_MAX_DAYS: bad })).toThrow(
+        /ANNOUNCEMENT_SCHEDULE_MAX_DAYS/,
+      );
+    }
+  });
 });
