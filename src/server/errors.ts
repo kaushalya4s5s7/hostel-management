@@ -72,6 +72,8 @@ const ERROR_STATUS = {
   CANNOT_DISABLE_ESSENTIAL: 409,
   // subscriptions part 2: an organisation export above ORG_EXPORT_MAX_ROWS
   TOO_MANY_ROWS: 409,
+  // checkout-and-settlement
+  NOTICE_EXISTS: 409,
   INTERNAL: 500,
 } as const;
 

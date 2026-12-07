@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BedPanel } from "@/components/allocation/bed-panel";
+import { CheckoutPanel } from "@/components/checkout/checkout-panel";
 import { ResidentBilling } from "@/components/billing/resident-billing";
 import { StayHistory } from "@/components/allocation/stay-history";
 import { InviteResident } from "@/components/residents/invite-resident";
@@ -13,6 +14,7 @@ import { ONBOARDING_LABELS, RESIDENT_STATUS_LABELS, VERIFICATION_LABELS } from "
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listStays, listVacantBeds, residentRulesAcceptedAt } from "@/server/allocation";
 import { listProperties } from "@/server/inventory";
+import { residentCheckout } from "@/server/settlement";
 import { listDocuments } from "@/server/residents";
 import { getResident } from "@/server/residents";
 import { uploadLimitBytes } from "@/server/residents";
@@ -24,6 +26,7 @@ import {
   holdBedAction,
   transferResidentAction,
 } from "./allocation-actions";
+import { submitNoticeAction, withdrawNoticeAction } from "../../checkout/actions";
 import {
   confirmUploadAction,
   inviteResidentAction,
@@ -75,6 +78,10 @@ export default async function ResidentPage({
   const current = canAllocate ? stays.filter((stay) => stay.status === "active") : [];
   const rulesAccepted = canAllocate
     ? await orNotFound(residentRulesAcceptedAt(ctx, { residentId }))
+    : null;
+
+  const checkout = roleAllows(ctx.role, "checkout.view")
+    ? await orNotFound(residentCheckout(ctx, { residentId }))
     : null;
 
   return (
@@ -138,6 +145,16 @@ export default async function ResidentPage({
       ) : null}
 
       <StayHistory stays={stays} />
+
+      {checkout ? (
+        <CheckoutPanel
+          orgSlug={ctx.orgSlug}
+          status={checkout}
+          today={propertyDate(new Date(), DEFAULT_TIME_ZONE)}
+          canManage={roleAllows(ctx.role, "checkout.manage")}
+          actions={{ submit: submitNoticeAction, withdraw: withdrawNoticeAction }}
+        />
+      ) : null}
 
       {roleAllows(ctx.role, "ledger.view") ? (
         <ResidentBilling orgSlug={ctx.orgSlug} residentId={resident.id} />

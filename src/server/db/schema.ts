@@ -2156,3 +2156,75 @@ export const orgExports = pgTable(
   ],
 );
 /* ===== end subscriptions part 2 ===== */
+
+/* ===== checkout-and-settlement (wave 7 track C; appended, see docs/plans/PARALLEL.md) ===== */
+// checkout-and-settlement
+
+export const NOTICE_STATUS_VALUES = ["active", "withdrawn", "completed"] as const;
+
+/**
+ * A resident's notice to leave (F10.1, spec checkout-and-settlement). The `original` snapshot and
+ * the submission facts are written once and never change (a trigger in the custom migration
+ * `checkout_notices_constraints` refuses it); only `status` (active to withdrawn or completed),
+ * the withdrawal fields and `completed_at` may. One active notice per stay (partial unique
+ * index). The foreign key to the stay, RLS (`tenant_isolation`), the no-delete grant and the
+ * immutability trigger live in the custom migration.
+ */
+export const notices = pgTable(
+  "notices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    stayId: uuid("stay_id").notNull(),
+    residentId: uuid("resident_id").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull(),
+    submittedBy: text("submitted_by")
+      .notNull()
+      .references(() => user.id),
+    submittedRole: text("submitted_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    intendedExitDate: date("intended_exit_date", { mode: "string" }),
+    computedExitDate: date("computed_exit_date", { mode: "string" }).notNull(),
+    reason: text("reason"),
+    original: jsonb("original").notNull(),
+    status: text("status", { enum: NOTICE_STATUS_VALUES }).notNull().default("active"),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    withdrawnBy: text("withdrawn_by").references(() => user.id),
+    withdrawalReason: text("withdrawal_reason"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "notices_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "notices_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    unique("notices_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    uniqueIndex("notices_one_active_per_stay")
+      .on(table.stayId)
+      .where(sql`${table.status} = 'active'`),
+    index("notices_org_property_status_exit_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.status,
+      table.computedExitDate,
+    ),
+    index("notices_org_resident_idx").on(table.orgId, table.residentId),
+    check("notices_status_valid", oneOf(table.status, NOTICE_STATUS_VALUES)),
+    check("notices_role_valid", oneOf(table.submittedRole, ORG_ROLE_VALUES)),
+    check(
+      "notices_withdrawal_complete",
+      sql`${table.status} <> 'withdrawn' or (${table.withdrawnAt} is not null and ${table.withdrawnBy} is not null and ${table.withdrawalReason} is not null)`,
+    ),
+  ],
+);
+/* ===== end checkout-and-settlement ===== */

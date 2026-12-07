@@ -26,7 +26,7 @@ export function PortalNav({ unread = 0 }: { unread?: number }) {
             <Link
               href={item.href}
               aria-current={isCurrent(item, pathname) ? "page" : undefined}
-              className="group/tab relative flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-xs text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+              className="group/tab relative flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-center text-xs text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
               <span className="flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-150 group-aria-[current=page]/tab:bg-accent group-aria-[current=page]/tab:text-accent-foreground">
                 <NavItemIcon icon={item.icon} className="size-5" />

@@ -93,7 +93,11 @@ describe("committed migrations on an empty database", () => {
       "ledger_transactions",
       "stay_charges",
     ];
-    expect(rows.map((row) => row.table_name)).toEqual([...existing, ...billingTables].sort());
+    // checkout-and-settlement (wave 7 track C)
+    const checkoutTables = ["notices"];
+    expect(rows.map((row) => row.table_name)).toEqual(
+      [...existing, ...billingTables, ...checkoutTables].sort(),
+    );
   });
 
   // AC8

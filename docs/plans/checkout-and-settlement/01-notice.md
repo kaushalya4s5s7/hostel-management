@@ -2,7 +2,7 @@
 type: ticket
 id: checkout-and-settlement-01
 feature: checkout-and-settlement
-status: ready-for-agent
+status: resolved
 spec: docs/specs/checkout-and-settlement.md
 depends_on: []
 acs: [AC1, AC2, AC3, AC4]

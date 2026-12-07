@@ -12,6 +12,7 @@ import {
   Receipt,
   Megaphone,
   Inbox,
+  LogOut,
   type LucideIcon,
 } from "lucide-react";
 import type { NavIcon } from "./nav-items";
@@ -33,6 +34,8 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   // communications
   announcements: Megaphone,
   inbox: Inbox,
+  // checkout-and-settlement
+  checkout: LogOut,
 };
 
 /** A nav item's icon: decorative, the label always carries the meaning. */

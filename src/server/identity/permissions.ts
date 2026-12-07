@@ -59,6 +59,8 @@ export const PERMISSIONS = [
   // subscriptions part 2
   "org.export",
   "org.close",
+  // checkout-and-settlement (wave 7 track C)
+  "checkout.view",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -125,6 +127,8 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, Readonly<Row>>> = {
   // subscriptions part 2
   "org.export": row(A, N, N, N, N, N),
   "org.close": row(A, N, N, N, N, N),
+  // checkout-and-settlement: a read permission so a read-only organisation still sees notices
+  "checkout.view": row(A, A, A, A, N, O),
 };
 
 /**
@@ -183,6 +187,8 @@ export const PERMISSION_KIND: Readonly<Record<Permission, PermissionKind>> = {
   // reopening change only the organisation's lifecycle, never its records, and reopening must
   // work while the organisation is closed.
   "org.close": "read",
+  // checkout-and-settlement
+  "checkout.view": "read",
 };
 
 /**
@@ -196,6 +202,7 @@ export const SUPPORT_VIEW_PERMISSIONS: readonly Permission[] = [
   "report.finance",
   "report.operations",
   "audit.view",
+  "checkout.view",
 ];
 
 export function isWrite(permission: Permission): boolean {

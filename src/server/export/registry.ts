@@ -7,6 +7,7 @@ import { INVENTORY_EXPORT } from "../inventory/export";
 import { LEDGER_EXPORT } from "../ledger/export";
 import { MAINTENANCE_EXPORT } from "../maintenance/export";
 import { RESIDENTS_EXPORT } from "../residents/export";
+import { SETTLEMENT_EXPORT } from "../settlement/export";
 import { SUBSCRIPTIONS_EXPORT } from "../subscriptions/export";
 import { SUPPORT_EXPORT } from "../support/export";
 import type { ExportEntry, ExportExcluded } from "./types";
@@ -31,6 +32,7 @@ export const EXPORT_REGISTRY: readonly ExportEntry[] = [
   ...BILLING_EXPORT,
   ...LEDGER_EXPORT,
   ...COMMUNICATIONS_EXPORT,
+  ...SETTLEMENT_EXPORT,
   // Append your module's line at the end (one line per module).
 ];
 

@@ -19,6 +19,7 @@ describe("management navigation (AC16)", () => {
       "Billing",
       "Announcements",
       "Inbox",
+      "Checkout",
       "Account security",
     ]);
   });
@@ -33,6 +34,7 @@ describe("management navigation (AC16)", () => {
       "Maintenance",
       "Announcements",
       "Inbox",
+      "Checkout",
       "Account security",
     ]);
   });
@@ -45,6 +47,7 @@ describe("management navigation (AC16)", () => {
       "Residents",
       "Billing",
       "Inbox",
+      "Checkout",
       "Account security",
     ]);
   });
@@ -72,6 +75,7 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/billing",
       "/o/sunrise-pg/announcements",
       "/o/sunrise-pg/inbox",
+      "/o/sunrise-pg/checkout",
       "/account/security",
     ]);
   });
@@ -87,13 +91,14 @@ describe("management navigation (AC16)", () => {
 });
 
 describe("resident portal navigation (AC16)", () => {
-  it("has Home, Complaints, Invoices, Inbox and Profile", () => {
+  it("has Home, Complaints, Invoices, Inbox, Profile and Moving out", () => {
     expect(PORTAL_NAV.map((i) => [i.label, i.href])).toEqual([
       ["Home", "/portal"],
       ["Complaints", "/portal/complaints"],
       ["Invoices", "/portal/invoices"],
       ["Inbox", "/portal/inbox"],
       ["Profile", "/portal/profile"],
+      ["Moving out", "/portal/checkout"],
     ]);
   });
 });
