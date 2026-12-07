@@ -22,6 +22,14 @@ export {
   occupancyFiltersSchema,
   vacancyFiltersSchema,
 } from "./lists";
+export {
+  FINANCE_MAX_DAYS,
+  financeLines,
+  financeReport,
+  financeRows,
+  type FinanceLine,
+  type FinanceReport,
+} from "./finance";
 export { holdsAll } from "./common";
 export type { ReportPage, ReportsDeps, ScopedProperty } from "./common";
 export type { OccupancyMetric, OccupancyRow } from "./metrics/occupancy";

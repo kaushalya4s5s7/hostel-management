@@ -63,6 +63,12 @@ export default async function ReportsIndexPage({ params }: PageProps<"/o/[orgSlu
       allowed: holdsAll(ctx, METRIC_PERMISSIONS.tickets),
     },
     {
+      href: `${base}/finance`,
+      title: "Finance report",
+      detail: "Income billed, money received, dues, deposits and expenses for a date range.",
+      allowed: holdsAll(ctx, ["report.finance"]),
+    },
+    {
       href: `${base}/exports`,
       title: "Your exports",
       detail: "Files you asked for, ready to download for a few days.",

@@ -198,7 +198,7 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 | FR-13 Announcements and reminders | Communications, parts 1 and 2 | 10/10 | Done |
 | FR-14 Staff and task access | Identity and access, Maintenance | 12/12 | Done |
 | FR-15 Resident portal and documents | Resident portal | 4/6 | Left: paying dues online from the portal; final sweep |
-| FR-16 Operational dashboard and reporting | Dashboard and reports | 5/5 | Part 1 done; departures are planned as part 2 |
+| FR-16 Operational dashboard and reporting | Dashboard and reports | 8/8 | Done: command centre, lists, expenses, exports, departures and the finance report |
 | FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
 | Non-functional (security, backup, monitoring) | Foundation, Release | 11/17 | Foundation done (11/11). Release planned (0/6): production hardening, demo reset, live end-to-end run |
 
@@ -226,7 +226,7 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
   (emergency first) with assignment and responsible team, a status timeline with close and
   reopen, append-only history, JPEG/PNG/WebP photos, emergency email to the property's managers,
   staff tasks with "My work" for maintenance, and demo tickets and tasks.
-- **Dashboard and reports, part 1** (dashboard-and-reports): the Overview's command centre (occupancy, sellable vacancy, arrivals, overdue dues, open tickets; per-role, one snapshot), a drill-down list per metric under Reports, expenses with receipts, and CSV, Excel and PDF report exports as jobs (Your exports); departures and the finance report are part 2.
+- **Dashboard and reports** (dashboard-and-reports): the Overview's command centre (occupancy, sellable vacancy, arrivals, overdue dues, open tickets; per-role, one snapshot), a drill-down list per metric under Reports, expenses with receipts, and CSV, Excel and PDF report exports as jobs (Your exports). Part 2 adds departures (tile, list, export) and the finance report at Reports → Finance report: income billed, money received, dues, deposits and expenses for a date range and a property, with a CSV, Excel or PDF export.
 - **Checkout and settlement** (checkout-and-settlement): a resident gives notice in the portal
   ("Moving out" on Profile) or staff record it; physical exit ends the stay, turns the bed to
   Cleaning and bills or credits the last days; the room inspection, itemised deductions with

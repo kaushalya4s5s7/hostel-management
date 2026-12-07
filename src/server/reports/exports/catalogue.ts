@@ -28,10 +28,11 @@ import { occupancyCount, occupancyPage } from "../metrics/occupancy";
 import { overdueAll } from "../metrics/overdue";
 import { ticketsCount, ticketsPage } from "../metrics/tickets";
 import { vacancyCount, vacancyPage } from "../metrics/vacancy";
+import { financeFigures, financeFiltersSchema, financeLines } from "../finance";
 import type { Cell, Column } from "./format";
 
 /*
- * The six exportable reports (spec "Report exports"): each with its own permissions, filters,
+ * The exportable reports (spec "Report exports"): each with its own permissions, filters,
  * columns and one reader that is the drill-down's own query, so an export's rows are the list's
  * rows (AC13). No second definition of any metric lives here.
  */
@@ -44,6 +45,7 @@ export const REPORTS = [
   "tickets",
   "expenses",
   "departures",
+  "finance",
 ] as const;
 export type ReportName = (typeof REPORTS)[number];
 
@@ -308,5 +310,25 @@ export const CATALOGUE: Record<ReportName, ReportDef> = {
       };
     },
     describe: (f) => [...propertyWords(f), `Next ${f.window} days`],
+  },
+  finance: {
+    title: "Finance report",
+    permissions: ["report.finance"],
+    columns: [text("Section"), text("Line"), money("Amount (₹)")],
+    parse: (f) => parseWith(financeFiltersSchema, f),
+    async open(tx, ctx, f, now) {
+      const report = await financeFigures(tx, ctx, financeFiltersSchema.parse(f), now);
+      const lines = financeLines(report);
+      return {
+        count: lines.length,
+        read: async (offset, limit) =>
+          lines.slice(offset, offset + limit).map((l) => [l.section, l.line, l.paise]),
+      };
+    },
+    describe: (f) => [
+      ...propertyWords(f),
+      `From ${formatDay(String(f.from))}`,
+      `To ${formatDay(String(f.to))}`,
+    ],
   },
 };

@@ -7,6 +7,7 @@ import ExcelJS from "exceljs";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@/server/db/tenant";
+import { financeLines, financeReport } from "@/server/reports/finance";
 import { createLocalStorage } from "@/server/files/local";
 import { runJobs } from "@/server/jobs";
 import {
@@ -202,6 +203,14 @@ async function expectedCells(
 ): Promise<(string | number | null)[][]> {
   const d = { database, clock, limits: { ...limits, PAGE_SIZE: 100 } };
   const out: (string | number | null)[][] = [];
+  if (report === "finance") {
+    // AC24: one row per figure of the report page, for the same filters.
+    return financeLines(await financeReport(ctx, filters, d)).map((l) => [
+      l.section,
+      l.line,
+      l.paise,
+    ]);
+  }
   for (let page = 1; page < 50; page += 1) {
     const input = { ...filters, page } as never;
     let rows: (string | number | null)[][];
@@ -316,6 +325,7 @@ describe("every report in every format (AC13)", () => {
     async (report, format, filtered) => {
       const filters = {
         ...(report === "arrivals" || report === "departures" ? { window: 7 } : {}),
+        ...(report === "finance" ? { from: "2027-01-01", to: "2027-01-31" } : {}),
         ...(filtered ? { propertyId: p1.propertyId } : {}),
       };
       const result = await exportOf(org.ownerCtx, report, format, filters);
@@ -338,8 +348,10 @@ describe("every report in every format (AC13)", () => {
             const column = CATALOGUE[report].columns[i]!;
             if (cell === null) return "";
             if (column.type === "money") {
-              const paise = Number(cell);
-              return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
+              // Whole paise as rupees with two decimals; a negative amount keeps its sign.
+              const paise = Math.abs(Number(cell));
+              const sign = Number(cell) < 0 ? "-" : "";
+              return `${sign}${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
             }
             const asText = String(cell);
             return /^[=+\-@\t\r]/.test(asText) ? `'${asText}` : asText;

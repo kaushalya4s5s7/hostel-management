@@ -1,0 +1,2 @@
+ALTER TABLE "report_exports" DROP CONSTRAINT "report_exports_report_valid";--> statement-breakpoint
+ALTER TABLE "report_exports" ADD CONSTRAINT "report_exports_report_valid" CHECK ("report_exports"."report" in ('occupancy', 'vacancy', 'arrivals', 'overdue', 'tickets', 'expenses', 'departures', 'finance'));

@@ -99,6 +99,7 @@ describe("page guards and navigation (AC8)", () => {
     "reports/overdue/page.tsx": "METRIC_PERMISSIONS.overdue",
     "reports/tickets/page.tsx": "METRIC_PERMISSIONS.tickets",
     "reports/exports/page.tsx": '["report.export"]',
+    "reports/finance/page.tsx": '["report.finance"]',
     "expenses/page.tsx": '["report.finance"]',
     "expenses/new/page.tsx": '["expense.manage"]',
   };
