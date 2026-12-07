@@ -84,7 +84,10 @@ describe("recordAudit", () => {
     });
     const createdAt = new Date(row?.created_at ?? "");
     expect(Math.abs(Date.now() - createdAt.getTime())).toBeLessThan(60_000);
-    expect(JSON.stringify(row)).not.toMatch(/98000|98111|a@b\.in/);
+    // Only the snapshots: the row's random uuids can contain "98000" by chance (R51).
+    expect(JSON.stringify({ before: row?.before, after: row?.after })).not.toMatch(
+      /98000|98111|a@b\.in/,
+    );
   });
 
   // AC11: a system action (job, webhook) has no user; an explicit request id wins.

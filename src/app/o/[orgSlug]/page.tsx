@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPageCtx, roleAllows } from "@/server/identity";
+import { listProperties } from "@/server/inventory";
 
 /**
  * Behind the same check as the page (retro R15): for a non-member the title must not name the
@@ -18,7 +19,18 @@ export async function generateMetadata({ params }: PageProps<"/o/[orgSlug]">): P
 export default async function OverviewPage({ params }: PageProps<"/o/[orgSlug]">) {
   const ctx = await getPageCtx((await params).orgSlug);
   const canManageStaff = roleAllows(ctx.role, "staff.manage");
+  const { properties, totals } = await listProperties(ctx);
   const steps = [
+    ...(properties.length === 0 && roleAllows(ctx.role, "property.manage")
+      ? [
+          {
+            title: "Add your first property",
+            detail: "Properties hold your rooms and beds, and the rules for notice and billing.",
+            href: `/o/${ctx.orgSlug}/properties/new`,
+            action: "Add a property",
+          },
+        ]
+      : []),
     {
       title: "Secure your account",
       detail: "Check your password and the devices you are signed in on.",
@@ -44,6 +56,33 @@ export default async function OverviewPage({ params }: PageProps<"/o/[orgSlug]">
         Beds, residents and dues for {ctx.orgName} will show here once properties are added. Until
         then, start with these.
       </p>
+      {properties.length > 0 ? (
+        <section aria-labelledby="boards-heading" className="mt-8">
+          <h2 id="boards-heading" className="font-heading text-xl font-semibold">
+            Your properties
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {totals.physicalBeds} physical beds, {totals.sellableBeds} sellable.
+          </p>
+          <ul className="mt-3 flex flex-col">
+            {properties.map((property) => (
+              <li key={property.id} className="border-b">
+                <Link
+                  href={`/o/${ctx.orgSlug}/properties/${property.id}`}
+                  className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  <span>
+                    {property.name} ({property.code}): open the board
+                  </span>
+                  <span className="text-muted-foreground">
+                    {property.physicalBeds} beds, {property.sellableBeds} sellable
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <ol className="mt-8 flex flex-col gap-3">
         {steps.map((step, index) => (
           <li key={step.href} className="flex gap-4 rounded-lg border bg-card p-4 sm:p-5">

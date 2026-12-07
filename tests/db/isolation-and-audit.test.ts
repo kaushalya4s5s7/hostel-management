@@ -23,10 +23,30 @@ import {
 import {
   changeMemberRole,
   revokeMember,
+  setMemberProperties,
   switchActiveRole,
   type MemberDeps,
 } from "@/server/identity/members";
 import { recordMfaChange } from "@/server/identity/mfa";
+import {
+  archiveProperty,
+  createProperty,
+  getProperty,
+  updateProperty,
+} from "@/server/inventory/properties";
+import {
+  addBeds,
+  archiveBed,
+  createRoom,
+  currentRate,
+  listRooms,
+  listRoomTypes,
+  setRateCard,
+  upsertRoomType,
+} from "@/server/inventory/rooms";
+import { boardFor } from "@/server/inventory/board";
+import { setBedCondition } from "@/server/inventory/conditions";
+import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
@@ -96,6 +116,14 @@ const memberDeps: MemberDeps = {
   clock,
   logger: silent,
   limits: { PRIVILEGED_SESSION_HOURS: 12 },
+};
+
+const inventoryDeps = { database, limits: { MAX_BEDS_PER_ROOM: 20 } };
+const PROPERTY = {
+  name: "Sweep House",
+  code: "SWEEP-1",
+  address: "1 Test Road",
+  mode: "pg" as const,
 };
 
 type Role = Ctx["role"];
@@ -202,6 +230,10 @@ interface World {
   b: Org & {
     wardenId: string;
     wardenMembershipId: string;
+    propertyId: string;
+    roomTypeId: string;
+    roomId: string;
+    bedId: string;
     invitationId: string;
     ownerSessionId: string;
   };
@@ -257,6 +289,98 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  createPropertyAction: {
+    noForeignId: "creates a property in the caller's organisation; no existing id is taken",
+  },
+  updatePropertyAction: {
+    foreignIds: (w) =>
+      updateProperty(w.a.ownerCtx, { ...PROPERTY, propertyId: w.b.propertyId }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  archivePropertyAction: {
+    foreignIds: (w) =>
+      archiveProperty(w.a.ownerCtx, { propertyId: w.b.propertyId, reason: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  upsertBlockAction: {
+    foreignIds: (w) =>
+      upsertBlock(w.a.ownerCtx, { propertyId: w.b.propertyId, name: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  upsertFloorAction: {
+    foreignIds: (w) =>
+      upsertFloor(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, label: "Sweep", level: 1 },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  upsertRoomTypeAction: {
+    foreignIds: (w) =>
+      upsertRoomType(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, name: "Sweep", capacity: 2 },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  setRateCardAction: {
+    foreignIds: (w) =>
+      setRateCard(
+        w.a.ownerCtx,
+        {
+          propertyId: w.b.propertyId,
+          roomTypeId: w.b.roomTypeId,
+          monthlyRupees: 1,
+          depositRupees: 1,
+          effectiveFrom: "2026-01-01",
+        },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  createRoomAction: {
+    foreignIds: (w) =>
+      createRoom(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, number: "99", roomTypeId: w.b.roomTypeId },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  addBedsAction: {
+    foreignIds: (w) =>
+      addBeds(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, roomId: w.b.roomId, bedCodes: ["SWEEP"] },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  archiveBedAction: {
+    foreignIds: (w) =>
+      archiveBed(w.a.ownerCtx, { bedId: w.b.bedId, reason: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  setBedConditionAction: {
+    foreignIds: (w) =>
+      setBedCondition(
+        w.a.ownerCtx,
+        { bedId: w.b.bedId, condition: "blocked", reason: "Sweep" },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  setMemberPropertiesAction: {
+    foreignIds: (w) =>
+      setMemberProperties(
+        w.a.ownerCtx,
+        { membershipId: w.b.wardenMembershipId, allProperties: true, propertyIds: [] },
+        memberDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   acceptInvitationAction: {
     // The token names its organisation; a guessed one for org B is unknown there.
     foreignIds: (w) =>
@@ -308,6 +432,21 @@ async function snapshotOf(w: World) {
         .from(schema.memberships)
         .where(eq(schema.memberships.orgId, orgId))
         .orderBy(asc(schema.memberships.id)),
+      properties: await tx
+        .select()
+        .from(schema.properties)
+        .where(eq(schema.properties.orgId, orgId))
+        .orderBy(asc(schema.properties.id)),
+      roomTypes: await tx.select().from(schema.roomTypes).where(eq(schema.roomTypes.orgId, orgId)),
+      rateCards: await tx.select().from(schema.rateCards).where(eq(schema.rateCards.orgId, orgId)),
+      rooms: await tx.select().from(schema.rooms).where(eq(schema.rooms.orgId, orgId)),
+      beds: await tx
+        .select()
+        .from(schema.beds)
+        .where(eq(schema.beds.orgId, orgId))
+        .orderBy(asc(schema.beds.id)),
+      blocks: await tx.select().from(schema.blocks).where(eq(schema.blocks.orgId, orgId)),
+      floors: await tx.select().from(schema.floors).where(eq(schema.floors.orgId, orgId)),
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -339,6 +478,13 @@ describe("tenant isolation of every server action (AC15)", () => {
     const wardenId = await newPerson("beta-warden");
     const wardenMembershipId = await addMembership(b.orgId, wardenId, "warden");
     const bOwner = await ctxOf(b.ownerId, b.slug);
+    const { propertyId } = await createProperty(bOwner, PROPERTY, inventoryDeps);
+    const { roomTypeId } = await upsertRoomType(
+      bOwner,
+      { propertyId, name: "Double", capacity: 2 },
+      inventoryDeps,
+    );
+    const room = await createRoom(bOwner, { propertyId, number: "1", roomTypeId }, inventoryDeps);
     const { invitationId } = await inviteStaff(
       bOwner,
       { email: freshEmail("beta-invitee"), role: "accountant" },
@@ -350,6 +496,10 @@ describe("tenant isolation of every server action (AC15)", () => {
         ...b,
         wardenId,
         wardenMembershipId,
+        propertyId,
+        roomTypeId,
+        roomId: room.roomId,
+        bedId: room.bedIds[0]!,
         invitationId,
         ownerSessionId: await newSession(b.ownerId),
       },
@@ -389,6 +539,34 @@ describe("tenant isolation of every server action (AC15)", () => {
     const before = await snapshotOf(world);
     expect(await codeOf(c.foreignIds(world))).toBe(c.expected);
     expect(await snapshotOf(world)).toEqual(before);
+  });
+});
+
+// AC10 (properties-and-inventory): the reads behind the pages take ids too. Another
+// organisation's property is NOT_FOUND for each of them, and they change nothing.
+describe("tenant isolation of the inventory reads (properties-and-inventory AC10)", () => {
+  it("answers NOT_FOUND for another organisation's property and room type", async () => {
+    const a = await newOrg("reads-a");
+    const b = await newOrg("reads-b");
+    const bOwner = await ctxOf(b.ownerId, b.slug);
+    const { propertyId } = await createProperty(bOwner, PROPERTY, inventoryDeps);
+    const { roomTypeId } = await upsertRoomType(
+      bOwner,
+      { propertyId, name: "Double", capacity: 2 },
+      inventoryDeps,
+    );
+    const owner = await ctxOf(a.ownerId, a.slug);
+    const reads: Record<string, () => Promise<unknown>> = {
+      getProperty: () => getProperty(owner, { propertyId }, inventoryDeps),
+      boardFor: () => boardFor(owner, { propertyId }, inventoryDeps),
+      listStructure: () => listStructure(owner, { propertyId }, inventoryDeps),
+      listRooms: () => listRooms(owner, { propertyId }, inventoryDeps),
+      listRoomTypes: () => listRoomTypes(owner, { propertyId }, inventoryDeps),
+      currentRate: () => currentRate(owner, { propertyId, roomTypeId }, inventoryDeps),
+    };
+    for (const [name, call] of Object.entries(reads)) {
+      expect([name, await codeOf(call())]).toEqual([name, "NOT_FOUND"]);
+    }
   });
 });
 
@@ -521,6 +699,246 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   {
+    action: "membership.scope_changed",
+    run: async () => {
+      const org = await auditOrg();
+      const membershipId = await addMembership(org.orgId, await newPerson("scope"), "warden");
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      request.id = nextRequestId();
+      await setMemberProperties(
+        owner,
+        { membershipId, allProperties: false, propertyIds: [propertyId] },
+        memberDeps,
+      );
+      return [ownerRow(org, "membership", membershipId)];
+    },
+  },
+  {
+    action: "property.created",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      return [ownerRow(org, "property", propertyId)];
+    },
+  },
+  {
+    action: "property.updated",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      request.id = nextRequestId();
+      await updateProperty(owner, { ...PROPERTY, propertyId, name: "Renamed" }, inventoryDeps);
+      return [ownerRow(org, "property", propertyId)];
+    },
+  },
+  {
+    action: "property.archived",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      request.id = nextRequestId();
+      await archiveProperty(owner, { propertyId, reason: "Closed down" }, inventoryDeps);
+      return [{ ...ownerRow(org, "property", propertyId), reason: "Closed down" }];
+    },
+  },
+  {
+    action: "block.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const { blockId } = await upsertBlock(
+        await ctxOf(org.ownerId, org.slug),
+        { propertyId, name: "A" },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "block", blockId)];
+    },
+  },
+  {
+    action: "block.updated",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { blockId } = await upsertBlock(owner, { propertyId, name: "A" }, inventoryDeps);
+      request.id = nextRequestId();
+      await upsertBlock(owner, { propertyId, blockId, name: "B" }, inventoryDeps);
+      return [ownerRow(org, "block", blockId)];
+    },
+  },
+  {
+    action: "floor.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const { floorId } = await upsertFloor(
+        await ctxOf(org.ownerId, org.slug),
+        { propertyId, label: "Ground", level: 0 },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "floor", floorId)];
+    },
+  },
+  {
+    action: "floor.updated",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { floorId } = await upsertFloor(
+        owner,
+        { propertyId, label: "Ground", level: 0 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await upsertFloor(owner, { propertyId, floorId, label: "Lower", level: -1 }, inventoryDeps);
+      return [ownerRow(org, "floor", floorId)];
+    },
+  },
+  {
+    action: "room_type.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const { roomTypeId } = await upsertRoomType(
+        await ctxOf(org.ownerId, org.slug),
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room_type", roomTypeId)];
+    },
+  },
+  {
+    action: "room_type.updated",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await upsertRoomType(
+        owner,
+        { propertyId, roomTypeId, name: "Double AC", capacity: 2, amenities: ["AC"] },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room_type", roomTypeId)];
+    },
+  },
+  {
+    action: "rate_card.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      const { rateCardId } = await setRateCard(
+        owner,
+        {
+          propertyId,
+          roomTypeId,
+          monthlyRupees: 6000,
+          depositRupees: 6000,
+          effectiveFrom: "2026-12-01",
+        },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "rate_card", rateCardId)];
+    },
+  },
+  {
+    action: "room.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      const { roomId } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room", roomId)];
+    },
+  },
+  {
+    action: "bed.added",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Quad", capacity: 4 },
+        inventoryDeps,
+      );
+      const { roomId } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await addBeds(
+        owner,
+        { propertyId, roomId, bedCodes: ["101-X"], confirmOverCapacity: true },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "room", roomId)];
+    },
+  },
+  {
+    action: "bed.archived",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      const { bedIds } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await archiveBed(owner, { bedId: bedIds[0]!, reason: "Scrapped" }, inventoryDeps);
+      return [{ ...ownerRow(org, "bed", bedIds[0]!), reason: "Scrapped" }];
+    },
+  },
+  {
+    action: "bed.condition_changed",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      const { bedIds } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await setBedCondition(
+        owner,
+        { bedId: bedIds[0]!, condition: "maintenance", reason: "Leaking tap" },
+        inventoryDeps,
+      );
+      return [{ ...ownerRow(org, "bed", bedIds[0]!), reason: "Leaking tap" }];
+    },
+  },
+  {
     action: "membership.revoked",
     run: async () => {
       const org = await auditOrg();
@@ -582,6 +1000,18 @@ async function pendingInvitation(org: Org): Promise<string> {
   );
   request.id = nextRequestId();
   return invitationId;
+}
+
+/** An organisation with one property, and a fresh request id for the mutation under test. */
+async function propertyOf(): Promise<{ org: Org; propertyId: string }> {
+  const org = await auditOrg();
+  const { propertyId } = await createProperty(
+    await ctxOf(org.ownerId, org.slug),
+    PROPERTY,
+    inventoryDeps,
+  );
+  request.id = nextRequestId();
+  return { org, propertyId };
 }
 
 function ownerRow(org: Org, type: string, id: string): Expected {

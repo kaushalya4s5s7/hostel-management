@@ -373,6 +373,9 @@ export interface StaffMember {
   status: "active" | "revoked";
   mfaEnabled: boolean;
   lastActiveAt: Date | null;
+  /** The property scope: every property, or the listed ones (staff roles below admin). */
+  allProperties: boolean;
+  propertyIds: string[];
 }
 
 export interface PendingInvitation {
@@ -408,6 +411,11 @@ export async function listStaff(
           role: memberships.role,
           status: memberships.status,
           mfaEnabled: sql<boolean>`coalesce(${user.twoFactorEnabled}, false)`,
+          allProperties: memberships.allProperties,
+          propertyIds: sql<string[]>`coalesce((
+            select array_agg(mp.property_id::text order by mp.property_id)
+              from membership_properties mp
+             where mp.membership_id = ${memberships.id}), '{}')`,
           lastActiveAt: sql<Date | null>`(select max(${session.updatedAt}) from ${session}
                                            where ${session.userId} = ${memberships.userId})`.mapWith(
             (value: string | Date | null) => (value === null ? null : new Date(value)),

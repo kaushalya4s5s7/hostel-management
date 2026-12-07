@@ -32,6 +32,8 @@ const schema = z
     DB_STATEMENT_TIMEOUT_MS: positiveInt.default(10_000),
     PAGE_SIZE: positiveInt.default(20),
     MAX_PAGE_SIZE: positiveInt.default(100),
+    // properties-and-inventory: most beds a room (and a room type's capacity) may have.
+    MAX_BEDS_PER_ROOM: positiveInt.default(20),
     // ADR-021: `capture` keeps mail in the database for /dev/mailbox; `ses` sends it.
     MAIL_BACKEND: z.enum(["capture", "ses"]).default("capture"),
     MAIL_FROM: z.email({ error: "must be an email address" }).optional(),

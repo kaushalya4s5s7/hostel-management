@@ -10,6 +10,15 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
 > **Live:** https://main.d1szi60yyemdty.amplifyapp.com (deploys from `main`). Demo accounts
 > and the full configuration table are added as features land.
 
+## What works today
+
+- **Accounts and access** (identity-and-access): sign-up, sign-in with optional two-step, staff
+  invitations, roles and the permission matrix, the management shell and the resident portal shell.
+- **Properties and inventory** (properties-and-inventory): properties with policies and staff
+  property scopes, blocks and floors, room types with rate cards, rooms and beds, bed conditions
+  (`bedAllocatable` for allocation), the occupancy board with physical and sellable counts, archive
+  instead of delete.
+
 ## Stack
 
 Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
@@ -79,6 +88,7 @@ never in the repository.
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
 | `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; a hung database frees its pool slot |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination |
+| `MAX_BEDS_PER_ROOM` | `20` | Most beds in one room, and the largest room type capacity (properties-and-inventory) |
 | `MAIL_BACKEND` | `capture` | `capture` (kept in the database, read at `/dev/mailbox`) / `ses`; must be `ses` in production |
 | `MAIL_FROM` | required when `ses` | Sender address for Amazon SES (a verified identity) |
 | `OTP_VALID_MINUTES` | `10` | Minutes a verification or reset code stays valid (doc 02 §2.8) |
