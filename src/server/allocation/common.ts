@@ -6,6 +6,8 @@ import type { Database } from "../db/client";
 import { residents, stays } from "../db/schema";
 import type { Transaction } from "../db/tenant";
 import { AppError } from "../errors";
+import { authorize, type AuthzCtx } from "../identity/authorize";
+import type { Permission } from "../identity/permissions";
 import { UUID, notFound } from "../inventory/common";
 
 export { notFound, UUID };
@@ -112,6 +114,8 @@ export function uniqueViolationOf(error: unknown): string | null {
   return cause.code === "23505" ? (cause.constraint ?? "") : null;
 }
 
+export const RESIDENT_HAS_STAY_MESSAGE =
+  "This resident already has a bed. Transfer them instead of assigning a new one.";
 export const BED_TAKEN_MESSAGE = "This bed was just taken. Pick another bed.";
 
 /**
@@ -125,5 +129,42 @@ export function mapStayConflict(error: unknown): unknown {
   if (constraint === "stays_bed_no_overlap") {
     return new AppError("BED_UNAVAILABLE", BED_TAKEN_MESSAGE);
   }
+  if (constraint === "stays_resident_no_overlap") {
+    return new AppError("RESIDENT_HAS_STAY", RESIDENT_HAS_STAY_MESSAGE);
+  }
   return error;
+}
+
+/**
+ * A stay by id for `permission`, inside the tenant transaction, optionally locked. The role is
+ * checked first (no query for a role without it); another organisation's stay, an unknown id
+ * and a stay of a property outside the caller's scope are all `NOT_FOUND`.
+ */
+export async function loadStay(
+  tx: Transaction,
+  ctx: AuthzCtx,
+  permission: Permission,
+  stayId: string,
+  lock?: "update",
+): Promise<StayRecord> {
+  authorize(ctx, permission);
+  if (!UUID.test(stayId)) throw notFound();
+  const query = tx
+    .select()
+    .from(stays)
+    .where(and(eq(stays.id, stayId), eq(stays.orgId, ctx.orgId)));
+  const [row] = lock ? await query.for(lock) : await query;
+  if (!row) throw notFound();
+  authorize(ctx, permission, { orgId: ctx.orgId, propertyId: row.propertyId });
+  return row;
+}
+
+/** The stay a retried write already created under this idempotency key (ADR-008), if any. */
+export async function stayByKey(
+  tx: Transaction,
+  column: "idempotencyKey" | "checkInKey",
+  key: string,
+): Promise<StayRecord | undefined> {
+  const [row] = await tx.select().from(stays).where(eq(stays[column], key));
+  return row;
 }

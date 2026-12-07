@@ -54,6 +54,8 @@ export const AUDIT_ACTIONS = {
   "support.accessed": "Support accessed the organisation",
   // feature 4 (allocation)
   "stay.held": "Bed held",
+  "stay.assigned": "Bed assigned",
+  "stay.cancelled": "Allocation cancelled",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

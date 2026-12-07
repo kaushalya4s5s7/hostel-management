@@ -1,7 +1,16 @@
 "use server";
 
 import { z } from "zod";
-import { holdBed, holdBedSchema, type HoldResult } from "@/server/allocation";
+import {
+  assignBed,
+  assignBedSchema,
+  cancelAllocation,
+  cancelAllocationSchema,
+  holdBed,
+  holdBedSchema,
+  type AssignResult,
+  type HoldResult,
+} from "@/server/allocation";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
 
@@ -20,4 +29,26 @@ const hold = action(holdBedSchema.extend({ orgSlug }), async ({ orgSlug, ...inpu
 /** `holdBed`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `BED_NOT_SELLABLE`, `BED_UNAVAILABLE`, `RESIDENT_HAS_HOLD`, `ORG_READ_ONLY`. */
 export async function holdBedAction(input: unknown): Promise<Result<HoldResult>> {
   return hold(input);
+}
+
+const assign = action(assignBedSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  assignBed(await getCtx(orgSlug), input),
+);
+
+/**
+ * `assignBed`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `BED_NOT_SELLABLE`,
+ * `BED_UNAVAILABLE` ("This bed was just taken. Pick another bed."), `RESIDENT_HAS_STAY`,
+ * `ORG_READ_ONLY`. A retry with the same `idempotencyKey` returns the first result.
+ */
+export async function assignBedAction(input: unknown): Promise<Result<AssignResult>> {
+  return assign(input);
+}
+
+const cancel = action(cancelAllocationSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  cancelAllocation(await getCtx(orgSlug), input),
+);
+
+/** `cancelAllocation`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `ALREADY_CHECKED_IN`, `INVALID_TRANSITION`, `ORG_READ_ONLY`. */
+export async function cancelAllocationAction(input: unknown): Promise<Result<{ stayId: string }>> {
+  return cancel(input);
 }

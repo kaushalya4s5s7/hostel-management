@@ -9,12 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE, formatInstant, propertyDate } from "@/lib/dates";
 import { ONBOARDING_LABELS, RESIDENT_STATUS_LABELS, VERIFICATION_LABELS } from "@/lib/residents";
 import { getPageCtx, roleAllows } from "@/server/identity";
-import { boardFor, listProperties } from "@/server/inventory";
+import { listStays, listVacantBeds } from "@/server/allocation";
+import { listProperties } from "@/server/inventory";
 import { listDocuments } from "@/server/residents";
 import { getResident } from "@/server/residents";
 import { uploadLimitBytes } from "@/server/residents";
 import { orNotFound } from "../../properties/page-guard";
-import { holdBedAction } from "./allocation-actions";
+import { assignBedAction, cancelAllocationAction, holdBedAction } from "./allocation-actions";
 import {
   confirmUploadAction,
   inviteResidentAction,
@@ -60,11 +61,12 @@ export default async function ResidentPage({
       ? query.bedProperty
       : null;
   const vacantBeds = bedProperty
-    ? (await orNotFound(boardFor(ctx, { propertyId: bedProperty, state: "vacant" }))).blocks
-        .flatMap((block) => block.floors.flatMap((floor) => floor.rooms))
-        .flatMap((room) =>
-          room.beds.map((bed) => ({ id: bed.id, label: `Room ${room.number}, bed ${bed.code}` })),
-        )
+    ? await orNotFound(listVacantBeds(ctx, { propertyId: bedProperty }))
+    : [];
+  const current = canAllocate
+    ? (await orNotFound(listStays(ctx, { residentId }))).filter(
+        (stay) => stay.status === "active" && stay.phase !== "checked_in",
+      )
     : [];
 
   return (
@@ -112,7 +114,8 @@ export default async function ResidentPage({
           propertyId={bedProperty}
           vacantBeds={vacantBeds}
           today={propertyDate(new Date(), DEFAULT_TIME_ZONE)}
-          actions={{ hold: holdBedAction }}
+          current={current}
+          actions={{ hold: holdBedAction, assign: assignBedAction, cancel: cancelAllocationAction }}
         />
       ) : null}
 
