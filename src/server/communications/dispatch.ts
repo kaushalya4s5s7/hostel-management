@@ -13,11 +13,13 @@ import {
   recordOutcomes,
   renderDelivery,
   retryableSql,
+  skipDeliveries,
   type DeliveryOrg,
   type Outcome,
   type RenderSources,
 } from "./deliveries";
 import { organisationStatus } from "./org-status";
+import { loadReminderInvoices } from "./reminders";
 
 export { EMAIL_DISPATCH_JOB };
 
@@ -65,13 +67,31 @@ export const handleEmailDispatch: JobHandler = async (tx, job, context) => {
     retryable: { maxAttempts },
   });
   const prepared = await prepareClaimed(tx, orgId, claimed, now);
+  // A reminder is sent only while the invoice still asks for money (A152): re-read it now.
+  const reminderRows = prepared.rows.filter((row) => row.kind === "dues_reminder");
+  const invoices = await loadReminderInvoices(tx, orgId, [
+    ...new Set(reminderRows.map((row) => row.sourceId)),
+  ]);
+  const notDue = reminderRows.filter((row) => !invoices.has(row.sourceId));
+  await skipDeliveries(
+    tx,
+    orgId,
+    notDue.map((row) => row.id),
+    "NOT_DUE",
+    now,
+  );
+  prepared.rows = prepared.rows.filter((row) => !notDue.includes(row));
+  prepared.skipped += notDue.length;
   const outcomes: Outcome[] = [];
   if (prepared.rows.length > 0) {
     const { rows: orgRows } = await tx.execute<DeliveryOrg>(
       sql`select id, name, slug, is_demo as "isDemo" from organizations where id = ${orgId}::uuid`,
     );
     const org = orgRows[0]!;
-    const sources = await loadSources(tx, orgId, prepared.rows, context.services.baseUrl);
+    const sources = {
+      ...(await loadSources(tx, orgId, prepared.rows, context.services.baseUrl)),
+      invoices,
+    };
     const deliver = context.services.deliverMail ?? deliverMail;
     for (const row of prepared.rows) {
       const started = performance.now();

@@ -151,6 +151,9 @@ import {
   runCycle,
 } from "../support/billing";
 import { newStaff } from "../support/inventory";
+// communications part 2
+import { addResident, insertInvoice } from "../support/communications";
+import { setSubscription } from "../support/inventory";
 
 /**
  * The isolation and audit sweep of identity-and-access (ticket 11).
@@ -3364,6 +3367,51 @@ const AUDIT_CASES: AuditCase[] = [
           entity: { type: "organization", id: org.orgId },
         },
       ];
+    },
+  },
+  // communications part 2
+  {
+    action: "reminders.queued",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      await setSubscription(org, { status: "active", currentPeriodEnd: null });
+      const ownerCtx = await ctxOf(org.ownerId, org.slug);
+      const resident = await addResident({ ...org, ownerCtx }, { preferred: propertyId });
+      await insertInvoice(org, {
+        propertyId,
+        residentId: resident.residentId,
+        kind: "adhoc",
+        dueDate: "2027-02-10",
+      });
+      const limits = {
+        DUES_REMINDER_OFFSETS: [-3, 0, 3],
+        DUES_REMINDER_HOUR_UTC: 4,
+        DUES_REMINDER_CATCH_UP_DAYS: 2,
+        DUES_REMINDER_CHUNK: 500,
+        JOB_MAX_ATTEMPTS: 5,
+        GRACE_DAYS: 7,
+      };
+      await runJobs({
+        budgetMs: 30_000,
+        orgId: org.orgId,
+        clock: fakeClock("2027-02-10T04:00:00Z"),
+        database,
+        limits: { JOB_BATCH_SECONDS: 40, JOB_KICK_SECONDS: 10 },
+        services: { limits, deliverMail: async () => ({ ok: true, providerMessageId: "m" }) },
+      });
+      const job = (
+        await withTenant(
+          org,
+          (tx) =>
+            tx.execute<{ id: string }>(
+              sql`select id from jobs where type = 'communications.dues_reminders'`,
+            ),
+          database,
+        )
+      ).rows[0]!;
+      request.id = job.id;
+      // The system acts: no user, no role; the correlation id is the job's.
+      return [{ orgId: org.orgId, actor: null, entity: { type: "job", id: job.id } }];
     },
   },
 ];

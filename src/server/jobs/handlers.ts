@@ -4,6 +4,8 @@ import { LATE_FEE_JOB } from "../billing/engine";
 import { handleLateFee } from "../billing/latefee";
 import { CYCLE_RUN_JOB, failRunOfDeadJob, handleCycleRun } from "../billing/runs";
 import { EMAIL_DISPATCH_JOB, handleEmailDispatch } from "../communications/dispatch";
+import { DUES_REMINDERS_JOB, handleDuesReminders } from "../communications/reminders";
+import { env } from "../env";
 import { handleEmergencyMail } from "../maintenance/emergency-job";
 
 /*
@@ -16,3 +18,6 @@ registerJob(CYCLE_RUN_JOB, handleCycleRun, { onDead: failRunOfDeadJob });
 registerJob(LATE_FEE_JOB, handleLateFee);
 // communications part 2
 registerJob(EMAIL_DISPATCH_JOB, handleEmailDispatch);
+registerJob(DUES_REMINDERS_JOB, handleDuesReminders, {
+  daily: { hourUtc: (limits) => limits.DUES_REMINDER_HOUR_UTC ?? env().DUES_REMINDER_HOUR_UTC },
+});

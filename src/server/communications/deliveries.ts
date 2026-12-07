@@ -7,9 +7,11 @@ import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { enqueue } from "../jobs/queue";
-import { announcementMail, deliverMail, type MailMessage } from "../mail";
+import { announcementMail, deliverMail, duesReminderMail, type MailMessage } from "../mail";
+import { reminderTitle } from "@/lib/reminders";
 import { loadAnnouncement } from "./access";
 export { queueAnnouncementEmails, type QueuedEmails } from "./queue";
+import { stageOfDedupKey, type ReminderInvoice } from "./reminders";
 import { wantsEmailSql } from "./wants-email";
 import {
   clockOf,
@@ -123,6 +125,7 @@ export type Prepared = {
   kind: ClaimedDelivery["kind"];
   sourceType: ClaimedDelivery["sourceType"];
   sourceId: string;
+  dedupKey: string;
 };
 
 export type SkipReason = "REVOKED" | "OPTED_OUT" | "NOT_DUE" | "ORG_CLOSED";
@@ -164,6 +167,7 @@ export async function prepareClaimed(
   );
   const { rows } = await tx.execute<Prepared>(sql`
     select d.id, u.email, d.kind, d.source_type as "sourceType", d.source_id as "sourceId",
+           d.dedup_key as "dedupKey",
            exists (select 1 from memberships m
                     where m.org_id = d.org_id and m.user_id = d.user_id
                       and m.status = 'active' and m.role <> 'resident') as "isStaff",
@@ -207,6 +211,8 @@ export type DeliveryOrg = {
 export interface RenderSources {
   base: string;
   announcements: ReadonlyMap<string, { title: string; body: string; urgent: boolean }>;
+  /** The invoices of reminder deliveries that are still due (`loadReminderInvoices`). */
+  invoices?: ReadonlyMap<string, ReminderInvoice>;
 }
 
 /**
@@ -235,7 +241,35 @@ export function renderDelivery(
       demo: org.isDemo,
     };
   }
+  if (row.kind === "dues_reminder") {
+    const invoice = sources.invoices?.get(row.sourceId);
+    const stage = stageOfDedupKey(row.dedupKey);
+    if (!invoice || stage === null) return null;
+    return {
+      ...duesReminderMail({
+        organizationName: org.name,
+        title: reminderTitle(stage),
+        invoiceNumber: invoice.number,
+        dueDate: formatDueDate(invoice.dueDate),
+        propertyName: invoice.propertyName,
+        link: `${sources.base}/portal/invoices/${row.sourceId}`,
+      }),
+      to: row.email,
+      orgId: org.id,
+      demo: org.isDemo,
+    };
+  }
   return null;
+}
+
+/** "2027-01-12" as "12 Jan 2027". */
+function formatDueDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export type Outcome = { id: string; result: Awaited<ReturnType<typeof deliverMail>> };

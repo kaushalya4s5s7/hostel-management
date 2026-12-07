@@ -219,3 +219,72 @@ export async function addWardens(org: Org, count: number) {
   );
   return users;
 }
+
+export interface NewInvoice {
+  propertyId: string;
+  residentId: string;
+  kind?: "cycle" | "adhoc" | "deposit" | "adjustment";
+  dueDate: string;
+  totalPaise?: number;
+  status?: "issued" | "partially_paid" | "paid" | "void";
+  /** For an adjustment: the invoice it adjusts (its total is then usually negative). */
+  adjustsInvoiceId?: string;
+  /** Required for a void invoice: who voided it (an existing user). */
+  voidedBy?: string;
+}
+
+/**
+ * An invoice with one line, written straight into the tables the way billing leaves it (the
+ * reminder tests need exact due dates, kinds and statuses, which billing's services don't offer).
+ */
+export async function insertInvoice(org: { orgId: string }, input: NewInvoice): Promise<string> {
+  const kind = input.kind ?? "cycle";
+  const total = input.totalPaise ?? 100_000;
+  const status = input.status ?? "issued";
+  const number = `T-${run}-${next()}`;
+  return withTenant(
+    org,
+    async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        insert into invoices (org_id, property_id, resident_id, number, kind, period_start,
+                              issue_date, due_date, status, total_paise, snapshot,
+                              adjusts_invoice_id, adjustment_reason, voided_at, voided_by, void_reason)
+        values (${org.orgId}, ${input.propertyId}, ${input.residentId}, ${number}, ${kind},
+                ${kind === "cycle" ? input.dueDate : null}::date, ${input.dueDate}::date,
+                ${input.dueDate}::date, ${status}, ${total}, '{}'::jsonb,
+                ${input.adjustsInvoiceId ?? null}::uuid,
+                ${kind === "adjustment" ? "manual" : null},
+                ${status === "void" ? new Date() : null}::timestamptz,
+                ${status === "void" ? (input.voidedBy ?? null) : null},
+                ${status === "void" ? "test" : null})
+        returning id`);
+      const id = rows[0]!.id;
+      await tx.execute(sql`
+        insert into invoice_lines (org_id, invoice_id, kind, description, amount_paise, position)
+        values (${org.orgId}, ${id}::uuid, ${kind === "adjustment" ? "adjustment" : "fee"}, 'Test line',
+                ${total}, 1)`);
+      return id;
+    },
+    database,
+  );
+}
+
+/** Notifications of a kind in an organisation, with the invoice a reminder is about. */
+export async function remindersOf(orgId: string) {
+  const { rows } = await withTenant(
+    { orgId },
+    (tx) =>
+      tx.execute<{
+        id: string;
+        user_id: string;
+        title: string;
+        body: string | null;
+        link: string | null;
+        dedup_key: string;
+      }>(sql`
+        select id, user_id, title, body, link, dedup_key from notifications
+         where org_id = ${orgId} and kind = 'dues_reminder' order by dedup_key, user_id`),
+    database,
+  );
+  return rows;
+}

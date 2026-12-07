@@ -11,6 +11,8 @@ export const MAIL_KINDS = [
   // communications
   "announcement",
   "announcement_urgent",
+  // communications part 2
+  "dues_reminder",
 ] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 

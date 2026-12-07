@@ -28,7 +28,14 @@ export async function kickJobs(
   if (jobIds.length === 0) return null;
   try {
     const kickSeconds = options.limits?.JOB_KICK_SECONDS ?? env().JOB_KICK_SECONDS;
-    return await runJobs({ budgetMs: kickSeconds * 1000, ...options, only: jobIds, orgId });
+    // A kick never makes the daily jobs: that is the scheduler's call (ADR-026).
+    return await runJobs({
+      budgetMs: kickSeconds * 1000,
+      ...options,
+      ensureDaily: false,
+      only: jobIds,
+      orgId,
+    });
   } catch {
     return null;
   }

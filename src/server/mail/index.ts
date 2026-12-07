@@ -23,6 +23,8 @@ export {
   verificationCodeMail,
   // communications
   announcementMail,
+  // communications part 2
+  duesReminderMail,
 } from "./templates";
 export type { CapturedMail } from "./capture";
 
