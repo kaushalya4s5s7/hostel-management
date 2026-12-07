@@ -3,7 +3,7 @@
  * this way, never through a server action, so the HTTP rate limiter applies (retro R17).
  */
 export type AuthCallResult =
-  | { ok: true }
+  | { ok: true; data: unknown }
   | {
       ok: false;
       status: number;
@@ -27,7 +27,7 @@ export async function postAuth(
   } catch {
     return { ok: false, status: 0, code: undefined, message: undefined, retryAfterSeconds: null };
   }
-  if (response.ok) return { ok: true };
+  if (response.ok) return { ok: true, data: await response.json().catch(() => null) };
   const data = (await response.json().catch(() => null)) as {
     code?: string;
     message?: string;

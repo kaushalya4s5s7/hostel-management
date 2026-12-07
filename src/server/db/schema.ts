@@ -236,6 +236,9 @@ export const twoFactor = pgTable(
   (table) => [
     index("two_factor_secret_idx").on(table.secret),
     index("two_factor_user_id_idx").on(table.userId),
+    // One authenticator per user (identity-and-access-06): two concurrent enrolments can't
+    // leave two rows for the library to pick from.
+    unique("two_factor_user_id_unique").on(table.userId),
   ],
 );
 

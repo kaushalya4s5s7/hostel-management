@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { clientContext, signUpVerifiedOwner } from "./support/accounts";
+import { clientContext, enterTotp, signUpVerifiedOwner } from "./support/accounts";
 
 const PASSWORD = "blue mango rides daily";
 
@@ -50,10 +50,11 @@ async function seriousViolations(page: Page) {
 }
 
 // AC4 + AC7 + proxy: sign out; the app route sends a signed-out visit to sign-in with next;
-// a wrong password and an unknown email get the same message; the right one returns there.
+// a wrong password and an unknown email get the same message; the right one (and the owner's
+// TOTP, AC6) returns there.
 test("sign out, then sign in again and land on the page asked for", async ({ browser }) => {
   const page = await freshPage(browser);
-  const { email } = await signUpVerifiedOwner(page, "Signin");
+  const { email, totpKey } = await signUpVerifiedOwner(page, "Signin");
 
   await page.goto("/account/security");
   await expect(page.getByRole("heading", { level: 1, name: "Account security" })).toBeVisible();
@@ -77,6 +78,7 @@ test("sign out, then sign in again and land on the page asked for", async ({ bro
   await expect(formAlert(page)).toHaveText(wrongPassword ?? "");
 
   await signIn(page, email, PASSWORD);
+  await enterTotp(page, totpKey);
   await expect(page).toHaveURL(/\/account\/security$/);
   const session = (await page.context().cookies()).find((c) => c.name.endsWith("session_token"));
   expect(session).toMatchObject({ httpOnly: true, sameSite: "Lax" });
@@ -85,20 +87,22 @@ test("sign out, then sign in again and land on the page asked for", async ({ bro
 // AC8 (with ticket 04): an off-site next is ignored; the user lands as usual.
 test("an off-site next value is not followed", async ({ browser }) => {
   const page = await freshPage(browser);
-  const { email, slug } = await signUpVerifiedOwner(page, "Nextcheck");
+  const { email, slug, totpKey } = await signUpVerifiedOwner(page, "Nextcheck");
   await page.context().clearCookies();
   await page.goto("/sign-in?next=%2F%2Fevil.example%2Fsteal");
   await signIn(page, email, PASSWORD);
+  await enterTotp(page, totpKey);
   await expect(page).toHaveURL(new RegExp(`/o/${slug}$`));
 });
 
 // Account security: sessions are listed; ending another device's session signs it out.
 test("ending another session signs that device out", async ({ browser }) => {
   const page = await freshPage(browser);
-  const { email, slug } = await signUpVerifiedOwner(page, "Devices");
+  const { email, slug, totpKey } = await signUpVerifiedOwner(page, "Devices");
   const otherPage = await freshPage(browser);
   await otherPage.goto("/sign-in");
   await signIn(otherPage, email, PASSWORD);
+  await enterTotp(otherPage, totpKey);
   await expect(otherPage).toHaveURL(new RegExp(`/o/${slug}$`));
 
   await page.goto("/account/security");
@@ -118,7 +122,7 @@ test("ending another session signs that device out", async ({ browser }) => {
 // AC5: reset by email code; the policy applies; the new password works afterwards.
 test("a password reset by email code sets the new password", async ({ browser }) => {
   const page = await freshPage(browser);
-  const { email, slug } = await signUpVerifiedOwner(page, "Reset");
+  const { email, slug, totpKey } = await signUpVerifiedOwner(page, "Reset");
   await page.context().clearCookies();
 
   await page.goto("/forgot-password");
@@ -140,6 +144,7 @@ test("a password reset by email code sets the new password", async ({ browser })
   await page.getByRole("button", { name: "Set new password" }).click();
   await expect(page).toHaveURL(/\/sign-in\?notice=reset$/);
   await signIn(page, email, newPassword);
+  await enterTotp(page, totpKey);
   await expect(page).toHaveURL(new RegExp(`/o/${slug}$`));
 });
 

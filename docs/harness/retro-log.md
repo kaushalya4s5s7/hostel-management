@@ -365,3 +365,63 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** when a merged run fails on timeouts, check `uptime` and the throttle table,
   then rerun the failed specs and the full suite before diagnosing code; a merge is committed only
   on a clean full run. If it recurs, cap Playwright workers (`--workers=2`) while agents run.
+- **Also seen (ticket 06):** with three worktrees building and running Playwright at once (load average ~19),
+  `next start` reported "Ready in 2.6min" and the first `pnpm test:e2e` hit the 240 s
+  `webServer` timeout before any test ran. The re-run, minutes later, passed.
+  The `webServer` timeout is load, not a test failure: rerun it, never raise timeouts in a branch.
+
+### R41: a security library lacked properties the spec took for granted
+- **Problem (identity-and-access-06, caught in design by reading the plugin source):** Better
+  Auth 1.7.29's two-factor plugin accepts the same TOTP any number of times within its 90 s
+  window (NIST SP 800-63B §5.1.4.2 says once), honours `trustDevice: true` from the client's
+  request body (so one sign-in could skip the second factor for 30 days, against AC6 "every
+  sign-in asks"), and serves endpoints this product must not offer (`/two-factor/send-otp` and
+  `/verify-otp`: an emailed code as second factor, ADR-004; `/get-totp-uri`: the secret again).
+- **Permanent fix:** the `before` hook claims each TOTP for its user in `auth_throttles`
+  (atomic, given back by the `after` hook when the code was wrong), forces `trustDevice: false`,
+  and the endpoints joined `DISABLED_PATHS` (R21's table-driven test). Each property has an HTTP
+  test in `tests/db/mfa.test.ts` that fails without the fix. Rule: for every security property
+  a spec expects from a library, read the library's source for it and write the test that
+  would fail if the library didn't provide it.
+
+### R42: a Better Auth `after` hook can't see what a plugin's `after` hook will return
+- **Problem (identity-and-access-06):** the app's own `after` hook runs before the plugins'
+  `after` hooks; on `/sign-in/email` it saw the normal session response, while the two-factor
+  plugin replaces it afterwards with a challenge, so the hook logged `auth.signed_in` for a
+  sign-in that had only passed the password.
+- **Permanent fix:** the hook decides from `ctx.context.newSession.user.twoFactorEnabled`
+  (`auth.mfa_challenged`), and logs `auth.signed_in` on the verify endpoints instead; state a
+  `before` hook learns for the `after` hook is kept in a `WeakMap` keyed by `ctx.context`
+  (the one object both hooks share). Rule: in a hook, never infer the final response of an
+  endpoint that a plugin also hooks.
+
+### R43: axe judged a button in the middle of its CSS transition
+- **Problem (identity-and-access-06):** right after a client-side step change (password →
+  QR code, password → code), axe reported `color-contrast` 4.39:1 on the primary button: its
+  colour was a frame of the `transition-colors` from the pending state. Settled, it passes.
+- **Permanent fix:** `e2e/mfa.spec.ts` waits for `document.getAnimations()` to finish before
+  running axe. Rule: an axe check after an in-page step change (not a page load) waits for
+  animations first; move the helper to `e2e/support` when a second spec needs it.
+
+
+### R44: a security ticket built in parallel changed what other tickets' e2e saw
+- **Problem (merge of identity-and-access-06):** ticket 06 was built on a base without 05/07/09.
+  After the merge, every owner enrols TOTP at sign-up, so a real `mfa.enabled` entry appeared in
+  the activity log (09's e2e counted exact rows: 4 failures) and 06's e2e expected the old
+  organisation `<h1>` that 05's shell replaced with "Overview". Each branch was green alone.
+- **Permanent fix:** sensor already in place (R32: the coordinator runs the full e2e on every
+  merge and commits only on a clean run); it caught all four. The tests were updated to assert
+  the new entry and the shell heading (stricter, not looser). Rule for briefs: a ticket that
+  changes what sign-up or sign-in writes (audit rows, redirects) names the specs that count
+  rows or headings, so the merge fix is expected work.
+
+### R45: a merge conflict in `.env.example` could not be resolved by the agent
+- **Problem:** both branches appended variables to `.env.example`. The permission classifier
+  refused every edit of a `.env*` file (AGENTS.md: never read or print `.env*`), so the merge
+  stalled until the human authorised a value-blind union merge. Separately, a background e2e
+  command ended in `| tail`, so it reported exit 0 while 4 tests failed (the AGENTS.md rule
+  "never through `| tail`" applies to every gate, background runs included).
+- **Permanent fix:** for a `.env.example` conflict, use `git merge-file --union` on the three
+  index stages (no content is read), with the human's approval; `src/server/env.test.ts`
+  then proves the names match the code and that no value is present. Gates record `$?` before
+  any pipe (`cmd > log; echo exit=$?`).

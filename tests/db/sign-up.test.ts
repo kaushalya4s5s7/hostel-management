@@ -34,6 +34,8 @@ const config = {
   SIGN_IN_MAX_FAILURES: 5,
   SIGN_IN_WINDOW_MINUTES: 15,
   SIGN_IN_MAX_PER_IP: 30,
+  MFA_MAX_FAILURES: 10,
+  MFA_LOCKOUT_MINUTES: 15,
 };
 
 type SentCode = { email: string; code: string; purpose: CodePurpose };
@@ -551,6 +553,28 @@ describe("endpoints this product does not offer (AC2)", () => {
       method: "POST",
       url: "/email-otp/check-verification-otp",
       routePath: "/email-otp/check-verification-otp",
+    },
+    // AC6 (identity-and-access-06): email codes are never a second factor (ADR-004), the key is
+    // shown once at enrolment, and backup codes are issued once (no regeneration in Phase 1).
+    "/two-factor/send-otp": {
+      method: "POST",
+      url: "/two-factor/send-otp",
+      routePath: "/two-factor/send-otp",
+    },
+    "/two-factor/verify-otp": {
+      method: "POST",
+      url: "/two-factor/verify-otp",
+      routePath: "/two-factor/verify-otp",
+    },
+    "/two-factor/get-totp-uri": {
+      method: "POST",
+      url: "/two-factor/get-totp-uri",
+      routePath: "/two-factor/get-totp-uri",
+    },
+    "/two-factor/generate-backup-codes": {
+      method: "POST",
+      url: "/two-factor/generate-backup-codes",
+      routePath: "/two-factor/generate-backup-codes",
     },
   };
 

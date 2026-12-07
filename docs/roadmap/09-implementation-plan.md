@@ -116,6 +116,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `SESSION_DAYS` / `PRIVILEGED_SESSION_HOURS` | `7` / `12` | Sliding session days; hours after sign-in for owner/admin/platform roles (doc 02 §2.8) | 1 |
 | `SIGN_IN_MAX_FAILURES` / `SIGN_IN_WINDOW_MINUTES` / `SIGN_IN_MAX_PER_IP` | `5` / `15` / `30` | Failed sign-ins per account + IP per window (doc 02 §2.8); sign-ins per IP per window, any account (A10) | 1 |
 | `SIGN_UP_MAX_PER_HOUR` | `20` | Owner sign-ups per client address per hour (A10) | 1 |
+| `MFA_MAX_FAILURES` / `MFA_LOCKOUT_MINUTES` | `10` / `15` | Wrong TOTP/backup codes in a row before the second step locks, and the lock's length (NIST SP 800-63B) | 1 |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies after the edge that append to `x-forwarded-for` (client address resolution in `proxy.ts`) | 1 |
 | `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window, counted in the database (identity-and-access-07) | 1 |
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |

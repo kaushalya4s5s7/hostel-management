@@ -37,6 +37,8 @@ const config: AuthConfig = {
   SIGN_IN_MAX_FAILURES: 5,
   SIGN_IN_WINDOW_MINUTES: 15,
   SIGN_IN_MAX_PER_IP: 30,
+  MFA_MAX_FAILURES: 10,
+  MFA_LOCKOUT_MINUTES: 15,
 };
 
 type SentCode = { email: string; code: string; purpose: CodePurpose };

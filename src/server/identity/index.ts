@@ -1,5 +1,7 @@
 import "server-only";
+import { db } from "../db/client";
 import { env } from "../env";
+import { mfaStatus } from "./mfa";
 
 /** What pages, actions and route handlers may use from identity (ARCHITECTURE.md). */
 export { auth } from "./auth";
@@ -45,6 +47,12 @@ export {
   type StaffMember,
 } from "./invitations";
 export { landingPath, type UserMembership } from "./memberships";
+export { totpSetupFromUri, type TotpSetup } from "./totp-setup";
+
+/** Whether the user has TOTP on, and whether their roles require it (AC6). */
+export async function userMfaStatus(userId: string) {
+  return mfaStatus(db(), userId);
+}
 
 /** How long a verification or reset code is valid, for the pages that mention it. */
 export function otpValidMinutes(): number {

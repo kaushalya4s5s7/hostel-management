@@ -48,7 +48,7 @@ action: `UNAUTHENTICATED`, `NOT_FOUND` (foreign or unseen resource), `FORBIDDEN`
 | `changeMemberRole`, `setMemberProperties` (feature 2) | `staff.manage` | membershipId, … | `LAST_OWNER` (an org keeps ≥ 1 owner) |
 | `revokeMember` | `staff.manage` | membershipId, reason | `LAST_OWNER`; ends all of that user's sessions (F14.2, ADR-021) |
 | `switchActiveRole` | member | membershipId | — |
-| `enableMfa`, `verifyMfa`, `disableMfa` | self | TOTP code | `MFA_REQUIRED` (privileged roles can't disable) |
+| `enableMfa`, `verifyMfa`, `disableMfa` | self | password (enable, disable), TOTP or backup code (verify) | `MFA_REQUIRED` (owner/admin in a non-demo org or a platform role can't disable). Served by Better Auth's two-factor routes, called from the browser: `/two-factor/enable`, `/two-factor/verify-totp` (enrolment and sign-in), `/two-factor/verify-backup-code` (sign-in), `/two-factor/disable` |
 
 Auth endpoints (sign-in, sign-out, verify email, reset by email OTP, 2FA) are Better Auth
 routes under `/api/auth/*`, with rate limits from doc 02 §2.8.
@@ -207,6 +207,7 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
 | `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
+| `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |
 
 Pages: `FORBIDDEN` renders the 403 page inside the management shell (`forbidden()`, identity-and-access-09);

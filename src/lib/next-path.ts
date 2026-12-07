@@ -35,3 +35,11 @@ export function signInPath(path: string | null | undefined): string {
   const next = safeNextPath(path);
   return next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in";
 }
+
+/** The TOTP setup page (AC6), with `next` when `path` is safe to return to. */
+export function mfaSetupPath(path: string | null | undefined): string {
+  const next = safeNextPath(path);
+  return next
+    ? `/account/security/setup?next=${encodeURIComponent(next)}`
+    : "/account/security/setup";
+}

@@ -44,6 +44,8 @@ const config = {
   SIGN_IN_MAX_FAILURES: 5,
   SIGN_IN_WINDOW_MINUTES: 15,
   SIGN_IN_MAX_PER_IP: 30,
+  MFA_MAX_FAILURES: 10,
+  MFA_LOCKOUT_MINUTES: 15,
 };
 const auth = createAuth({
   database,
@@ -117,6 +119,8 @@ async function ctxOf(userId: string, slug: string): Promise<Ctx> {
       name: userId,
       email: `${userId}@session.example`,
       emailVerified: true,
+      // Enrolled, so an owner/admin context resolves (MFA enforcement is tested in mfa.test.ts).
+      twoFactorEnabled: true,
       activeMembershipId: null,
     },
     slug,

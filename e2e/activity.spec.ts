@@ -73,8 +73,9 @@ async function noSidewaysScroll(page: Page) {
 const table = (page: Page) => page.getByRole("table");
 const list = (page: Page) => page.getByRole("list", { name: "Activity entries, newest first" });
 
-// AC14: the owner's sign-up wrote `organization.created`; it shows with the owner's name and
-// email, the time in IST and the request id, as a table at 1280 px and a list at 320 px.
+// AC14: the owner's sign-up wrote `organization.created`, then TOTP enrolment `mfa.enabled`
+// (AC6); newest first, with the owner's name and email, the time in IST and the request id, as a
+// table at 1280 px and a list at 320 px.
 test("owner: sees the organisation-created entry, as a table and as a list", async ({
   browser,
 }) => {
@@ -87,8 +88,9 @@ test("owner: sees the organisation-created entry, as a table and as a list", asy
     await expect(table(page)).toBeVisible();
     await expect(list(page)).toBeHidden();
     const rows = table(page).getByRole("row");
-    await expect(rows).toHaveCount(2); // header + one entry
-    const row = rows.nth(1);
+    await expect(rows).toHaveCount(3); // header + MFA turned on + organisation created
+    await expect(rows.nth(1).getByRole("cell").nth(1)).toContainText("MFA turned on");
+    const row = rows.nth(2);
     await expect(row.getByRole("cell").nth(1)).toContainText("Organisation created");
     await expect(row.getByRole("cell").nth(2)).toContainText("Owner");
     await expect(row.getByRole("cell").nth(2)).toContainText(email.toLowerCase());
@@ -121,7 +123,7 @@ test("owner: filters and pages through entries", async ({ browser }) => {
     await expect(page.getByRole("navigation", { name: "Pages" })).toContainText("Page 1");
     await page.getByRole("link", { name: "Older entries" }).click();
     await expect(page).toHaveURL(new RegExp(`/o/${slug}/activity\\?page=2$`));
-    await expect(entries).toHaveCount(6);
+    await expect(entries).toHaveCount(7); // 25 added + organisation created + MFA turned on
     await expect(page.getByRole("link", { name: "Older entries" })).toHaveCount(0);
     await page.getByRole("link", { name: "Newer entries" }).click();
     await expect(entries).toHaveCount(20);
@@ -133,6 +135,10 @@ test("owner: filters and pages through entries", async ({ browser }) => {
     await expect(page.getByLabel("Action")).toHaveValue("organization.created");
 
     await page.getByLabel("Action").selectOption({ label: "MFA turned on" });
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(entries).toHaveCount(1);
+
+    await page.getByLabel("Action").selectOption({ label: "MFA turned off" });
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(
       page.getByRole("heading", { level: 2, name: "No entries match these filters" }),
@@ -176,7 +182,7 @@ test("owner: bad parameters show an inline error", async ({ browser }) => {
     }
     await page.getByRole("link", { name: "Show all activity" }).click();
     await expect(page).toHaveURL(new RegExp(`/o/${slug}/activity$`));
-    await expect(table(page).locator("tbody tr")).toHaveCount(1);
+    await expect(table(page).locator("tbody tr")).toHaveCount(2); // organisation created + MFA on
   } finally {
     await other.context.close();
     await context.close();

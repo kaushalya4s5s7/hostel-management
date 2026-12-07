@@ -52,6 +52,11 @@ describe("getCtx for server actions and route handlers (AC8)", () => {
   it("not a member → NOT_FOUND", () => {
     expect(codeOf(() => ctxOrThrow({ status: "not-found" }))).toBe("NOT_FOUND");
   });
+
+  // AC6: an owner or admin without TOTP gets MFA_REQUIRED from every server action and route.
+  it("TOTP required but not set up → MFA_REQUIRED", () => {
+    expect(codeOf(() => ctxOrThrow({ status: "mfa-required" }))).toBe("MFA_REQUIRED");
+  });
 });
 
 describe("getCtx for pages (AC8)", () => {
@@ -81,6 +86,19 @@ describe("getCtx for pages (AC8)", () => {
     expect(digestOf(() => ctxOrNavigate({ status: "unverified" }, "/o/x"))).toContain(
       ";/verify-email;",
     );
+  });
+
+  // AC6: an owner or admin without TOTP is sent to the setup page, and back afterwards.
+  it("sends a user who must set up TOTP to the setup page with the path as next", () => {
+    const digest = digestOf(() => ctxOrNavigate({ status: "mfa-required" }, "/o/sunrise-pg?x=1"));
+    expect(digest).toContain(
+      `;/account/security/setup?next=${encodeURIComponent("/o/sunrise-pg?x=1")};`,
+    );
+    for (const path of ["//evil.example/x", null]) {
+      expect(digestOf(() => ctxOrNavigate({ status: "mfa-required" }, path))).toContain(
+        ";/account/security/setup;",
+      );
+    }
   });
 
   // AC8: non-member → the same 404 as an unknown slug.
