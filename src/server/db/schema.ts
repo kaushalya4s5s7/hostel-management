@@ -2156,3 +2156,139 @@ export const orgExports = pgTable(
   ],
 );
 /* ===== end subscriptions part 2 ===== */
+
+/* ===== feature 12 (bulk-import): batches and rows (appended; see docs/plans/PARALLEL.md) ===== */
+// bulk-import
+
+export const IMPORT_KIND_VALUES = [
+  "inventory",
+  "residents",
+  "opening_balances",
+  "occupancy",
+] as const;
+export const IMPORT_STATUS_VALUES = [
+  "pending_upload",
+  "uploaded",
+  "parsing",
+  "parsed",
+  "mapped",
+  "validating",
+  "validated",
+  "committing",
+  "committed",
+  "failed",
+  "cancelled",
+] as const;
+export const IMPORT_OUTCOME_VALUES = [
+  "pending",
+  "valid",
+  "invalid",
+  "duplicate",
+  "exists",
+] as const;
+export const IMPORT_RESOLUTION_VALUES = ["skip", "create"] as const;
+
+/**
+ * One uploaded spreadsheet and where it is in the import (spec bulk-import). Every batch belongs
+ * to one property. `storage_key` is internal (`org/<orgId>/<uuid>`) and never exported; the file
+ * is deleted from storage once committed or cancelled, the hash stays (a repeat upload is still
+ * recognised). `file_sha256` is unique per organisation and kind among batches that were not
+ * cancelled (ADR-008). RLS and the grants live in the custom migration `bulk_import_rls`.
+ */
+export const importBatches = pgTable(
+  "import_batches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    kind: text("kind", { enum: IMPORT_KIND_VALUES }).notNull(),
+    status: text("status", { enum: IMPORT_STATUS_VALUES }).notNull().default("pending_upload"),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    storageKey: text("storage_key"),
+    fileSha256: text("file_sha256"),
+    headers: jsonb("headers"),
+    mapping: jsonb("mapping"),
+    cutoverDate: date("cutover_date", { mode: "string" }),
+    source: text("source"),
+    note: text("note"),
+    rowCount: integer("row_count").notNull().default(0),
+    counts: jsonb("counts"),
+    cursorRow: integer("cursor_row").notNull().default(0),
+    controlCount: integer("control_count"),
+    controlTotalPaise: bigint("control_total_paise", { mode: "number" }),
+    lastError: text("last_error"),
+    jobId: uuid("job_id").references(() => jobs.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdRole: text("created_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    createdAt: createdAt(),
+    commitStartedAt: timestamp("commit_started_at", { withTimezone: true }),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "import_batches_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("import_batches_id_org_key").on(table.id, table.orgId),
+    uniqueIndex("import_batches_org_kind_hash_key")
+      .on(table.orgId, table.kind, table.fileSha256)
+      .where(sql`${table.status} <> 'cancelled' and ${table.fileSha256} is not null`),
+    index("import_batches_org_created_idx").on(table.orgId, table.createdAt.desc(), table.id),
+    check("import_batches_kind_valid", oneOf(table.kind, IMPORT_KIND_VALUES)),
+    check("import_batches_status_valid", oneOf(table.status, IMPORT_STATUS_VALUES)),
+    check(
+      "import_batches_counts_valid",
+      sql`${table.rowCount} >= 0 and ${table.cursorRow} >= 0 and ${table.sizeBytes} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * One data row of a batch's file (spec bulk-import "import row"): `data` holds the cells by
+ * header (an ID number only as its last 4 characters, N6), `norm` the normalised values the
+ * dry run produced, `outcome` and `errors` its verdict, `resolution` the reviewer's decision on
+ * a duplicate and `target_id` the record the commit created from it.
+ */
+export const importRows = pgTable(
+  "import_rows",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    batchId: uuid("batch_id").notNull(),
+    rowNumber: integer("row_number").notNull(),
+    data: jsonb("data").notNull(),
+    norm: jsonb("norm"),
+    outcome: text("outcome", { enum: IMPORT_OUTCOME_VALUES }).notNull().default("pending"),
+    errors: jsonb("errors")
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    resolution: text("resolution", { enum: IMPORT_RESOLUTION_VALUES }),
+    targetId: uuid("target_id"),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "import_rows_batch_fk",
+      columns: [table.batchId, table.orgId],
+      foreignColumns: [importBatches.id, importBatches.orgId],
+    }),
+    unique("import_rows_batch_row_key").on(table.batchId, table.rowNumber),
+    index("import_rows_batch_outcome_idx").on(table.batchId, table.outcome, table.rowNumber),
+    check("import_rows_outcome_valid", oneOf(table.outcome, IMPORT_OUTCOME_VALUES)),
+    check(
+      "import_rows_resolution_valid",
+      sql`${table.resolution} is null or ${oneOf(table.resolution, IMPORT_RESOLUTION_VALUES)}`,
+    ),
+    check("import_rows_row_number_valid", sql`${table.rowNumber} >= 1`),
+  ],
+);
+/* ===== end feature 12 (bulk-import) ===== */

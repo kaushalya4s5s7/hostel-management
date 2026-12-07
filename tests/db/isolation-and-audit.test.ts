@@ -150,7 +150,25 @@ import {
   placeStay,
   runCycle,
 } from "../support/billing";
-import { newStaff } from "../support/inventory";
+import { newStaff, setSubscription } from "../support/inventory";
+// bulk-import
+import {
+  commitImport,
+  confirmImportUpload,
+  continueImport,
+  requestImportUpload,
+  runDryRun,
+  setImportMapping,
+} from "@/server/imports";
+import {
+  csv as importCsv,
+  importDeps as makeImportDeps,
+  RESIDENT_HEADER,
+  upload as importUpload,
+  validatedBatch,
+  work as importWork,
+} from "../support/imports";
+import { newBigOrg, newProperty } from "../support/allocation";
 
 /**
  * The isolation and audit sweep of identity-and-access (ticket 11).
@@ -254,6 +272,8 @@ const exportDeps = {
     },
   },
 };
+
+const importSweepDeps = { database, storage, limits: { IMPORT_MAX_BYTES: 5_242_880 } };
 
 const residentMails: ResidentInvitationMail[] = [];
 const inviteDeps = {
@@ -535,6 +555,8 @@ interface World {
     notificationId: string;
     // subscriptions part 2
     exportId: string;
+    // bulk-import: a batch waiting for its file
+    importBatchId: string;
   };
 }
 
@@ -1302,6 +1324,45 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  // bulk-import
+  requestImportUploadAction: {
+    // A property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      requestImportUpload(
+        w.a.ownerCtx,
+        {
+          kind: "residents",
+          propertyId: w.b.propertyId,
+          fileName: "sweep.csv",
+          contentType: "text/csv",
+          sizeBytes: 10,
+        },
+        importSweepDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmImportUploadAction: {
+    foreignIds: (w) =>
+      confirmImportUpload(w.a.ownerCtx, { batchId: w.b.importBatchId }, { database }),
+    expected: "NOT_FOUND",
+  },
+  setImportMappingAction: {
+    foreignIds: (w) =>
+      setImportMapping(w.a.ownerCtx, { batchId: w.b.importBatchId, mapping: {} }, { database }),
+    expected: "NOT_FOUND",
+  },
+  runDryRunAction: {
+    foreignIds: (w) => runDryRun(w.a.ownerCtx, { batchId: w.b.importBatchId }, { database }),
+    expected: "NOT_FOUND",
+  },
+  commitImportAction: {
+    foreignIds: (w) => commitImport(w.a.ownerCtx, { batchId: w.b.importBatchId }, { database }),
+    expected: "NOT_FOUND",
+  },
+  continueImportAction: {
+    foreignIds: (w) => continueImport(w.a.ownerCtx, { batchId: w.b.importBatchId }, { database }),
+    expected: "NOT_FOUND",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1460,6 +1521,17 @@ async function snapshotOf(w: World) {
         .from(schema.orgExports)
         .where(eq(schema.orgExports.orgId, orgId))
         .orderBy(asc(schema.orgExports.id)),
+      // bulk-import
+      importBatches: await tx
+        .select()
+        .from(schema.importBatches)
+        .where(eq(schema.importBatches.orgId, orgId))
+        .orderBy(asc(schema.importBatches.id)),
+      importRows: await tx
+        .select()
+        .from(schema.importRows)
+        .where(eq(schema.importRows.orgId, orgId))
+        .orderBy(asc(schema.importRows.id)),
       audit: (
         await tx.execute<{ n: number }>(
           sql`select count(*)::int as n from audit_log where org_id = ${orgId}`,
@@ -1605,6 +1677,20 @@ describe("tenant isolation of every server action (AC15)", () => {
     ).rows;
     // subscriptions part 2: a ready organisation export in org B
     const { exportId } = await requestOrgExport(bOwner, exportDeps);
+    // bulk-import: a batch of org B waiting for its file
+    const importBatchId = (
+      await requestImportUpload(
+        bOwner,
+        {
+          kind: "residents",
+          propertyId,
+          fileName: "beta.csv",
+          contentType: "text/csv",
+          sizeBytes: 10,
+        },
+        importSweepDeps,
+      )
+    ).batchId;
     world = {
       a: {
         ...a,
@@ -1637,6 +1723,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         announcementId: published.announcementId,
         notificationId: notification!.id,
         exportId,
+        importBatchId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -3366,7 +3453,98 @@ const AUDIT_CASES: AuditCase[] = [
       ];
     },
   },
+  // bulk-import
+  {
+    action: "import_batch.created",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("created");
+      request.id = nextRequestId();
+      const { batchId } = await requestImportUpload(
+        org.ownerCtx,
+        { kind: "residents", propertyId, fileName: "a.csv", contentType: "text/csv", sizeBytes: 5 },
+        deps,
+      );
+      return [ownerRow(org, "import_batch", batchId)];
+    },
+  },
+  {
+    action: "import_batch.mapped",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("mapped");
+      const up = await importUpload(org.ownerCtx, deps, {
+        kind: "residents",
+        propertyId,
+        bytes: importCsv(RESIDENT_HEADER, [
+          ["Map Person", String(9_400_000_000 + next()), "", "", ""],
+        ]),
+      });
+      await importWork(org.orgId, up.jobId, deps);
+      request.id = nextRequestId();
+      await setImportMapping(
+        org.ownerCtx,
+        { batchId: up.batchId, mapping: { "Full name": "fullName", Phone: "phone" } },
+        deps,
+      );
+      return [ownerRow(org, "import_batch", up.batchId)];
+    },
+  },
+  {
+    action: "import_batch.commit_started",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("commit-started");
+      const batchId = await validatedBatch(org.ownerCtx, deps, {
+        kind: "residents",
+        propertyId,
+        bytes: importCsv(RESIDENT_HEADER, [
+          ["Start Person", String(9_400_000_000 + next()), "", "", ""],
+        ]),
+      });
+      request.id = nextRequestId();
+      await commitImport(org.ownerCtx, { batchId }, deps);
+      return [ownerRow(org, "import_batch", batchId)];
+    },
+  },
+  {
+    action: "import_batch.committed",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("committed");
+      const batchId = await validatedBatch(org.ownerCtx, deps, {
+        kind: "residents",
+        propertyId,
+        bytes: importCsv(RESIDENT_HEADER, [["Done Person", "123", "", "", ""]]),
+      });
+      const started = await commitImport(org.ownerCtx, { batchId }, deps);
+      request.id = nextRequestId();
+      await importWork(org.orgId, started.jobId, deps);
+      return [ownerRow(org, "import_batch", batchId)];
+    },
+  },
+  {
+    action: "import_batch.failed",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("failed");
+      const batchId = await validatedBatch(org.ownerCtx, deps, {
+        kind: "residents",
+        propertyId,
+        bytes: importCsv(RESIDENT_HEADER, [
+          ["Fail Person", String(9_400_000_000 + next()), "", "", ""],
+        ]),
+      });
+      const started = await commitImport(org.ownerCtx, { batchId }, deps);
+      await setSubscription(org, { status: "read_only" });
+      request.id = nextRequestId();
+      await importWork(org.orgId, started.jobId, deps);
+      return [ownerRow(org, "import_batch", batchId)];
+    },
+  },
 ];
+
+/** An organisation with a property for the import audit cases; the request id is the caller's. */
+async function importSite(label: string) {
+  const org = await newBigOrg(`audit-imp-${label}`);
+  const { propertyId } = await newProperty(org, `AI${next()}`, 2);
+  return { org, propertyId, deps: await makeImportDeps() };
+}
 
 // billing
 /** An organisation with one resident invoiced for January 2027 and an accountant. */

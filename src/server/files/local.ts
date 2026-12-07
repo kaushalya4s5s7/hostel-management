@@ -3,7 +3,7 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/prom
 import { dirname, join } from "node:path";
 import { isStorageKey } from "./keys";
 import { attachment } from "./s3";
-import type { FileStorage, ObjectHead, ObjectWriter } from "./types";
+import type { FileStorage, ObjectBody, ObjectHead, ObjectWriter } from "./types";
 
 /*
  * The development and test backend (spec residents "Storage backends"). Files live in a
@@ -106,6 +106,18 @@ export function createLocalStorage(config: {
         } finally {
           await file.close();
         }
+      } catch {
+        return { exists: false };
+      }
+    },
+
+    async getObject(key, maxBytes): Promise<ObjectBody> {
+      if (!isStorageKey(key)) return { exists: false };
+      try {
+        const { size } = await stat(pathOf(key));
+        if (size > maxBytes) return { exists: true, sizeBytes: size, body: null };
+        const bytes = await readFile(pathOf(key));
+        return { exists: true, sizeBytes: bytes.length, body: new Uint8Array(bytes) };
       } catch {
         return { exists: false };
       }

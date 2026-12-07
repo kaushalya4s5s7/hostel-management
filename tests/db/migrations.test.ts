@@ -93,7 +93,11 @@ describe("committed migrations on an empty database", () => {
       "ledger_transactions",
       "stay_charges",
     ];
-    expect(rows.map((row) => row.table_name)).toEqual([...existing, ...billingTables].sort());
+    // bulk-import
+    const importTables = ["import_batches", "import_rows"];
+    expect(rows.map((row) => row.table_name)).toEqual(
+      [...existing, ...billingTables, ...importTables].sort(),
+    );
   });
 
   // AC8

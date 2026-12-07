@@ -142,6 +142,13 @@ const schema = z
       .regex(/^(0|[1-9][0-9]{0,11})$/, { error: "must be a whole number of paise, 0 or more" })
       .transform(Number)
       .default(2_500_000),
+    // bulk-import: most data rows of one file, largest upload (5 MB, below the platform limit),
+    // largest an .xlsx may uncompress to (a zip bomb is refused before parsing) and rows staged,
+    // validated or committed per transaction.
+    IMPORT_MAX_ROWS: boundedInt(1, 100_000).default(25_000),
+    IMPORT_MAX_BYTES: boundedInt(1_024, 52_428_800).default(5_242_880),
+    IMPORT_MAX_UNCOMPRESSED_BYTES: boundedInt(1_024, 524_288_000).default(52_428_800),
+    IMPORT_CHUNK_ROWS: boundedInt(1, 5000).default(1000),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

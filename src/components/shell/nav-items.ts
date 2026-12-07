@@ -17,7 +17,9 @@ export type NavIcon =
   | "billing"
   // communications
   | "announcements"
-  | "inbox";
+  | "inbox"
+  // bulk-import
+  | "imports";
 
 export interface NavItem {
   label: string;
@@ -92,6 +94,14 @@ const SECTIONS: readonly Section[] = [
     permission: "announcement.view",
   },
   { label: "Inbox", icon: "inbox", path: "/inbox", inOrg: true, permission: null },
+  // bulk-import
+  {
+    label: "Imports",
+    icon: "imports",
+    path: "/imports",
+    inOrg: true,
+    permission: "import.manage",
+  },
   {
     label: "Account security",
     icon: "security",

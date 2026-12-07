@@ -3,6 +3,7 @@ import { AUDIT_EXPORT } from "../audit/export";
 import { BILLING_EXPORT, BILLING_EXPORT_EXCLUDED } from "../billing/export";
 import { COMMUNICATIONS_EXPORT } from "../communications/export";
 import { IDENTITY_EXPORT } from "../identity/export";
+import { IMPORTS_EXPORT } from "../imports/export";
 import { INVENTORY_EXPORT } from "../inventory/export";
 import { LEDGER_EXPORT } from "../ledger/export";
 import { MAINTENANCE_EXPORT } from "../maintenance/export";
@@ -31,6 +32,7 @@ export const EXPORT_REGISTRY: readonly ExportEntry[] = [
   ...BILLING_EXPORT,
   ...LEDGER_EXPORT,
   ...COMMUNICATIONS_EXPORT,
+  ...IMPORTS_EXPORT,
   // Append your module's line at the end (one line per module).
 ];
 

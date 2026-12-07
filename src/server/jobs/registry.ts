@@ -1,6 +1,7 @@
 import "server-only";
 import type { Clock } from "../adapters/clock";
 import type { Transaction } from "../db/tenant";
+import type { FileStorage } from "../files";
 import type { MailMessage } from "../mail";
 import type { JobPayload } from "./queue";
 
@@ -32,6 +33,9 @@ export interface JobLimits {
   JOB_MAX_ATTEMPTS?: number;
   JOB_BATCH_SECONDS?: number;
   JOB_KICK_SECONDS?: number;
+  // bulk-import
+  IMPORT_CHUNK_ROWS?: number;
+  IMPORT_MAX_ROWS?: number;
 }
 
 export interface JobServices {
@@ -40,6 +44,8 @@ export interface JobServices {
   deliver?: (message: MailMessage) => Promise<boolean>;
   /** The public origin used in links (default `BETTER_AUTH_URL`). */
   baseUrl?: string;
+  /** File storage (bulk import reads and deletes its uploads); default `getStorage()`. */
+  storage?: FileStorage;
 }
 
 /**

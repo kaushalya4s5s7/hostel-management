@@ -7,6 +7,7 @@ import {
   setBillingSettings,
   upsertChargeTemplate,
 } from "@/server/billing";
+import { csv, importDeps, RESIDENT_HEADER, validatedBatch } from "./imports";
 import { publishAnnouncement } from "@/server/communications/announcements";
 import { sendAnnouncementEmails } from "@/server/communications/deliveries";
 import { setNotificationPreference } from "@/server/communications/preferences";
@@ -378,6 +379,15 @@ async function seedBillingAndCommunications(
     { kind: "announcement", channel: "email", enabled: false },
     commsDeps,
   );
+
+  // bulk-import: import_batches and import_rows (a validated batch; its raw cells carry a
+  // canary, and the row is invalid so no resident or audit row repeats the name)
+  await validatedBatch(ctx, await importDeps(), {
+    kind: "residents",
+    propertyId: ids.propertyId,
+    fileName: "people.csv",
+    bytes: csv(RESIDENT_HEADER, [[text("importrow"), "123", "", "", ""]]),
+  });
 }
 
 /** The id of the organisation's first row of `from` (a table and an optional where clause). */

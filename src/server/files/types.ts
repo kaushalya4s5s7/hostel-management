@@ -15,6 +15,13 @@ export interface PresignedUpload {
 export type ObjectHead = { exists: false } | { exists: true; sizeBytes: number; head: Uint8Array };
 
 /**
+ * A whole object read into memory (bulk import). `body` is `null` when the object is larger than
+ * the `maxBytes` asked for: nothing above the limit is ever loaded.
+ */
+export type ObjectBody =
+  { exists: false } | { exists: true; sizeBytes: number; body: Uint8Array | null };
+
+/**
  * A streamed write (the organisation export): `write` chunks in order, then `finish` to make
  * the object appear, or `abort` to leave nothing behind. After `finish` or `abort` the writer
  * is spent.
@@ -54,4 +61,9 @@ export interface FileStorage {
   writeObject(key: string, contentType: string): Promise<ObjectWriter>;
   /** Deletes a batch of keys. A key that doesn't exist is not an error. */
   deleteObjects(keys: readonly string[]): Promise<void>;
+  /**
+   * The whole object, if it is at most `maxBytes` (bulk import's parse and hash). An object
+   * above the limit answers `body: null` with its size; a missing one `exists: false`.
+   */
+  getObject(key: string, maxBytes: number): Promise<ObjectBody>;
 }
