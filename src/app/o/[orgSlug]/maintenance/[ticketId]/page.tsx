@@ -10,13 +10,16 @@ import {
   TICKET_TEAM_LABELS,
 } from "@/lib/maintenance";
 import { getPageCtx, roleAllows } from "@/server/identity";
-import { getTicket, listAssignees } from "@/server/maintenance";
+import { getTicket, listAssignees, photoLimits } from "@/server/maintenance";
+import { PhotosPanel } from "@/components/maintenance/photos-panel";
 import { TicketActionsPanel } from "@/components/maintenance/ticket-actions";
 import { orNotFound } from "../../properties/page-guard";
 import {
   assignTicketAction,
   closeTicketAction,
+  confirmTicketPhotoUploadAction,
   reopenTicketAction,
+  requestTicketPhotoUploadAction,
   setTicketPriorityAction,
   updateTicketStatusAction,
 } from "../actions";
@@ -46,6 +49,7 @@ export default async function TicketPage({
   const { orgSlug, ticketId } = await params;
   const { ctx, ticket } = await load(orgSlug, ticketId);
   const base = `/o/${ctx.orgSlug}/maintenance`;
+  const limits = photoLimits();
   const assignees = ticket.actions.assign
     ? await orNotFound(listAssignees(ctx, { propertyId: ticket.propertyId }))
     : [];
@@ -133,13 +137,35 @@ export default async function TicketPage({
         <p className="mt-2 break-words whitespace-pre-wrap">{ticket.description}</p>
       </section>
 
+      <PhotosPanel
+        orgSlug={ctx.orgSlug}
+        ticketId={ticket.id}
+        photos={ticket.photos.map((photo) => ({
+          id: photo.id,
+          uploadedAt: photo.uploadedAt?.toISOString() ?? null,
+        }))}
+        canAdd={ticket.actions.addPhoto}
+        maxBytes={limits.maxBytes}
+        maxPhotos={limits.maxPhotos}
+        extra={{ orgSlug: ctx.orgSlug }}
+        request={requestTicketPhotoUploadAction}
+        confirm={confirmTicketPhotoUploadAction}
+      />
+
       <TicketActionsPanel
         orgSlug={ctx.orgSlug}
         ticketId={ticket.id}
         status={ticket.status}
         priority={ticket.priority}
         assigneeMembershipId={ticket.assigneeMembershipId}
-        can={ticket.actions}
+        can={{
+          assign: ticket.actions.assign,
+          setPriority: ticket.actions.setPriority,
+          start: ticket.actions.start,
+          resolve: ticket.actions.resolve,
+          close: ticket.actions.close,
+          reopen: ticket.actions.reopen,
+        }}
         assignees={assignees.map((a) => ({
           membershipId: a.membershipId,
           name: a.name,

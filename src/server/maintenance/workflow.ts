@@ -519,6 +519,8 @@ export interface TicketActions {
   close: boolean;
   confirm: boolean;
   reopen: boolean;
+  /** Photos can be added while the ticket is not closed. */
+  addPhoto: boolean;
 }
 
 export function ticketActions(
@@ -535,6 +537,7 @@ export function ticketActions(
     close: false,
     confirm: false,
     reopen: false,
+    addPhoto: false,
   };
   let who: Who;
   try {
@@ -544,6 +547,7 @@ export function ticketActions(
   }
   const status = ticket.status;
   const can = (step: Step) => step.from.includes(status);
+  const addPhoto = status !== "closed";
   const reopenable = can(TRANSITIONS.reopen) && withinReopenWindow(ticket, now, days);
   if (who === "triage") {
     return {
@@ -554,6 +558,7 @@ export function ticketActions(
       close: can(TRANSITIONS.close),
       confirm: false,
       reopen: reopenable,
+      addPhoto,
     };
   }
   if (who === "assignee") {
@@ -561,7 +566,8 @@ export function ticketActions(
       ...none,
       start: can(TRANSITIONS.start) && ticket.assigneeMembershipId !== null,
       resolve: can(TRANSITIONS.resolve),
+      addPhoto,
     };
   }
-  return { ...none, confirm: can(TRANSITIONS.confirm), reopen: reopenable };
+  return { ...none, confirm: can(TRANSITIONS.confirm), reopen: reopenable, addPhoto };
 }

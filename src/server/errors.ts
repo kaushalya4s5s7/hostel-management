@@ -50,6 +50,8 @@ const ERROR_STATUS = {
   // --- end track A ---
   // feature 8 (maintenance)
   ASSIGNEE_NOT_ELIGIBLE: 409,
+  RESIDENT_NO_PROPERTY: 409,
+  TOO_MANY_PHOTOS: 409,
   INTERNAL: 500,
 } as const;
 

@@ -95,6 +95,8 @@ export function managementNav(
 /** The resident portal's bottom navigation. */
 export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Home", href: "/portal", icon: "home", exact: true },
+  // feature 8 (maintenance)
+  { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },
 ];
 

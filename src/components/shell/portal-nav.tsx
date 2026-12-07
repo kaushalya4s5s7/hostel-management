@@ -16,7 +16,10 @@ export function PortalNav() {
       aria-label="Portal"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto grid max-w-xl grid-cols-2">
+      <ul
+        className="mx-auto grid max-w-xl"
+        style={{ gridTemplateColumns: `repeat(${PORTAL_NAV.length}, minmax(0, 1fr))` }}
+      >
         {PORTAL_NAV.map((item) => (
           <li key={item.href}>
             <Link

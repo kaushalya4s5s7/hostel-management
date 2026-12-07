@@ -775,7 +775,8 @@ export const documents = pgTable(
   (table) => [
     unique("documents_storage_key_key").on(table.storageKey),
     index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
-    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident')`),
+    // feature 8 (maintenance): ticket photos are documents owned by a ticket.
+    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident', 'ticket')`),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
     check("documents_content_type_valid", oneOf(table.contentType, DOCUMENT_CONTENT_TYPE_VALUES)),

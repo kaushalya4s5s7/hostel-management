@@ -10,12 +10,17 @@ import {
   closeTicketSchema,
   createTicket,
   createTicketSchema,
+  confirmTicketPhotoUpload,
+  confirmTicketPhotoUploadSchema,
   reopenTicket,
   reopenTicketSchema,
+  requestTicketPhotoUpload,
+  requestTicketPhotoUploadSchema,
   setTicketPriority,
   setTicketPrioritySchema,
   updateTicketStatus,
   type CreatedTicket,
+  type PhotoUpload,
   type TicketChange,
 } from "@/server/maintenance";
 
@@ -95,4 +100,29 @@ const reopen = action(reopenTicketSchema.extend({ orgSlug }), async ({ orgSlug, 
 /** `reopenTicket` (triage roles): a reason, within the reopen window. */
 export async function reopenTicketAction(input: unknown): Promise<Result<TicketChange>> {
   return reopen(input);
+}
+
+const requestPhoto = action(
+  requestTicketPhotoUploadSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => requestTicketPhotoUpload(await getCtx(orgSlug), input),
+);
+
+/**
+ * `requestTicketPhotoUpload` (`ticket.manage`): errors `FILE_TYPE_NOT_ALLOWED`,
+ * `FILE_TOO_LARGE`, `TOO_MANY_PHOTOS`, `INVALID_TRANSITION` (closed ticket).
+ */
+export async function requestTicketPhotoUploadAction(input: unknown): Promise<Result<PhotoUpload>> {
+  return requestPhoto(input);
+}
+
+const confirmPhoto = action(
+  confirmTicketPhotoUploadSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => confirmTicketPhotoUpload(await getCtx(orgSlug), input),
+);
+
+/** `confirmTicketPhotoUpload`: errors `UPLOAD_MISSING`, `UPLOAD_MISMATCH`; idempotent. */
+export async function confirmTicketPhotoUploadAction(
+  input: unknown,
+): Promise<Result<{ documentId: string; status: string }>> {
+  return confirmPhoto(input);
 }

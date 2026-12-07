@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from "@/lib/maintenance";
@@ -37,6 +37,7 @@ import {
   type MaintenanceDeps,
   type TicketRecord,
 } from "./common";
+import { photosOf, type TicketPhoto } from "./photos";
 import { ticketActions, type TicketActions } from "./workflow";
 
 /*
@@ -100,6 +101,98 @@ function validation(field: string, message: string): AppError {
   return new AppError("VALIDATION_FAILED", message, { [field]: [message] });
 }
 
+interface Place {
+  propertyId: string;
+  roomId: string | null;
+  bedId: string | null;
+  residentId: string | null;
+}
+
+type Tx = Parameters<Parameters<typeof withTenant>[1]>[0];
+
+/**
+ * Where a staff ticket is: a property in the caller's scope that is not archived, an optional
+ * room of it, an optional bed of that room, and an optional resident the caller may see.
+ */
+async function staffPlace(
+  tx: Tx,
+  ctx: AuthzCtx,
+  input: z.output<typeof createTicketSchema>,
+): Promise<Place> {
+  if (!input.propertyId) throw validation("propertyId", "Choose a property.");
+  if (!UUID.test(input.propertyId)) throw notFound();
+  const property = await assertPropertyWritable(tx, ctx, "property.view", input.propertyId);
+
+  if (input.bedId && !input.roomId) throw validation("roomId", "Choose the room first.");
+  if (input.roomId) {
+    const [room] = UUID.test(input.roomId)
+      ? await tx
+          .select({ id: rooms.id })
+          .from(rooms)
+          .where(
+            and(
+              eq(rooms.id, input.roomId),
+              eq(rooms.orgId, ctx.orgId),
+              eq(rooms.propertyId, property.id),
+            ),
+          )
+      : [];
+    if (!room) throw validation("roomId", "Choose a room of this property.");
+  }
+  if (input.bedId) {
+    const [bed] = UUID.test(input.bedId)
+      ? await tx
+          .select({ id: beds.id })
+          .from(beds)
+          .where(
+            and(
+              eq(beds.id, input.bedId),
+              eq(beds.orgId, ctx.orgId),
+              eq(beds.roomId, input.roomId!),
+            ),
+          )
+      : [];
+    if (!bed) throw validation("bedId", "Choose a bed of this room.");
+  }
+  if (input.residentId) await loadResident(tx, ctx, "resident.view", input.residentId);
+  return {
+    propertyId: property.id,
+    roomId: input.roomId,
+    bedId: input.bedId,
+    residentId: input.residentId,
+  };
+}
+
+/**
+ * Where a resident's complaint is: their own record's preferred property (no room or bed: the
+ * stay is feature 4's), linked to their record. No record is `NOT_FOUND`; no preferred
+ * property is `RESIDENT_NO_PROPERTY`; an archived one is `INVALID_TRANSITION`. Ownership, not
+ * property scope, decides for a resident (ADR-005), so no scope check applies.
+ */
+async function residentPlace(tx: Tx, ctx: AuthzCtx): Promise<Place> {
+  const [own] = await tx
+    .select({ id: residents.id, propertyId: residents.preferredPropertyId })
+    .from(residents)
+    .where(and(eq(residents.orgId, ctx.orgId), eq(residents.userId, ctx.userId)));
+  if (!own) throw notFound();
+  if (!own.propertyId) {
+    throw new AppError("RESIDENT_NO_PROPERTY", "Ask the office to add your property first.");
+  }
+  const [property] = await tx
+    .select({ status: properties.status })
+    .from(properties)
+    .where(and(eq(properties.id, own.propertyId), eq(properties.orgId, ctx.orgId)))
+    .for("share");
+  if (!property) throw notFound();
+  if (property.status === "archived") {
+    throw new AppError(
+      "INVALID_TRANSITION",
+      "Your property is closed, so it can't take new complaints.",
+    );
+  }
+  return { propertyId: own.propertyId, roomId: null, bedId: null, residentId: own.id };
+}
+
 /**
  * `createTicket` (`ticket.manage`, AC1): raises a ticket `open` with a `created` event and a
  * `ticket.created` audit row. The property must be in the caller's scope (`NOT_FOUND`) and not
@@ -113,11 +206,12 @@ export async function createTicket(
   deps: MaintenanceDeps = {},
 ): Promise<CreatedTicket> {
   const input = createTicketSchema.parse(rawInput);
-  // Triage roles and maintenance raise from the staff side (residents, ticket 03). Maintenance
-  // can't link a resident (no `resident.view`) and works the ticket itself.
+  // Triage roles and maintenance raise from the staff side, a resident from the portal.
+  // Maintenance can't link a resident (no `resident.view`) and works the ticket itself; in a
+  // read-only organisation this is `ORG_READ_ONLY` for every role, the resident included.
   const access = authorize(ctx, "ticket.manage");
-  if (ctx.role === "resident") throw forbidden();
-  const selfAssigned = access === "own";
+  const isResident = ctx.role === "resident";
+  const selfAssigned = !isResident && access === "own";
   if (selfAssigned && input.residentId) throw forbidden();
   const database = deps.database ?? db();
 
@@ -140,51 +234,16 @@ export async function createTicket(
         const [first] = await existing(tx);
         if (first) return { ticketId: first.id, created: false };
 
-        if (!input.propertyId) throw validation("propertyId", "Choose a property.");
-        if (!UUID.test(input.propertyId)) throw notFound();
-        const property = await assertPropertyWritable(tx, ctx, "property.view", input.propertyId);
-
-        if (input.bedId && !input.roomId) throw validation("roomId", "Choose the room first.");
-        if (input.roomId) {
-          const [room] = UUID.test(input.roomId)
-            ? await tx
-                .select({ id: rooms.id })
-                .from(rooms)
-                .where(
-                  and(
-                    eq(rooms.id, input.roomId),
-                    eq(rooms.orgId, ctx.orgId),
-                    eq(rooms.propertyId, property.id),
-                  ),
-                )
-            : [];
-          if (!room) throw validation("roomId", "Choose a room of this property.");
-        }
-        if (input.bedId) {
-          const [bed] = UUID.test(input.bedId)
-            ? await tx
-                .select({ id: beds.id })
-                .from(beds)
-                .where(
-                  and(
-                    eq(beds.id, input.bedId),
-                    eq(beds.orgId, ctx.orgId),
-                    eq(beds.roomId, input.roomId!),
-                  ),
-                )
-            : [];
-          if (!bed) throw validation("bedId", "Choose a bed of this room.");
-        }
-        if (input.residentId) await loadResident(tx, ctx, "resident.view", input.residentId);
+        const place = isResident ? await residentPlace(tx, ctx) : await staffPlace(tx, ctx, input);
 
         const [row] = await tx
           .insert(tickets)
           .values({
             orgId: ctx.orgId,
-            propertyId: property.id,
-            roomId: input.roomId,
-            bedId: input.bedId,
-            residentId: input.residentId,
+            propertyId: place.propertyId,
+            roomId: place.roomId,
+            bedId: place.bedId,
+            residentId: place.residentId,
             raisedByUserId: ctx.userId,
             raisedByRole: ctx.role,
             category: input.category,
@@ -378,7 +437,12 @@ export async function listTickets(
         )
         .leftJoin(assigneeUser, eq(assigneeUser.id, assigneeMembership.userId))
         .where(where)
-        .orderBy(PRIORITY_RANK, asc(tickets.createdAt), asc(tickets.id))
+        // A resident's list reads newest first; the staff queue is by priority, oldest first.
+        .orderBy(
+          ...(isResident
+            ? [desc(tickets.createdAt), desc(tickets.id)]
+            : [PRIORITY_RANK, asc(tickets.createdAt), asc(tickets.id)]),
+        )
         .limit(pageSize)
         .offset((page - 1) * pageSize);
       return {
@@ -439,6 +503,8 @@ export interface TicketDetail {
   resolutionNote: string | null;
   raisedByRole: TicketRecord["raisedByRole"];
   events: TicketEventView[];
+  /** Uploaded photos, oldest first (a pending upload isn't shown). */
+  photos: TicketPhoto[];
   /** What the caller may do with it now (the services still decide). */
   actions: TicketActions;
 }
@@ -539,6 +605,7 @@ export async function getTicket(
         resolutionNote: resolved?.note ?? null,
         raisedByRole: ticket.raisedByRole,
         events,
+        photos: await photosOf(tx, ctx.orgId, ticket.id),
         actions: ticketActions(ctx, ticket, clockOf(deps).now(), reopenDays(deps)),
       };
     },

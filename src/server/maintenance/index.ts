@@ -32,3 +32,13 @@ export {
   type TicketChange,
 } from "./workflow";
 export { listAssignees, listAssigneesSchema, type Assignee } from "./assignees";
+export {
+  authorizeTicketPhotoDownload,
+  confirmTicketPhotoUpload,
+  confirmTicketPhotoUploadSchema,
+  photoLimits,
+  requestTicketPhotoUpload,
+  requestTicketPhotoUploadSchema,
+  type PhotoUpload,
+  type TicketPhoto,
+} from "./photos";

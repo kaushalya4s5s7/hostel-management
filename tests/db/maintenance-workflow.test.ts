@@ -743,6 +743,7 @@ describe("what maintenance sees (AC8, tickets)", () => {
         "events",
         "id",
         "locationNote",
+        "photos",
         "priority",
         "propertyId",
         "propertyName",
