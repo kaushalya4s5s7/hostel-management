@@ -89,8 +89,6 @@ export interface CatalogueEntry {
   email: ChannelRule;
   /** Why an essential channel can't be turned off, in words (shown beside the disabled switch). */
   reasons: Partial<Record<NotificationChannel, string>>;
-  /** Listed in the catalogue but not on the pages yet (part 2 decides its channels). */
-  part2?: boolean;
 }
 
 const INBOX_REASON = "Required: the inbox is the record of what your hostel told you.";
@@ -127,11 +125,10 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, Catalogue
   },
   dues_reminder: {
     label: "Dues reminders",
-    description: "Reminders before and after a due date.",
+    description: "Before, on and after a due date.",
     in_app: "essential",
-    email: "not_offered",
+    email: "optional",
     reasons: { in_app: INBOX_REASON },
-    part2: true,
   },
 };
 
@@ -140,7 +137,5 @@ export function channelRule(kind: NotificationKind, channel: NotificationChannel
   return NOTIFICATION_CATALOGUE[kind][channel];
 }
 
-/** The kinds shown on the preference pages, in catalogue order (part 2's are left out). */
-export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.filter(
-  (kind) => !NOTIFICATION_CATALOGUE[kind].part2,
-);
+/** The kinds shown on the preference pages, in catalogue order. */
+export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS;

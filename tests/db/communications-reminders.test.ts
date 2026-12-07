@@ -1,13 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { fakeClock, type FakeClock } from "@/server/adapters/clock";
 import { addDays } from "@/lib/reminders";
-import { DUES_REMINDERS_JOB, handleDuesReminders } from "@/server/communications/reminders";
+import { DUES_REMINDERS_JOB } from "@/server/communications/reminders";
 import { EMAIL_DISPATCH_JOB } from "@/server/communications/dispatch";
 import { withTenant } from "@/server/db/tenant";
 import { runJobs } from "@/server/jobs";
-import { enqueue } from "@/server/jobs/queue";
 import type { JobServices } from "@/server/jobs/registry";
 import type { MailMessage, MailResult } from "@/server/mail";
 import { database, pool, setSubscription } from "../support/inventory";
@@ -18,6 +16,7 @@ import {
   insertInvoice,
   jobsOf,
   remindersOf,
+  sweepOnce,
 } from "../support/communications";
 import { newSite, type Site } from "../support/maintenance";
 
@@ -73,52 +72,11 @@ const runner = (site: Site, clock: FakeClock, svc: JobServices) =>
     services: svc,
   });
 
-/** One direct call of the sweep handler on a real job row (no dispatch, no daily seam). */
-async function sweep(
+const sweep = (
   site: Site,
   clock: FakeClock,
   options: { jobId?: string; limits?: Partial<typeof LIMITS>; deadline?: number } = {},
-) {
-  const orgId = site.org.orgId;
-  const jobId =
-    options.jobId ??
-    (await withTenant(
-      site.org,
-      (tx) =>
-        enqueue(tx, {
-          orgId,
-          type: DUES_REMINDERS_JOB,
-          dedupKey: `test:${randomUUID()}`,
-          maxAttempts: 5,
-        }),
-      database,
-    ));
-  const payload = await withTenant(
-    site.org,
-    async (tx) =>
-      (
-        await tx.execute<{ payload: Record<string, string> }>(
-          sql`select payload from jobs where id = ${jobId}::uuid`,
-        )
-      ).rows[0]!.payload,
-    database,
-  );
-  const result = await withTenant(
-    site.org,
-    (tx) =>
-      handleDuesReminders(
-        tx,
-        { id: jobId, orgId, type: DUES_REMINDERS_JOB, payload, attempts: 0 },
-        {
-          clock,
-          deadline: options.deadline ?? Date.now() + 60_000,
-          services: services(undefined, options.limits),
-        },
-      ),
-    database,
-  );
-  return { ...result, jobId };
-}
+) => sweepOnce(site.org, clock, options);
 
 async function newOwed(
   site: Site,

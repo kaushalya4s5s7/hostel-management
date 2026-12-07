@@ -245,12 +245,18 @@ describe("essential pairs and bad input (AC9)", () => {
   });
 
   // AC9
-  it("lists the kinds on the pages without part 2's dues reminders, and no not-offered channel", async () => {
+  it("lists the kinds on the pages including dues reminders, and no not-offered channel", async () => {
     const rows = await listPreferences(member.ctx, commsDeps);
     expect(rows.map((r) => r.kind)).toEqual([
       "announcement",
       "announcement_urgent",
       "ticket_update",
+      "dues_reminder",
+    ]);
+    // AC7: reminder email is optional and on by default; the in-app one is essential.
+    expect(rows.find((r) => r.kind === "dues_reminder")!.channels).toEqual([
+      { channel: "in_app", rule: "essential", enabled: true },
+      { channel: "email", rule: "optional", enabled: true },
     ]);
     expect(rows.find((r) => r.kind === "ticket_update")!.channels.map((c) => c.channel)).toEqual([
       "in_app",

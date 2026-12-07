@@ -100,6 +100,7 @@ import {
   unreadCount,
 } from "@/server/communications/inbox";
 import { setNotificationPreference } from "@/server/communications/preferences";
+import { retryReminderEmails } from "@/server/communications/reminder-log";
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
@@ -1303,6 +1304,11 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
           storage,
         },
       ),
+    expected: "NOT_FOUND",
+  },
+  // communications part 2
+  retryReminderEmailsAction: {
+    foreignIds: (w) => retryReminderEmails(w.a.ownerCtx, { invoiceId: w.b.invoiceId }, commsDeps),
     expected: "NOT_FOUND",
   },
 };
@@ -3412,6 +3418,15 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = job.id;
       // The system acts: no user, no role; the correlation id is the job's.
       return [{ orgId: org.orgId, actor: null, entity: { type: "job", id: job.id } }];
+    },
+  },
+  {
+    action: "reminders.emails_retried",
+    run: async () => {
+      const { org } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await retryReminderEmails(owner, {}, commsDeps);
+      return [ownerRow(org, "organization", org.orgId)];
     },
   },
 ];

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { CommunicationsDeps } from "@/server/communications/common";
+import { DUES_REMINDERS_JOB, handleDuesReminders } from "@/server/communications/reminders";
 import { memberships, user } from "@/server/db/schema";
+import { enqueue } from "@/server/jobs/queue";
 import { withTenant } from "@/server/db/tenant";
 import { database, next, run, type Org } from "./inventory";
 import { newResident, newResidentAccount } from "./maintenance";
@@ -287,4 +289,65 @@ export async function remindersOf(orgId: string) {
     database,
   );
   return rows;
+}
+
+export const REMINDER_LIMITS = {
+  DUES_REMINDER_OFFSETS: [-3, 0, 3],
+  DUES_REMINDER_HOUR_UTC: 4,
+  DUES_REMINDER_CATCH_UP_DAYS: 2,
+  DUES_REMINDER_CHUNK: 500,
+  MAIL_DISPATCH_BATCH: 30,
+  MAIL_MAX_PER_SECOND: 1000,
+  MAIL_MAX_ATTEMPTS: 5,
+  JOB_MAX_ATTEMPTS: 5,
+  GRACE_DAYS: 7,
+};
+
+/**
+ * One direct call of the reminder sweep handler on a real job row (no daily seam, no dispatch
+ * job run). Pass `jobId` to continue a sweep; `deadline: 0` ends it after one chunk.
+ */
+export async function sweepOnce(
+  org: { orgId: string },
+  clock: { now(): Date },
+  options: { jobId?: string; limits?: Partial<typeof REMINDER_LIMITS>; deadline?: number } = {},
+) {
+  const jobId =
+    options.jobId ??
+    (await withTenant(
+      org,
+      (tx) =>
+        enqueue(tx, {
+          orgId: org.orgId,
+          type: DUES_REMINDERS_JOB,
+          dedupKey: `test:${randomUUID()}`,
+          maxAttempts: 5,
+        }),
+      database,
+    ));
+  const payload = await withTenant(
+    org,
+    async (tx) =>
+      (
+        await tx.execute<{ payload: Record<string, string> }>(
+          sql`select payload from jobs where id = ${jobId}::uuid`,
+        )
+      ).rows[0]!.payload,
+    database,
+  );
+  const result = await withTenant(
+    org,
+    (tx) =>
+      handleDuesReminders(
+        tx,
+        { id: jobId, orgId: org.orgId, type: DUES_REMINDERS_JOB, payload, attempts: 0 },
+        {
+          clock,
+          deadline: options.deadline ?? Date.now() + 60_000,
+          services: { limits: { ...REMINDER_LIMITS, ...options.limits } },
+        },
+      ),
+    database,
+  );
+  return { ...result, jobId };
 }

@@ -68,3 +68,12 @@ export function parseReminderOffsets(raw: string): number[] | null {
   }
   return offsets.sort((a, b) => a - b);
 }
+
+/** Why a stage that has passed has no reminder, as it holds now (never for a missed day). */
+export type NotSentReason = "NO_PORTAL_ACCOUNT" | "VOID" | "NOT_DUE";
+
+export const NOT_SENT_LABELS: Record<NotSentReason, string> = {
+  NO_PORTAL_ACCOUNT: "No portal account",
+  VOID: "Void",
+  NOT_DUE: "Nothing left to pay",
+};
