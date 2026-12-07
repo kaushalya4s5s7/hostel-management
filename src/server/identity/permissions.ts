@@ -56,6 +56,7 @@ export const PERMISSIONS = [
   "task.view",
   // subscriptions part 2
   "org.export",
+  "org.close",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -118,6 +119,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, Readonly<Row>>> = {
   "task.view": row(A, A, A, N, O, N),
   // subscriptions part 2
   "org.export": row(A, N, N, N, N, N),
+  "org.close": row(A, N, N, N, N, N),
 };
 
 /**
@@ -170,6 +172,10 @@ export const PERMISSION_KIND: Readonly<Record<Permission, PermissionKind>> = {
   // subscriptions part 2: the organisation export is a read, so it works in grace, read-only
   // and closed (F17.3); never in SUPPORT_VIEW_PERMISSIONS.
   "org.export": "read",
+  // `read` means "allowed while read-only or closed", as for `support.open`: closing and
+  // reopening change only the organisation's lifecycle, never its records, and reopening must
+  // work while the organisation is closed.
+  "org.close": "read",
 };
 
 /**

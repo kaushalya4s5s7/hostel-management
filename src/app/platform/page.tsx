@@ -123,6 +123,12 @@ export default async function PlatformPage({ searchParams }: PageProps<"/platfor
                     {row.status?.readOnlyFrom && row.status.status !== "read_only" ? (
                       <div>Read-only from {date.format(row.status.readOnlyFrom)}</div>
                     ) : null}
+                    {row.closedAt && row.purgeAfter ? (
+                      <div>
+                        Closed {date.format(row.closedAt)}; data deleted from{" "}
+                        {date.format(row.purgeAfter)}
+                      </div>
+                    ) : null}
                   </td>
                   <td className={tableClasses.cell}>
                     <OrgActions

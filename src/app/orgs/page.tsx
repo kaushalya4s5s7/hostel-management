@@ -25,11 +25,21 @@ function Avatar({ name }: { name: string }) {
 
 /** One entry per organisation, with every staff role held there. */
 function staffOrganizations(memberships: readonly UserMembership[]) {
-  const byOrg = new Map<string, { slug: string; name: string; roles: string[] }>();
+  const byOrg = new Map<
+    string,
+    { slug: string; name: string; roles: string[]; closed: boolean; owner: boolean }
+  >();
   for (const m of memberships) {
     if (m.role === "resident") continue;
-    const entry = byOrg.get(m.orgSlug) ?? { slug: m.orgSlug, name: m.orgName, roles: [] };
+    const entry = byOrg.get(m.orgSlug) ?? {
+      slug: m.orgSlug,
+      name: m.orgName,
+      roles: [],
+      closed: m.orgClosed === true,
+      owner: false,
+    };
     entry.roles.push(ORG_ROLE_LABELS[m.role]);
+    if (m.role === "owner") entry.owner = true;
     byOrg.set(m.orgSlug, entry);
   }
   return [...byOrg.values()];
@@ -66,13 +76,29 @@ export default async function OrganizationsPage() {
           <ul className="mt-8 flex flex-col gap-3">
             {organizations.map((org) => (
               <li key={org.slug}>
-                <Link href={`/o/${org.slug}`} className={CHOICE}>
-                  <Avatar name={org.name} />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-medium">{org.name}</span>
-                    <span className="text-sm text-muted-foreground">{org.roles.join(", ")}</span>
-                  </span>
-                </Link>
+                {/* A closed organisation admits only its owners; for the others it is listed, not linked. */}
+                {org.closed && !org.owner ? (
+                  <div className={`${CHOICE} text-muted-foreground`}>
+                    <Avatar name={org.name} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium">{org.name}</span>
+                      <span className="text-sm">
+                        Closed. Its owner can reopen it before its data is deleted.
+                      </span>
+                    </span>
+                  </div>
+                ) : (
+                  <Link href={`/o/${org.slug}`} className={CHOICE}>
+                    <Avatar name={org.name} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium">{org.name}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {org.roles.join(", ")}
+                        {org.closed ? " · Closed" : ""}
+                      </span>
+                    </span>
+                  </Link>
+                )}
               </li>
             ))}
             {isResident ? (

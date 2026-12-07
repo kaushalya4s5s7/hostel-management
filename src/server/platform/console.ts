@@ -71,6 +71,9 @@ export interface ConsoleRow {
   trialEndsAt: Date | null;
   currentPeriodEnd: Date | null;
   usage: Usage | null;
+  // subscriptions part 2: account closure
+  closedAt: Date | null;
+  purgeAfter: Date | null;
 }
 
 export interface ConsolePage {
@@ -147,6 +150,8 @@ export async function listOrganisations(
       trialEndsAt: detail?.subscription.trialEndsAt ?? null,
       currentPeriodEnd: detail?.subscription.currentPeriodEnd ?? null,
       usage: detail?.usage ?? null,
+      closedAt: detail?.subscription.closedAt ?? null,
+      purgeAfter: detail?.subscription.purgeAfter ?? null,
     });
   }
   return { rows, total: totalRow?.n ?? 0, page: query.page, pageSize };
@@ -230,6 +235,9 @@ export async function changePlan(
 ): Promise<{ planCode: string }> {
   const input = changePlanSchema.parse(rawInput);
   return mutate(ctx, input.orgId, deps, async (tx, subscription) => {
+    if (subscription.storedStatus === "closed") {
+      throw new AppError("INVALID_TRANSITION", "A closed account can't be changed.");
+    }
     const [plan] = await tx
       .select({
         id: plans.id,

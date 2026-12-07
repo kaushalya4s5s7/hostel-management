@@ -146,7 +146,7 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `createImportBatch` | `import.manage` | kind, documentId | `FILE_ALREADY_IMPORTED` (returns the existing batch) |
 | `setImportMapping`, `runDryRun`, `commitImport` | `import.manage` | batchId, mapping | `BATCH_NOT_VALIDATED`, `TOO_MANY_ROWS` |
 | `requestExport` | `report.export` (+ the report's own perm) | report, filters, format (csv/xlsx/pdf) | `TOO_MANY_ROWS` |
-| `changePlan` | `platform.manage` | orgId, planCode | `PLAN_BELOW_USAGE` (usage above the new plan's quota), unknown plan → `VALIDATION_FAILED` |
+| `changePlan` | `platform.manage` | orgId, planCode | `PLAN_BELOW_USAGE` (usage above the new plan's quota), unknown plan → `VALIDATION_FAILED`, `INVALID_TRANSITION` (a closed account) |
 | `extendTrial` | `platform.manage` | orgId, days (1 to 30) | `INVALID_TRANSITION` (an active or closed subscription has no trial) |
 | `recordRenewal` | `platform.manage` | orgId, periodEnd (a future date) | `INVALID_TRANSITION` (closed) |
 | `setSubscriptionStatus` | `platform.manage` | orgId, status (`trialing`/`active`/`read_only`), reason | `INVALID_TRANSITION` (closed) |
@@ -155,7 +155,8 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `grantSupportAccess` | `org.owner` | email (must hold a platform role), hours (1 to `SUPPORT_ACCESS_MAX_HOURS`), reason | `CONFLICT` (the operator already has access), `VALIDATION_FAILED` |
 | `revokeSupportAccess` | `org.owner` | grantId | another organisation's grant → `NOT_FOUND` |
 | `requestOrgExport` | `org.export` (owner; a read: allowed in grace, read-only and closed; a support context gets `FORBIDDEN`) | — | `RATE_LIMITED` (`ORG_EXPORT_MAX_PER_DAY` in 24 h), `TOO_MANY_ROWS` (above `ORG_EXPORT_MAX_ROWS`; contact support); a second request while one runs returns the running export (ADR-008) |
-| `requestClosure` | `org.owner` | — | — |
+| `requestClosure` | `org.close` (owner; allowed in every status, a read) | confirmSlug (must equal the organisation's slug), reason? (≤ 500 chars) | `VALIDATION_FAILED` (wrong slug), `FORBIDDEN` (not the owner; the demo organisation), `INVALID_TRANSITION` (already closed) |
+| `reopenOrganisation` | `org.close` | — | `INVALID_TRANSITION` (not closed, or at or after `purge_after`), `FORBIDDEN` |
 
 Reads (lists, dashboards, detail pages) are server components calling the same services with
 the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 100, A5), `sort`
@@ -185,6 +186,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 |---|---|---|---|---|---|---|
 | `org.owner` (support access) | ● | — | — | — | — | — |
 | `org.export` (organisation export; read, allowed while read-only or closed) | ● | — | — | — | — | — |
+| `org.close` (close and reopen the account; read, allowed while closed) | ● | — | — | — | — | — |
 | `staff.manage` | ● | ● (≤ admin) | — | — | — | — |
 | `property.manage` | ● | ● | — | — | — | — |
 | `property.view` (properties, blocks, rooms, beds, occupancy board) | ● | ● | ● | ● | ● | — |

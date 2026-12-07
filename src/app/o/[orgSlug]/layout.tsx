@@ -1,6 +1,7 @@
 import { ManagementFrame } from "@/components/shell/management-frame";
 import { managementNav } from "@/components/shell/nav-items";
 import { SubscriptionBanner, SupportAccessBanner } from "@/components/shell/subscription-banner";
+import { ClosedNotice } from "@/components/subscriptions/closed-notice";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { systemClock } from "@/server/adapters/clock";
 import { getPageCtx, getPageUser, roleAllows, SUPPORT_VIEW_PERMISSIONS } from "@/server/identity";
@@ -48,13 +49,24 @@ export default async function OrganizationLayout({
       banner={
         <>
           {ctx.support ? <SupportAccessBanner until={ctx.support.until} /> : null}
-          <SubscriptionBanner
-            orgSlug={ctx.orgSlug}
-            status={ctx.subscriptionStatus}
-            endsAt={ctx.subscriptionEndsAt}
-            readOnlyFrom={ctx.subscriptionReadOnlyFrom}
-            now={systemClock.now()}
-          />
+          {ctx.subscriptionStatus === "closed" ? (
+            <ClosedNotice
+              orgName={ctx.orgName}
+              closedAt={ctx.closedAt}
+              purgeAfter={ctx.purgeAfter}
+              reopenHref={
+                roleAllows(ctx.role, "org.close") ? `/o/${ctx.orgSlug}/account` : undefined
+              }
+            />
+          ) : (
+            <SubscriptionBanner
+              orgSlug={ctx.orgSlug}
+              status={ctx.subscriptionStatus}
+              endsAt={ctx.subscriptionEndsAt}
+              readOnlyFrom={ctx.subscriptionReadOnlyFrom}
+              now={systemClock.now()}
+            />
+          )}
         </>
       }
       roles={{

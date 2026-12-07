@@ -132,6 +132,7 @@ never in the repository.
 | `ORG_EXPORT_MAX_ROWS` | `500000` | Most rows an organisation export will write; above it the request is refused (`TOO_MANY_ROWS`, contact support) |
 | `ORG_EXPORT_BUDGET_SECONDS` | `40` (5 to 50) | Longest an organisation export may run in the request, below the 60 s platform limit; then it fails with `timeout` |
 | `ORG_EXPORT_MAX_PER_DAY` | `5` | Organisation export requests per organisation per 24 hours (`RATE_LIMITED`) |
+| `CLOSURE_RETENTION_DAYS` | `30` (7 to 365) | Days between closing an account and its data being purged; the owner can reopen until then |
 | `ORG_EXPORT_KEEP_DAYS` | `7` | Days a finished organisation export stays downloadable; its file is deleted at the owner's next export |
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
 | `TICKET_MAX_PHOTOS` | `3` | Most photos on one maintenance ticket (maintenance) |

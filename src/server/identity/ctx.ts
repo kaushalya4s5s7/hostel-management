@@ -11,7 +11,7 @@ import {
   supportAccessGrants,
 } from "../db/schema";
 import { DEFAULT_GRACE_DAYS, effectiveStatus, type EffectiveStatus } from "../subscriptions/status";
-import { withUser } from "../db/tenant";
+import { withTenant, withUser } from "../db/tenant";
 import type { Auth } from "./auth";
 import type { AuthzCtx } from "./authorize";
 import { mfaRequiredCondition } from "./mfa";
@@ -46,6 +46,9 @@ export interface Ctx extends AuthzCtx {
   subscriptionEndsAt: Date | null;
   /** When writes stop, for the banner. */
   subscriptionReadOnlyFrom: Date | null;
+  /** Set while the organisation is closed (subscriptions part 2): when, and when its data is purged. */
+  closedAt: Date | null;
+  purgeAfter: Date | null;
   /** Set while a platform operator acts under a support access grant (read-only, F17.3). */
   support?: { until: Date; grantId: string };
   /** Every active role the user holds in this organisation, highest first (role switcher). */
@@ -70,6 +73,8 @@ const SUBSCRIPTION_COLUMNS = {
   subscriptionStored: subscriptions.status,
   subscriptionTrialEndsAt: subscriptions.trialEndsAt,
   subscriptionPeriodEnd: subscriptions.currentPeriodEnd,
+  subscriptionClosedAt: subscriptions.closedAt,
+  subscriptionPurgeAfter: subscriptions.purgeAfter,
 };
 
 /** Fails closed: an organisation without a subscription row reads as read-only. */
@@ -78,6 +83,8 @@ function subscriptionOf(
     subscriptionStored: "trialing" | "active" | "read_only" | "closed" | null;
     subscriptionTrialEndsAt: Date | null;
     subscriptionPeriodEnd: Date | null;
+    subscriptionClosedAt: Date | null;
+    subscriptionPurgeAfter: Date | null;
   },
   deps: CtxDeps,
 ) {
@@ -96,6 +103,8 @@ function subscriptionOf(
     subscriptionStatus: detail.status,
     subscriptionEndsAt: detail.endsAt,
     subscriptionReadOnlyFrom: detail.readOnlyFrom,
+    closedAt: row.subscriptionClosedAt,
+    purgeAfter: row.subscriptionPurgeAfter,
   };
 }
 
@@ -162,6 +171,15 @@ export async function resolveCtx(
   );
   if (rows.length === 0)
     return (await resolveSupportCtx(database, session, orgSlug, deps)) ?? NOT_FOUND;
+  // A closed organisation admits only its owners (subscriptions part 2): to every other member
+  // it is as unknown as an unknown slug. Their memberships are untouched, so reopening
+  // restores them; their sessions may serve other organisations, so access is decided here,
+  // per request.
+  if (rows[0]!.subscriptionStored === "closed") {
+    const owners = rows.filter((row) => row.role === "owner");
+    if (owners.length === 0) return NOT_FOUND;
+    rows.splice(0, rows.length, ...owners);
+  }
   // Membership first, so a non-member's answer stays the 404 of an unknown slug (AC8).
   if (!session.twoFactorEnabled && rows[0]!.mfaRequired) return { status: "mfa-required" };
 
@@ -226,6 +244,19 @@ async function resolveSupportCtx(
     database,
   );
   if (!row || !row.hasPlatformRole) return null;
+  // Defence in depth: closure revokes every grant, and a closed organisation is never opened
+  // to an operator (subscriptions part 2). An operator isn't a member, so the subscription row
+  // isn't visible to this query (own-row policy): it is read in the organisation's own tenant.
+  const [closure] = await withTenant(
+    { orgId: row.orgId },
+    (tx) =>
+      tx
+        .select({ status: subscriptions.status })
+        .from(subscriptions)
+        .where(eq(subscriptions.orgId, row.orgId)),
+    database,
+  );
+  if (closure?.status === "closed") return null;
   if (!session.twoFactorEnabled) return { status: "mfa-required" };
   return {
     status: "ok",

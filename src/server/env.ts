@@ -96,6 +96,11 @@ const schema = z
       .default(40),
     ORG_EXPORT_MAX_PER_DAY: positiveInt.default(5),
     ORG_EXPORT_KEEP_DAYS: positiveInt.default(7),
+    // subscriptions part 2: days between closing an account and its data being purged; the
+    // owner can reopen until then.
+    CLOSURE_RETENTION_DAYS: positiveInt
+      .refine((value) => value >= 7 && value <= 365, { error: "must be between 7 and 365" })
+      .default(30),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])

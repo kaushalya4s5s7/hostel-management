@@ -19,9 +19,16 @@ import { residentFields } from "./residents";
 
 export const ONBOARDING_STEPS = 3;
 
-/** Only a resident acts here. */
-function authorizeResident(ctx: AuthzCtx): void {
-  authorize(ctx, "resident.manage");
+/**
+ * Only a resident acts here. Reads ask for `resident.view` (a read, allowed while the
+ * organisation is read-only or closed, so the portal stays readable); writes for
+ * `resident.manage`.
+ */
+function authorizeResident(
+  ctx: AuthzCtx,
+  permission: "resident.view" | "resident.manage" = "resident.manage",
+): void {
+  authorize(ctx, permission);
   if (ctx.role !== "resident") throw new AppError("FORBIDDEN", "Your role doesn't allow this.");
 }
 
@@ -72,7 +79,7 @@ export interface OwnResident {
 
 /** The signed-in resident's record id in this organisation, or `NOT_FOUND`. */
 export async function ownResidentId(ctx: AuthzCtx, deps: ResidentDeps = {}): Promise<string> {
-  authorizeResident(ctx);
+  authorizeResident(ctx, "resident.view");
   return withTenant(
     ctx,
     async (tx) => {
@@ -97,7 +104,7 @@ export async function getOwnResident(
   deps: ResidentDeps = {},
 ): Promise<OwnResident> {
   const { residentId } = ownResidentSchema.parse(rawInput);
-  authorizeResident(ctx);
+  authorizeResident(ctx, "resident.view");
   return withTenant(
     ctx,
     async (tx) => {

@@ -793,6 +793,8 @@ export const documents = pgTable(
 /* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
 
 export const SUBSCRIPTION_STATUS_VALUES = ["trialing", "active", "read_only", "closed"] as const;
+// subscriptions part 2: what a closed subscription goes back to on reopening
+export const STATUS_BEFORE_CLOSURE_VALUES = ["trialing", "active", "read_only"] as const;
 
 /**
  * The seeded plans (PRD §12; doc 04 §4.2.9, F17.1). Global, like `platform_roles`: no `org_id`,
@@ -836,6 +838,13 @@ export const subscriptions = pgTable(
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    // subscriptions part 2: account closure (F17.2). All four are set together by
+    // `requestClosure` and cleared together by `reopenOrganisation`; `purge_after` is
+    // `closed_at` plus `CLOSURE_RETENTION_DAYS`.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by").references(() => user.id),
+    purgeAfter: timestamp("purge_after", { withTimezone: true }),
+    statusBeforeClosure: text("status_before_closure", { enum: STATUS_BEFORE_CLOSURE_VALUES }),
   },
   (table) => [
     unique("subscriptions_org_key").on(table.orgId),
@@ -843,6 +852,19 @@ export const subscriptions = pgTable(
     check(
       "subscriptions_trial_has_end",
       sql`${table.status} <> 'trialing' or ${table.trialEndsAt} is not null`,
+    ),
+    // subscriptions part 2: `closed` if and only if the closure is recorded.
+    check(
+      "subscriptions_closure_matches_status",
+      sql`(${table.status} = 'closed') = (${table.closedAt} is not null and ${table.purgeAfter} is not null and ${table.statusBeforeClosure} is not null)`,
+    ),
+    check(
+      "subscriptions_closure_all_or_none",
+      sql`(${table.closedAt} is null) = (${table.purgeAfter} is null) and (${table.closedAt} is null) = (${table.statusBeforeClosure} is null)`,
+    ),
+    check(
+      "subscriptions_status_before_closure_valid",
+      sql`${table.statusBeforeClosure} is null or ${oneOf(table.statusBeforeClosure, STATUS_BEFORE_CLOSURE_VALUES)}`,
     ),
   ],
 );

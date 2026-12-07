@@ -97,6 +97,7 @@ import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
 // subscriptions part 2
 import { exportDownload, requestOrgExport } from "@/server/export/service";
+import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 
 /**
@@ -180,6 +181,7 @@ const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 // subscriptions part 2: the organisation export. `storage` is wrapped so a test can change the
 // request id between the export's first transaction and the later ones (each audit case then
 // sees the one row it is about).
+const closureDeps = { database, clock, limits: { CLOSURE_RETENTION_DAYS: 30 } };
 const exportRequestIds = { first: "" };
 const exportDeps = {
   database,
@@ -1025,6 +1027,13 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     noForeignId:
       "takes no id: the organisation is the caller's (getCtx); org B's export is the next test",
   },
+  requestClosureAction: {
+    noForeignId:
+      "takes the caller's own slug as confirmation: it closes the caller's organisation only (getCtx); another organisation's slug is a 404 before the service runs",
+  },
+  reopenOrganisationAction: {
+    noForeignId: "takes no id: it reopens the caller's own organisation (getCtx)",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1107,6 +1116,10 @@ async function snapshotOf(w: World) {
         .where(eq(schema.invitations.orgId, orgId))
         .orderBy(asc(schema.invitations.id)),
       // subscriptions part 2
+      subscription: await tx
+        .select()
+        .from(schema.subscriptions)
+        .where(eq(schema.subscriptions.orgId, orgId)),
       orgExports: await tx
         .select()
         .from(schema.orgExports)
@@ -1274,6 +1287,22 @@ describe("tenant isolation of every server action (AC15)", () => {
     const before = await snapshotOf(world);
     expect(await codeOf(exportDownload(world.a.ownerCtx, world.b.exportId, exportDeps))).toBe(
       "NOT_FOUND",
+    );
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // subscriptions part 2: closing an organisation touches that organisation only
+  it("closing and reopening org C leaves org B byte-for-byte unchanged", async () => {
+    const c = await newOrg("closed-neighbour");
+    const before = await snapshotOf(world);
+    const cOwner = await ctxOf(c.ownerId, c.slug);
+    await requestClosure(cOwner, { confirmSlug: c.slug }, closureDeps);
+    expect(await snapshotOf(world)).toEqual(before);
+    await reopenOrganisation(await ctxOf(c.ownerId, c.slug), closureDeps);
+    expect(await snapshotOf(world)).toEqual(before);
+    // The slug of another organisation never closes the caller's own.
+    expect(await codeOf(requestClosure(cOwner, { confirmSlug: world.b.slug }, closureDeps))).toBe(
+      "VALIDATION_FAILED",
     );
     expect(await snapshotOf(world)).toEqual(before);
   });
@@ -2264,6 +2293,34 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await exportDownload(owner, exportId, exportDeps);
       return [ownerRow(org, "org_export", exportId)];
+    },
+  },
+  {
+    action: "org.closed",
+    run: async () => {
+      const org = await auditOrg();
+      await requestClosure(
+        await ctxOf(org.ownerId, org.slug),
+        { confirmSlug: org.slug, reason: "Closing for the audit test" },
+        closureDeps,
+      );
+      return [
+        { ...ownerRow(org, "organization", org.orgId), reason: "Closing for the audit test" },
+      ];
+    },
+  },
+  {
+    action: "org.reopened",
+    run: async () => {
+      const org = await auditOrg();
+      await requestClosure(
+        await ctxOf(org.ownerId, org.slug),
+        { confirmSlug: org.slug },
+        closureDeps,
+      );
+      request.id = nextRequestId();
+      await reopenOrganisation(await ctxOf(org.ownerId, org.slug), closureDeps);
+      return [ownerRow(org, "organization", org.orgId)];
     },
   },
 ];
