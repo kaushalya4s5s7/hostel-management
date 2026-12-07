@@ -150,26 +150,38 @@ describe("the sweep writes one reminder per invoice and stage (AC5)", () => {
   // AC5
   it("writes the in-app reminder, the delivery, one audit row and one dispatch job", async () => {
     const { site, other, inv } = await eleven("rem5a");
+    // The sweep ran on D-1: invoices 2 (stage -3), 3 (stage 0) and 5 (stage 0) got theirs then.
+    await sweep(site, fakeClock(at(-1)));
+    const keysBefore = new Set((await remindersOf(site.org.orgId)).map((r) => r.dedup_key));
+    const deliveriesBefore = new Set((await deliveriesOf(site.org.orgId)).map((d) => d.id));
+    expect([...keysBefore].sort()).toEqual(
+      [
+        `reminder:${inv.two.invoiceId}:-3`,
+        `reminder:${inv.three.invoiceId}:0`,
+        `reminder:${inv.five.invoiceId}:0`,
+      ].sort(),
+    );
+
     const clock = fakeClock(at(0));
     const first = await sweep(site, clock);
     expect(first.done).toBe(true);
 
+    // Day D adds exactly invoices 1-3 (one each): invoice 5's stage 0 was sent on D-1 and is not
+    // sent again, and nothing is written for 4, 6, 7, 8, 9 and 10.
     const rows = await remindersOf(site.org.orgId);
-    // 1, 2 and 3 as in the spec; 5 (due D-1) gets its "due today" because no sweep ran on D-1:
-    // stage 0 is within the catch-up window (a sweep on D-1 would have made it, and the dedup
-    // key then absorbs this one).
-    expect(rows.map((r) => r.dedup_key).sort()).toEqual(
+    const added = rows.filter((r) => !keysBefore.has(r.dedup_key));
+    expect(added.map((r) => r.dedup_key).sort()).toEqual(
       [
         `reminder:${inv.one.invoiceId}:-3`,
         `reminder:${inv.two.invoiceId}:0`,
         `reminder:${inv.three.invoiceId}:3`,
-        `reminder:${inv.five.invoiceId}:0`,
       ].sort(),
     );
-    expect(titleOf(rows, inv.one.invoiceId, -3)).toBe("A payment is due soon");
-    expect(titleOf(rows, inv.two.invoiceId, 0)).toBe("A payment is due today");
-    expect(titleOf(rows, inv.three.invoiceId, 3)).toBe("A payment is overdue");
-    const two = rows.find((r) => r.dedup_key === `reminder:${inv.two.invoiceId}:0`)!;
+    expect(rows).toHaveLength(6);
+    expect(titleOf(added, inv.one.invoiceId, -3)).toBe("A payment is due soon");
+    expect(titleOf(added, inv.two.invoiceId, 0)).toBe("A payment is due today");
+    expect(titleOf(added, inv.three.invoiceId, 3)).toBe("A payment is overdue");
+    const two = added.find((r) => r.dedup_key === `reminder:${inv.two.invoiceId}:0`)!;
     expect(two).toMatchObject({
       user_id: inv.two.userId,
       body: null,
@@ -177,8 +189,9 @@ describe("the sweep writes one reminder per invoice and stage (AC5)", () => {
     });
 
     const deliveries = await deliveriesOf(site.org.orgId);
-    expect(deliveries).toHaveLength(4);
-    const delivery = deliveries.find((d) => d.source_id === inv.two.invoiceId)!;
+    const newDeliveries = deliveries.filter((d) => !deliveriesBefore.has(d.id));
+    expect(newDeliveries).toHaveLength(3);
+    const delivery = newDeliveries.find((d) => d.source_id === inv.two.invoiceId)!;
     expect(delivery).toMatchObject({
       source_type: "invoice",
       kind: "dues_reminder",
@@ -188,7 +201,7 @@ describe("the sweep writes one reminder per invoice and stage (AC5)", () => {
     expect(delivery.to_masked).toMatch(/^r•••@/);
     expect(delivery.to_masked).not.toContain(inv.two.userId);
 
-    // Nothing for 4, 6, 7, 8, 9, 10 and nothing in organisation B.
+    // Nothing in organisation B.
     expect(await remindersOf(other.org.orgId)).toHaveLength(0);
     expect(await countRows(other.org.orgId, "email_deliveries")).toBe(0);
 
@@ -201,17 +214,19 @@ describe("the sweep writes one reminder per invoice and stage (AC5)", () => {
           entity_id: string;
           after: unknown;
         }>(sql`select actor_user_id, request_id, entity_id, after from audit_log
-                where action = 'reminders.queued'`),
+                where action = 'reminders.queued' and request_id = ${first.jobId}`),
       database,
     );
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]).toMatchObject({
       actor_user_id: null,
       request_id: first.jobId,
-      after: { date: D, notifications: 4, deliveriesQueued: 4, deliveriesSkipped: 0 },
+      after: { date: D, notifications: 3, deliveriesQueued: 3, deliveriesSkipped: 0 },
     });
-    const dispatch = await jobsOf(site.org.orgId, EMAIL_DISPATCH_JOB);
-    expect(dispatch.map((j) => j.dedup_key)).toEqual([`email_dispatch:reminders:${first.jobId}`]);
+    const dispatch = (await jobsOf(site.org.orgId, EMAIL_DISPATCH_JOB)).filter(
+      (j) => j.dedup_key === `email_dispatch:reminders:${first.jobId}`,
+    );
+    expect(dispatch).toHaveLength(1);
     expect(dispatch[0]!.payload).toEqual({});
   });
 
