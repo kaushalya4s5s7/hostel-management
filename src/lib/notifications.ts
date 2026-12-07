@@ -92,6 +92,8 @@ export interface CatalogueEntry {
   email: ChannelRule;
   /** Why an essential channel can't be turned off, in words (shown beside the disabled switch). */
   reasons: Partial<Record<NotificationChannel, string>>;
+  /** Left off the preference pages: every channel is fixed, so there is nothing to choose. */
+  notOnPreferencePages?: true;
 }
 
 const INBOX_REASON = "Required: the inbox is the record of what your hostel told you.";
@@ -139,8 +141,8 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, Catalogue
     in_app: "essential",
     email: "not_offered",
     reasons: { in_app: "Required: the inbox is the record of your payments." },
-    // Not on the preference pages: nothing to choose until email exists (communications part 2).
-    part2: true,
+    // Not on the preference pages: in-app is essential and there is no payment email yet.
+    notOnPreferencePages: true,
   },
 };
 
@@ -150,4 +152,6 @@ export function channelRule(kind: NotificationKind, channel: NotificationChannel
 }
 
 /** The kinds shown on the preference pages, in catalogue order. */
-export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS;
+export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.filter(
+  (kind) => !NOTIFICATION_CATALOGUE[kind].notOnPreferencePages,
+);

@@ -14,7 +14,6 @@ import {
   Inbox,
   Wallet,
   ChartColumn,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { NavIcon } from "./nav-items";
