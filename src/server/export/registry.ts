@@ -30,5 +30,7 @@ export const EXPORT_REGISTRY: readonly ExportEntry[] = [
 
 /** Tenant tables that are not exported, each with the reason (never empty). */
 export const EXPORT_EXCLUDED: ExportExcluded = {
+  org_exports:
+    "The export's own bookkeeping and storage keys: it describes archives, not the organisation's records.",
   // Append your table at the end.
 };

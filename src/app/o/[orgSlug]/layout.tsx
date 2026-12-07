@@ -40,6 +40,10 @@ export default async function OrganizationLayout({
         ...(!ctx.support && roleAllows(ctx.role, "org.owner")
           ? [{ label: "Support access", href: `/o/${ctx.orgSlug}/support/access` }]
           : []),
+        // subscriptions part 2
+        ...(!ctx.support && roleAllows(ctx.role, "org.export")
+          ? [{ label: "Account & data", href: `/o/${ctx.orgSlug}/account` }]
+          : []),
       ]}
       banner={
         <>

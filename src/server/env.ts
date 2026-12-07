@@ -87,6 +87,15 @@ const schema = z
     // be reopened.
     TICKET_MAX_PHOTOS: positiveInt.default(3),
     TICKET_REOPEN_DAYS: positiveInt.default(7),
+    // subscriptions part 2: the organisation export runs in the request (TD100): the most rows
+    // it will write, the seconds it may take (below the 60 s platform limit), requests per
+    // organisation per 24 h, and how long a finished archive stays downloadable.
+    ORG_EXPORT_MAX_ROWS: positiveInt.default(500_000),
+    ORG_EXPORT_BUDGET_SECONDS: positiveInt
+      .refine((value) => value >= 5 && value <= 50, { error: "must be between 5 and 50" })
+      .default(40),
+    ORG_EXPORT_MAX_PER_DAY: positiveInt.default(5),
+    ORG_EXPORT_KEEP_DAYS: positiveInt.default(7),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])

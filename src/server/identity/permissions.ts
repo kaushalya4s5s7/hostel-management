@@ -54,6 +54,8 @@ export const PERMISSIONS = [
   // feature 8 (maintenance)
   "ticket.view",
   "task.view",
+  // subscriptions part 2
+  "org.export",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -114,6 +116,8 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, Readonly<Row>>> = {
   // tickets and tasks (F17.3). Maintenance sees assigned work only, a resident own tickets.
   "ticket.view": row(A, A, A, N, O, O),
   "task.view": row(A, A, A, N, O, N),
+  // subscriptions part 2
+  "org.export": row(A, N, N, N, N, N),
 };
 
 /**
@@ -163,6 +167,9 @@ export const PERMISSION_KIND: Readonly<Record<Permission, PermissionKind>> = {
   // feature 8 (maintenance)
   "ticket.view": "read",
   "task.view": "read",
+  // subscriptions part 2: the organisation export is a read, so it works in grace, read-only
+  // and closed (F17.3); never in SUPPORT_VIEW_PERMISSIONS.
+  "org.export": "read",
 };
 
 /**

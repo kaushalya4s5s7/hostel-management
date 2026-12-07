@@ -2,7 +2,7 @@
 type: ticket
 id: subscriptions-part-2-02
 feature: subscriptions-part-2
-status: ready-for-agent
+status: resolved
 spec: docs/specs/subscriptions-part-2.md
 depends_on: [subscriptions-part-2-01]
 acs: [AC3, AC4, AC9]

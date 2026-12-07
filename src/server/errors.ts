@@ -61,6 +61,8 @@ const ERROR_STATUS = {
   ASSIGNEE_NOT_ELIGIBLE: 409,
   RESIDENT_NO_PROPERTY: 409,
   TOO_MANY_PHOTOS: 409,
+  // subscriptions part 2: an organisation export above ORG_EXPORT_MAX_ROWS
+  TOO_MANY_ROWS: 409,
   INTERNAL: 500,
 } as const;
 

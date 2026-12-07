@@ -67,6 +67,11 @@ export const AUDIT_ACTIONS = {
   "ticket.photo_added": "Ticket photo added",
   "task.created": "Task created",
   "task.updated": "Task updated",
+  // subscriptions part 2
+  "org_export.requested": "Organisation export requested",
+  "org_export.ready": "Organisation export ready",
+  "org_export.failed": "Organisation export failed",
+  "org_export.downloaded": "Organisation export downloaded",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

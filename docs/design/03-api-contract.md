@@ -154,7 +154,8 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `platformReply`, `setCaseStatus` | `support.case` (platform roles) | orgId, caseId, body / status (`open`, `waiting_on_customer`, `resolved`) | unknown organisation or case → `NOT_FOUND` |
 | `grantSupportAccess` | `org.owner` | email (must hold a platform role), hours (1 to `SUPPORT_ACCESS_MAX_HOURS`), reason | `CONFLICT` (the operator already has access), `VALIDATION_FAILED` |
 | `revokeSupportAccess` | `org.owner` | grantId | another organisation's grant → `NOT_FOUND` |
-| `requestOrgExport`, `requestClosure` | `org.owner` | — | — |
+| `requestOrgExport` | `org.export` (owner; a read: allowed in grace, read-only and closed; a support context gets `FORBIDDEN`) | — | `RATE_LIMITED` (`ORG_EXPORT_MAX_PER_DAY` in 24 h), `TOO_MANY_ROWS` (above `ORG_EXPORT_MAX_ROWS`; contact support); a second request while one runs returns the running export (ADR-008) |
+| `requestClosure` | `org.owner` | — | — |
 
 Reads (lists, dashboards, detail pages) are server components calling the same services with
 the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 100, A5), `sort`
@@ -172,6 +173,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `GET /api/ticket-photos/:documentId?org=<slug>` | session + `authorize(ticket.view)` on the owning ticket (staff, or a resident through the portal context) | 302 to a 60 s presigned S3 URL (attachment, nosniff) | 302; 404 for anything unauthorised: signed out, without `org`, another organisation, another resident's ticket, an unassigned maintenance member, a pending upload; `/api/documents/:id` never serves a ticket photo |
 | `GET /api/documents/:documentId?org=<slug>` | session + `authorize()` (ID proofs need `document.identity.view`) | 302 to a 60 s presigned S3 URL (attachment); the organisation comes from `org` because a person may belong to several; viewing an ID proof is audited `document.viewed` | 302; 404 for anything unauthorised, another organisation's, signed out or without `org` |
 | `POST /api/dev-storage/upload`, `GET /api/dev-storage/download` | signed expiring token | **[added]** The local storage backend's stand-in for presigned POST/GET (development and test) | 204 / file; 404 in production |
+| `GET /api/org-exports/:exportId?org=<slug>` | session + `authorize(org.export)` (owner) | **[added] A100** 302 to a 60 s presigned URL (attachment, `application/zip`, nosniff) of a ready organisation export no older than `ORG_EXPORT_KEEP_DAYS`; audited `org_export.downloaded` | 302; the same 404 for signed out, without `org`, a non-owner member, a support operator, another organisation's export, a running or failed export, an expired one and a purged organisation |
 | `GET /api/exports/:exportId` | session + `authorize()` | 302 to a presigned URL when the export job is done | 302, 202 `{"status":"pending"}`, 404 |
 | `POST /api/simulated-provider/checkout/:orderId` | session (payer) | **[added] A4** Simulated hosted checkout: pay / fail / send-duplicate, then sends a signed webhook | 303 back to the portal |
 
@@ -181,7 +183,8 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 
 | Permission | owner | admin | warden | accountant | maintenance | resident |
 |---|---|---|---|---|---|---|
-| `org.owner` (support access, export, closure) | ● | — | — | — | — | — |
+| `org.owner` (support access) | ● | — | — | — | — | — |
+| `org.export` (organisation export; read, allowed while read-only or closed) | ● | — | — | — | — | — |
 | `staff.manage` | ● | ● (≤ admin) | — | — | — | — |
 | `property.manage` | ● | ● | — | — | — | — |
 | `property.view` (properties, blocks, rooms, beds, occupancy board) | ● | ● | ● | ● | ● | — |
@@ -241,6 +244,7 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `UPLOAD_MISSING`, `NO_CONTACT` | 409 | The uploaded object isn't in storage; a resident has no email to invite |
 | `UPLOAD_MISMATCH` | 422 | The file's first bytes don't match its declared type |
 | `ASSIGNEE_NOT_ELIGIBLE`, `RESIDENT_NO_PROPERTY`, `TOO_MANY_PHOTOS` | 409 | The assignee is revoked, not maintenance/warden (task: not owner/admin/warden/maintenance) or not in scope of the property; a resident's profile has no preferred property; a ticket already has `TICKET_MAX_PHOTOS` photos (maintenance) |
+| `TOO_MANY_ROWS` | 409 | An organisation export above `ORG_EXPORT_MAX_ROWS` rows: nothing is stored, "Contact support" (subscriptions part 2) |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
 | `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |

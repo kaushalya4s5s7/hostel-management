@@ -1285,3 +1285,49 @@ export const tasks = pgTable(
   ],
 );
 /* ===== end feature 8 (maintenance) ===== */
+
+/* ===== subscriptions part 2: organisation export (appended; see docs/plans/PARALLEL.md) ===== */
+// subscriptions part 2
+
+export const ORG_EXPORT_STATUS_VALUES = ["running", "ready", "failed", "purged"] as const;
+
+/**
+ * The bookkeeping of an organisation export (F17.2): who asked, how it went, and where the zip
+ * is. `storage_key` is internal (`org/<orgId>/<uuid>`) and never exported. At most one `running`
+ * row per organisation (the partial unique index): a second request returns the first.
+ * `purged` marks an export whose object purge deleted. RLS (`tenant_isolation`) and the grants
+ * live in the custom migration `subs2_org_exports_rls`.
+ */
+export const orgExports = pgTable(
+  "org_exports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    status: text("status", { enum: ORG_EXPORT_STATUS_VALUES }).notNull().default("running"),
+    // A reason code (`timeout`, `storage`, `internal`, `stale`), never a message with data.
+    failureReason: text("failure_reason"),
+    storageKey: text("storage_key"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    sha256: text("sha256"),
+    rowCounts: jsonb("row_counts"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("org_exports_one_running")
+      .on(table.orgId)
+      .where(sql`${table.status} = 'running'`),
+    index("org_exports_org_started_idx").on(table.orgId, table.startedAt.desc(), table.id),
+    check("org_exports_status_valid", oneOf(table.status, ORG_EXPORT_STATUS_VALUES)),
+    check(
+      "org_exports_ready_has_object",
+      sql`${table.status} <> 'ready' or (${table.storageKey} is not null and ${table.sizeBytes} is not null and ${table.sha256} is not null and ${table.readyAt} is not null)`,
+    ),
+  ],
+);
+/* ===== end subscriptions part 2 ===== */

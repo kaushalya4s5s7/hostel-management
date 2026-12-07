@@ -51,6 +51,7 @@ describe("committed migrations on an empty database", () => {
       "invitations",
       "membership_properties",
       "memberships",
+      "org_exports",
       "organizations",
       "plans",
       "platform_roles",
