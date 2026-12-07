@@ -1,8 +1,14 @@
+import { tmpdir } from "node:os";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@/server/db/tenant";
 import { changeMemberRole, revokeMember } from "@/server/identity/members";
 import { inviteStaff } from "@/server/identity/invitations";
+import { createLocalStorage } from "@/server/files/local";
+import { confirmUpload, requestUpload } from "@/server/residents/documents";
+import { inviteResident } from "@/server/residents/invite";
+import { createResident, updateResident } from "@/server/residents/residents";
+import { setVerificationStatus } from "@/server/residents/verification";
 import { setBedCondition } from "@/server/inventory/conditions";
 import {
   archiveProperty,
@@ -40,6 +46,11 @@ import {
 afterAll(() => pool.end());
 
 const DAY = 86_400_000;
+const residentDeps = {
+  database,
+  storage: createLocalStorage({ dir: tmpdir(), secret: "test-only-secret-0123456789abcdef-lapse" }),
+  limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100, MAX_UPLOAD_BYTES: 1000 },
+};
 const base = { name: "Lapse House", address: "1 Test Road", mode: "pg" as const };
 
 async function counts(org: Org) {
@@ -56,6 +67,8 @@ async function counts(org: Org) {
           (select count(*)::int from room_types) as room_types,
           (select count(*)::int from rate_cards) as rate_cards,
           (select count(*)::int from invitations) as invitations,
+          (select count(*)::int from residents) as residents,
+          (select count(*)::int from documents) as documents,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,
@@ -69,6 +82,7 @@ describe("a read-only organisation (AC5)", () => {
   let roomId: string;
   let bedId: string;
   let wardenMembershipId: string;
+  let residentId: string;
 
   beforeAll(async () => {
     org = await newOrg("lapse");
@@ -86,6 +100,11 @@ describe("a read-only organisation (AC5)", () => {
     const room = await listBeds();
     bedId = room[0]!;
     wardenMembershipId = (await newStaff(org, "warden")).membershipId;
+    ({ residentId } = await createResident(
+      org.ownerCtx,
+      { fullName: "Lapse Resident", phone: "9876500001", email: "lapse.resident@example.com" },
+      residentDeps,
+    ));
   });
 
   async function listBeds(): Promise<string[]> {
@@ -161,6 +180,27 @@ describe("a read-only organisation (AC5)", () => {
       inviteStaff: () => inviteStaff(ctx, { email: "late@lapse.example", role: "warden" }, {}),
       changeMemberRole: () =>
         changeMemberRole(ctx, { membershipId: wardenMembershipId, role: "accountant" }, {}),
+      createResident: () =>
+        createResident(ctx, { fullName: "New Person", phone: "9876500002" }, residentDeps),
+      confirmDuplicate: () =>
+        createResident(
+          ctx,
+          { fullName: "Lapse Resident", phone: "9876500001", confirmDuplicate: true },
+          residentDeps,
+        ),
+      updateResident: () =>
+        updateResident(ctx, { residentId, fullName: "Renamed", phone: "9876500001" }, residentDeps),
+      requestUpload: () =>
+        requestUpload(
+          ctx,
+          { residentId, kind: "photo", fileName: "a.png", contentType: "image/png", sizeBytes: 10 },
+          residentDeps,
+        ),
+      confirmUpload: () =>
+        confirmUpload(ctx, { documentId: "00000000-0000-4000-8000-000000000000" }, residentDeps),
+      setVerificationStatus: () =>
+        setVerificationStatus(ctx, { residentId, status: "verified" }, residentDeps),
+      inviteResident: () => inviteResident(ctx, { residentId }, residentDeps),
       revokeMember: () =>
         revokeMember(ctx, { membershipId: wardenMembershipId, reason: "Left" }, {}),
     };
