@@ -62,12 +62,19 @@ routes under `/api/auth/*`, with rate limits from doc 02 §2.8.
 ### Properties and inventory (F1, F2)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `createProperty`, `updateProperty` | `property.manage` | name, code, address, timezone, mode, policies | `CODE_TAKEN`, `PLAN_LIMIT_PROPERTIES` |
-| `archiveProperty` | `property.manage` | propertyId, reason | `HAS_ACTIVE_STAYS` |
-| `upsertBlock`, `upsertFloor`, `upsertRoomType`, `setRateCard` | `inventory.manage` | … | `NAME_TAKEN`, `RATE_DATE_TAKEN` |
-| `createRoom` (+ beds), `addBeds` | `inventory.manage` | roomTypeId, number, bed codes[] | `ROOM_NUMBER_TAKEN`, `BED_CODE_TAKEN`, `PLAN_LIMIT_BEDS` |
-| `setBedCondition` | `inventory.condition` | bedId, condition, reason | `BED_OCCUPIED` (can't block an occupied bed) |
+| `createProperty`, `updateProperty` | `property.manage` | name, code, address, timezone, mode, policies (late fee in rupees, stored as paise) | `CODE_TAKEN`, `PLAN_LIMIT_PROPERTIES`; `updateProperty` on an archived property → `INVALID_TRANSITION` |
+| `archiveProperty` | `property.manage` | propertyId, reason | `HAS_ACTIVE_STAYS`, `INVALID_TRANSITION` (already archived) |
+| `setMemberProperties` | `staff.manage` | membershipId, allProperties, propertyIds[] | `NOT_FOUND` (a property of another organisation); owners and admins always hold every property (`VALIDATION_FAILED`) |
+| `upsertBlock`, `upsertFloor`, `upsertRoomType`, `setRateCard` | `inventory.manage` | propertyId, [id to rename], name / label + level / name + capacity + amenities / rent + deposit (rupees) + effectiveFrom | `NAME_TAKEN`, `RATE_DATE_TAKEN`; any write on an archived property → `INVALID_TRANSITION` |
+| `createRoom` (+ beds), `addBeds` | `inventory.manage` | propertyId, number, roomTypeId, blockId?, floorId?, bedCodes[], confirmOverCapacity | `ROOM_NUMBER_TAKEN`, `BED_CODE_TAKEN`, `PLAN_LIMIT_BEDS`; more beds than the type's capacity without `confirmOverCapacity` → `VALIDATION_FAILED` (field `confirmOverCapacity`); at most `MAX_BEDS_PER_ROOM` beds |
+| `setBedCondition` | `inventory.condition` | bedId, condition, reason | `BED_OCCUPIED` (can't block an occupied bed), `INVALID_TRANSITION` (archived bed or property) |
 | `archiveBed` | `inventory.manage` | bedId, reason | `BED_OCCUPIED` |
+
+Reads (`property.view`, every staff role in its property scope): `listProperties` (counts in
+one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTypes`,
+`currentRate`, `listRooms`, `boardFor` (filters `state`, `blockId`, `floorId`: anything else →
+`VALIDATION_FAILED`). A property outside the caller's scope or organisation is `NOT_FOUND`.
+`bedAllocatable(tx, bedId)` is the service function feature 4's hold and assign call.
 
 ### Residents and documents (F4)
 | Action | Perm | Input | Specific errors |

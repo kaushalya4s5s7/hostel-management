@@ -10,6 +10,15 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
 > **Live:** https://main.d1szi60yyemdty.amplifyapp.com (deploys from `main`). Demo accounts
 > and the full configuration table are added as features land.
 
+## What works today
+
+- **Accounts and access** (identity-and-access): sign-up, sign-in with optional two-step, staff
+  invitations, roles and the permission matrix, the management shell and the resident portal shell.
+- **Properties and inventory** (properties-and-inventory): properties with policies and staff
+  property scopes, blocks and floors, room types with rate cards, rooms and beds, bed conditions
+  (`bedAllocatable` for allocation), the occupancy board with physical and sellable counts, archive
+  instead of delete.
+
 ## Stack
 
 Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·

@@ -28,16 +28,25 @@ import {
   type MemberDeps,
 } from "@/server/identity/members";
 import { recordMfaChange } from "@/server/identity/mfa";
-import { archiveProperty, createProperty, updateProperty } from "@/server/inventory/properties";
+import {
+  archiveProperty,
+  createProperty,
+  getProperty,
+  updateProperty,
+} from "@/server/inventory/properties";
 import {
   addBeds,
   archiveBed,
   createRoom,
+  currentRate,
+  listRooms,
+  listRoomTypes,
   setRateCard,
   upsertRoomType,
 } from "@/server/inventory/rooms";
+import { boardFor } from "@/server/inventory/board";
 import { setBedCondition } from "@/server/inventory/conditions";
-import { upsertBlock, upsertFloor } from "@/server/inventory/structure";
+import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
@@ -530,6 +539,34 @@ describe("tenant isolation of every server action (AC15)", () => {
     const before = await snapshotOf(world);
     expect(await codeOf(c.foreignIds(world))).toBe(c.expected);
     expect(await snapshotOf(world)).toEqual(before);
+  });
+});
+
+// AC10 (properties-and-inventory): the reads behind the pages take ids too. Another
+// organisation's property is NOT_FOUND for each of them, and they change nothing.
+describe("tenant isolation of the inventory reads (properties-and-inventory AC10)", () => {
+  it("answers NOT_FOUND for another organisation's property and room type", async () => {
+    const a = await newOrg("reads-a");
+    const b = await newOrg("reads-b");
+    const bOwner = await ctxOf(b.ownerId, b.slug);
+    const { propertyId } = await createProperty(bOwner, PROPERTY, inventoryDeps);
+    const { roomTypeId } = await upsertRoomType(
+      bOwner,
+      { propertyId, name: "Double", capacity: 2 },
+      inventoryDeps,
+    );
+    const owner = await ctxOf(a.ownerId, a.slug);
+    const reads: Record<string, () => Promise<unknown>> = {
+      getProperty: () => getProperty(owner, { propertyId }, inventoryDeps),
+      boardFor: () => boardFor(owner, { propertyId }, inventoryDeps),
+      listStructure: () => listStructure(owner, { propertyId }, inventoryDeps),
+      listRooms: () => listRooms(owner, { propertyId }, inventoryDeps),
+      listRoomTypes: () => listRoomTypes(owner, { propertyId }, inventoryDeps),
+      currentRate: () => currentRate(owner, { propertyId, roomTypeId }, inventoryDeps),
+    };
+    for (const [name, call] of Object.entries(reads)) {
+      expect([name, await codeOf(call())]).toEqual([name, "NOT_FOUND"]);
+    }
   });
 });
 

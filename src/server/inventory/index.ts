@@ -51,3 +51,13 @@ export function maxBedsPerRoomSetting(): number {
   return env().MAX_BEDS_PER_ROOM;
 }
 export { bedAllocatable, setBedCondition, setBedConditionSchema } from "./conditions";
+export {
+  boardFor,
+  boardQuerySchema,
+  type Board,
+  type BoardBed,
+  type BoardBlock,
+  type BoardFloor,
+  type BoardRoom,
+  type BoardSummary,
+} from "./board";
