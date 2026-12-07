@@ -63,7 +63,11 @@ export async function runDryRun(
       const jobId = await enqueue(tx, {
         orgId: ctx.orgId,
         type: VALIDATE_JOB,
-        payload: { batchId: batch.id },
+        payload: {
+          batchId: batch.id,
+          // Ids only: the dry run's scope is the person's, not the system's.
+          scope: ctx.propertyScope === "all" ? "all" : ctx.propertyScope.join(","),
+        },
         dedupKey: `import:validate:${batch.id}:${clock.now().getTime()}`,
         runAfter: clock.now(),
         maxAttempts: deps.limits?.JOB_MAX_ATTEMPTS,
@@ -84,6 +88,12 @@ export async function runDryRun(
     },
     deps.database ?? db(),
   );
+}
+
+/** The scope a validation job was given: `all`, or the comma-separated property ids. */
+function scopeOf(value: unknown): "all" | string[] {
+  const text = typeof value === "string" ? value : "all";
+  return text === "all" ? "all" : text.split(",").filter(Boolean);
 }
 
 /** Inverts a stored mapping (header → field) to field → header. */
@@ -141,6 +151,7 @@ export const handleImportValidate: JobHandler = async (tx, job, context) => {
         headerOf: headerOfFields(batch.mapping),
         limits: context.services.limits,
         now: context.clock.now(),
+        scope: scopeOf(job.payload.scope),
       },
       staged,
     );
@@ -159,10 +170,17 @@ export const handleImportValidate: JobHandler = async (tx, job, context) => {
     return { done: false };
   }
   const batchWide = (await handler.finishValidation?.(tx, batch)) ?? {};
-  const counts = { ...(await dryRunCounts(tx, batch.id)), ...batchWide };
+  const { control, ...extra } = batchWide;
+  const counts = { ...(await dryRunCounts(tx, batch.id)), ...extra };
   await tx
     .update(importBatches)
-    .set({ status: "validated", cursorRow, counts })
+    .set({
+      status: "validated",
+      cursorRow,
+      counts,
+      controlCount: control?.count ?? null,
+      controlTotalPaise: control?.totalPaise ?? null,
+    })
     .where(eq(importBatches.id, batch.id));
   return { done: true };
 };

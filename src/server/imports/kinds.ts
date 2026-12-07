@@ -34,6 +34,8 @@ export interface ValidateContext {
   headerOf: Record<string, string>;
   limits: ImportDeps["limits"];
   now: Date;
+  /** The properties the person who started the dry run may see: `all`, or their ids. */
+  scope: "all" | readonly string[];
 }
 
 export interface CommitContext {
@@ -51,7 +53,10 @@ export interface KindHandler {
    * Batch-wide checks once every row has its verdict (the plan's bed quota). May change rows;
    * returns extra counts to store (a `blockingError` refuses the commit).
    */
-  finishValidation?(tx: Transaction, batch: BatchRecord): Promise<{ blockingError?: string }>;
+  finishValidation?(
+    tx: Transaction,
+    batch: BatchRecord,
+  ): Promise<{ blockingError?: string; control?: { count: number; totalPaise: number } }>;
   /** Writes one valid row through the domain function; returns the created record's id. */
   commitRow(cc: CommitContext, row: StagedRow): Promise<string>;
 }

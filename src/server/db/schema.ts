@@ -1364,7 +1364,14 @@ export const jobs = pgTable(
 /* ===== feature 5 (billing): core tables (appended; see docs/plans/PARALLEL.md) ===== */
 // billing
 
-export const INVOICE_KIND_VALUES = ["cycle", "adhoc", "deposit", "adjustment"] as const;
+export const INVOICE_KIND_VALUES = [
+  "cycle",
+  "adhoc",
+  "deposit",
+  "adjustment",
+  // bulk-import: dues carried over from the old system
+  "opening_balance",
+] as const;
 export const INVOICE_STATUS_VALUES = ["issued", "partially_paid", "paid", "void"] as const;
 export const ADJUSTMENT_REASON_VALUES = ["manual", "stay_credit", "late_fee"] as const;
 export const INVOICE_LINE_KIND_VALUES = [
@@ -1377,6 +1384,8 @@ export const INVOICE_LINE_KIND_VALUES = [
   "concession",
   "late_fee",
   "adjustment",
+  // bulk-import
+  "opening_balance",
 ] as const;
 export const CYCLE_RUN_STATUS_VALUES = ["queued", "running", "completed", "failed"] as const;
 export const LEDGER_ACCOUNT_VALUES = [
@@ -1558,6 +1567,11 @@ export const invoices = pgTable(
     uniqueIndex("invoices_deposit_stay_key")
       .on(table.stayId)
       .where(sql`${table.kind} = 'deposit' and ${table.status} <> 'void'`),
+    // bulk-import: at most one live opening balance per resident; a void one frees the key, and
+    // a correction is a void and a new import.
+    uniqueIndex("invoices_opening_balance_key")
+      .on(table.orgId, table.residentId)
+      .where(sql`${table.kind} = 'opening_balance' and ${table.status} <> 'void'`),
     index("invoices_property_issue_idx").on(
       table.orgId,
       table.propertyId,

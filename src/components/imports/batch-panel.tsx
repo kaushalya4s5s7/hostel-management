@@ -8,6 +8,8 @@ import {
   IMPORT_STEPS,
   stepOf,
 } from "@/lib/imports/labels";
+import { formatPaise } from "@/lib/money";
+import { parseRupees } from "@/lib/imports/values";
 import type { BatchView } from "@/server/imports";
 import type { Result } from "@/server/errors";
 import { StatTile } from "@/components/layout/stat-tile";
@@ -174,7 +176,7 @@ export function BatchPanel({
         <MappingForm
           batch={batch}
           pending={pending}
-          onSave={(mapping) => run(actions.setMapping, { mapping })}
+          onSave={(mapping, settings) => run(actions.setMapping, { mapping, ...settings })}
         />
       ) : null}
 
@@ -190,22 +192,34 @@ export function BatchPanel({
       ) : null}
 
       {batch.status === "validated" && !readOnly ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            disabled={pending || (counts?.valid ?? 0) + (counts?.duplicate ?? 0) === 0}
-            onClick={() => run(actions.commit, {})}
-          >
-            Import {counts?.valid ?? 0} ready {(counts?.valid ?? 0) === 1 ? "row" : "rows"}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={pending}
-            onClick={() => run(actions.runDryRun, {})}
-          >
-            Run the dry run again
-          </Button>
+        <div className="flex flex-col gap-6">
+          {batch.kind === "opening_balances" ? (
+            <ConfirmTotals
+              batch={batch}
+              pending={pending}
+              onConfirm={(confirm) => run(actions.commit, { confirm })}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                disabled={pending || (counts?.valid ?? 0) + (counts?.duplicate ?? 0) === 0}
+                onClick={() => run(actions.commit, {})}
+              >
+                Import {counts?.valid ?? 0} ready {(counts?.valid ?? 0) === 1 ? "row" : "rows"}
+              </Button>
+            </div>
+          )}
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => run(actions.runDryRun, {})}
+            >
+              Run the dry run again
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -228,16 +242,23 @@ function MappingForm({
 }: {
   batch: BatchView;
   pending: boolean;
-  onSave: (mapping: Record<string, string>) => void;
+  onSave: (
+    mapping: Record<string, string>,
+    settings: { cutoverDate?: string; source?: string; note?: string },
+  ) => void;
 }) {
   const id = useId();
   const [mapping, setMapping] = useState<Record<string, string>>(batch.mapping);
+  const [cutoverDate, setCutoverDate] = useState(batch.cutoverDate ?? "");
+  const [source, setSource] = useState(batch.source ?? "");
+  const [note, setNote] = useState(batch.note ?? "");
+  const money = batch.kind === "opening_balances";
   return (
     <form
       className="flex max-w-2xl flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(mapping);
+        onSave(mapping, money ? { cutoverDate, source, note } : {});
       }}
     >
       <h3 className="font-heading text-lg font-semibold">Match the columns of your file</h3>
@@ -264,8 +285,128 @@ function MappingForm({
           </select>
         </div>
       ))}
+      {money ? (
+        <fieldset className="flex flex-col gap-5">
+          <legend className="font-heading text-lg font-semibold">
+            Where do these figures come from?
+          </legend>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-cutover`}>Figures are as of (cutover date)</Label>
+            <input
+              id={`${id}-cutover`}
+              type="date"
+              required
+              value={cutoverDate}
+              disabled={pending}
+              onChange={(event) => setCutoverDate(event.target.value)}
+              className={SELECT_CLASS}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-source`}>Source (at most 120 characters)</Label>
+            <input
+              id={`${id}-source`}
+              required
+              maxLength={120}
+              value={source}
+              disabled={pending}
+              onChange={(event) => setSource(event.target.value)}
+              className={SELECT_CLASS}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-note`}>Note (at most 500 characters)</Label>
+            <textarea
+              id={`${id}-note`}
+              required
+              maxLength={500}
+              rows={3}
+              value={note}
+              disabled={pending}
+              onChange={(event) => setNote(event.target.value)}
+              className="min-h-24 w-full rounded-xl border border-input bg-card px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 md:text-sm"
+            />
+          </div>
+        </fieldset>
+      ) : null}
       <Button type="submit" variant="secondary" disabled={pending} className="self-start">
         Save the mapping
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * The control totals of an opening-balances import: the person types the count and total from
+ * the old system next to the dry run's, and the commit refuses figures that differ.
+ */
+function ConfirmTotals({
+  batch,
+  pending,
+  onConfirm,
+}: {
+  batch: BatchView;
+  pending: boolean;
+  onConfirm: (confirm: { count: number; totalPaise: number }) => void;
+}) {
+  const id = useId();
+  const [count, setCount] = useState("");
+  const [total, setTotal] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <form
+      className="flex max-w-xl flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const paise = parseRupees(total);
+        if (!/^\d+$/.test(count.trim()) || paise === null || paise < 0) {
+          return setProblem("Enter the count as a whole number and the total in rupees.");
+        }
+        setProblem(null);
+        onConfirm({ count: Number(count.trim()), totalPaise: paise });
+      }}
+    >
+      <h3 className="font-heading text-lg font-semibold">Confirm the totals</h3>
+      <p className="text-sm text-muted-foreground">
+        The dry run found {batch.controlCount ?? 0} balances adding up to{" "}
+        {formatPaise(batch.controlTotalPaise ?? 0)}. Enter the count and total from the old system.
+        They must match before anything is saved.
+      </p>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-count`}>Number of balances in the old system</Label>
+        <input
+          id={`${id}-count`}
+          inputMode="numeric"
+          value={count}
+          disabled={pending}
+          aria-invalid={problem ? true : undefined}
+          onChange={(event) => setCount(event.target.value)}
+          className={SELECT_CLASS}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-total`}>Total due in the old system (₹)</Label>
+        <input
+          id={`${id}-total`}
+          inputMode="decimal"
+          value={total}
+          disabled={pending}
+          aria-invalid={problem ? true : undefined}
+          onChange={(event) => setTotal(event.target.value)}
+          className={SELECT_CLASS}
+        />
+      </div>
+      {problem ? (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      ) : null}
+      <Button
+        type="submit"
+        disabled={pending || (batch.controlCount ?? 0) === 0}
+        className="self-start"
+      >
+        Import the balances
       </Button>
     </form>
   );

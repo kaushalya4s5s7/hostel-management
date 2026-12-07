@@ -161,10 +161,50 @@ export const INVENTORY_FIELDS: readonly FieldSpec[] = [
   },
 ];
 
+export const OPENING_BALANCE_FIELDS: readonly FieldSpec[] = [
+  {
+    key: "residentPhone",
+    header: "Resident phone",
+    required: true,
+    format:
+      "The phone number the resident is registered with. Leave it empty to find them by email.",
+    example: "98765 43210",
+  },
+  {
+    key: "residentEmail",
+    header: "Resident email",
+    required: false,
+    format: "Used only when the phone is empty",
+    example: "asha@example.com",
+  },
+  {
+    key: "amountDue",
+    header: "Amount due",
+    required: true,
+    format: "Rupees, up to 2 decimals, more than 0",
+    example: "4500.50",
+  },
+  {
+    key: "dueDate",
+    header: "Due date",
+    required: false,
+    format: "YYYY-MM-DD or DD/MM/YYYY. Empty means the cutover date.",
+    example: "2027-01-10",
+  },
+  {
+    key: "note",
+    header: "Note",
+    required: false,
+    format: "Text, up to 200 characters. Shown on the invoice.",
+    example: "Rent for December",
+  },
+];
+
 /** The field table of a kind; later tickets add the other kinds. */
 export const FIELD_TABLES: Partial<Record<ImportKind, readonly FieldSpec[]>> = {
   residents: RESIDENT_FIELDS,
   inventory: INVENTORY_FIELDS,
+  opening_balances: OPENING_BALANCE_FIELDS,
 };
 
 export function fieldsOf(kind: ImportKind): readonly FieldSpec[] {

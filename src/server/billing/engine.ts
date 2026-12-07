@@ -303,7 +303,7 @@ export interface NewInvoice {
   residentId: string;
   resident: { name: string; phone: string };
   stayId: string | null;
-  kind: "cycle" | "adhoc" | "deposit" | "adjustment";
+  kind: "cycle" | "adhoc" | "deposit" | "adjustment" | "opening_balance";
   periodStart: string | null;
   issueDate: string;
   dueDate: string;
@@ -317,7 +317,13 @@ export interface NewInvoice {
   /** Correlation id of the audit row: a job id, or the request's when null. */
   requestId?: string | null;
   idempotencyKey?: string | null;
-  ledgerType: "charge" | "deposit" | "adjustment";
+  ledgerType: "charge" | "deposit" | "adjustment" | "opening_balance";
+  /** The ledger transaction's memo (default: the invoice number); opening balances carry their provenance. */
+  memo?: string;
+  /** For an opening balance: where the figure comes from (stored in the snapshot). */
+  provenance?: InvoiceSnapshot["provenance"];
+  /** Merged into the audit row's `after` (an import batch id). */
+  auditExtra?: Record<string, unknown>;
   auditAction:
     "invoice.issued" | "invoice.adjusted" | "invoice.credited" | "invoice.late_fee_added";
   auditReason?: string | null;
@@ -375,6 +381,7 @@ export async function issueInvoice(tx: Transaction, input: NewInvoice): Promise<
     totalPaise: total,
     lateFee,
     adjusts: input.adjusts ?? null,
+    ...(input.provenance ? { provenance: input.provenance } : {}),
   };
   const [row] = await tx
     .insert(invoices)
@@ -422,7 +429,7 @@ export async function issueInvoice(tx: Transaction, input: NewInvoice): Promise<
     residentId: input.residentId,
     type: input.ledgerType,
     source: { type: "invoice", id: row!.id },
-    memo: number,
+    memo: input.memo ?? number,
     createdBy: input.actor?.userId ?? null,
     entries: invoicePosting(input.lines),
   });
@@ -442,6 +449,7 @@ export async function issueInvoice(tx: Transaction, input: NewInvoice): Promise<
         totalPaise: total,
         cycleRunId: input.cycleRunId ?? null,
         adjustsInvoiceId: input.adjusts?.invoiceId ?? null,
+        ...input.auditExtra,
       },
       requestId: input.requestId ?? undefined,
     });

@@ -187,7 +187,10 @@ describe("templates (AC1)", () => {
   // AC1
   it("answers an accountant 404 for the residents template, and every other caller the same 404", async () => {
     state.userId = staff.accountant!;
+    expect((await template("opening_balances", "csv")).status).toBe(200);
+    expect((await template("opening_balances", "xlsx")).status).toBe(200);
     expect((await template("residents", "csv")).status).toBe(404);
+    expect((await template("inventory", "xlsx")).status).toBe(404);
     for (const role of ["warden", "maintenance", "resident"]) {
       state.userId = staff[role]!;
       expect([role, (await template("residents", "csv")).status]).toEqual([role, 404]);

@@ -18,7 +18,8 @@ export type LineKind =
   | "discount"
   | "concession"
   | "late_fee"
-  | "adjustment";
+  | "adjustment"
+  | "opening_balance";
 export type ChargeKind = "fee" | "extra" | "discount" | "concession";
 
 export interface PlannedLine {

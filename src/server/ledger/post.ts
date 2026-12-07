@@ -128,6 +128,7 @@ export function invoicePosting(lines: readonly PostingLine[]): LedgerEntryInput[
     switch (line.kind) {
       case "rent":
       case "proration":
+      case "opening_balance":
       case "discount":
       case "concession":
         rent += line.amountPaise;

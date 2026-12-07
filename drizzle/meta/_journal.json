@@ -358,6 +358,13 @@
       "when": 1796630903132,
       "tag": "0075_bulk_import_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796633975961,
+      "tag": "0076_bulk_import_opening_balances",
+      "breakpoints": true
     }
   ]
 }

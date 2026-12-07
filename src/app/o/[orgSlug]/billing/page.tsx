@@ -98,7 +98,9 @@ export default async function BillingPage({
         periodStart: /^\d{4}-\d{2}-\d{2}$/.test(text(query.period))
           ? text(query.period)
           : undefined,
-        kind: ["cycle", "adhoc", "deposit", "adjustment"].includes(text(query.kind))
+        kind: ["cycle", "adhoc", "deposit", "adjustment", "opening_balance"].includes(
+          text(query.kind),
+        )
           ? (text(query.kind) as "cycle")
           : undefined,
         status: ["issued", "partially_paid", "paid", "void"].includes(text(query.status))

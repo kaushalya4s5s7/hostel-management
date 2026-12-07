@@ -16,7 +16,7 @@ export interface SnapshotLine {
 export interface InvoiceSnapshot {
   version: 1;
   number: string;
-  kind: "cycle" | "adhoc" | "deposit" | "adjustment";
+  kind: "cycle" | "adhoc" | "deposit" | "adjustment" | "opening_balance";
   organization: { name: string };
   property: { name: string; address: string };
   /** The phone is masked to its last 4 digits; an ID number is never stored (N6). */
@@ -30,6 +30,14 @@ export interface InvoiceSnapshot {
   totalPaise: number;
   /** The late-fee policy at issue; null when there is none. */
   lateFee: { amountPaise: number; graceDays: number; appliesFrom: string } | null;
+  /** For an opening balance: where the figure comes from (bulk import, F5.4). */
+  provenance?: {
+    source: string;
+    batchNote: string;
+    rowNote: string | null;
+    cutoverDate: string;
+    batchId: string;
+  };
   /** For an adjustment: the invoice it corrects and why. */
   adjusts: {
     invoiceId: string;
