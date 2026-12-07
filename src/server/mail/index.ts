@@ -11,6 +11,8 @@ export {
   residentInvitationMail,
   resetCodeMail,
   staffInvitationMail,
+  // feature 8 (maintenance)
+  ticketEmergencyMail,
   verificationCodeMail,
 } from "./templates";
 export type { CapturedMail } from "./capture";

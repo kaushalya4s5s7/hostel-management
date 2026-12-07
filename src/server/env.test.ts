@@ -93,6 +93,8 @@ describe("parseEnv", () => {
       STORAGE_BACKEND: "local",
       AWS_REGION: "ap-south-1",
       MAX_UPLOAD_BYTES: 5242880,
+      TICKET_MAX_PHOTOS: 3,
+      TICKET_REOPEN_DAYS: 7,
     });
   });
 

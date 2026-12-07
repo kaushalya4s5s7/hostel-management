@@ -186,3 +186,12 @@ export async function getPlatformPageCtx(): Promise<PlatformCtx> {
       redirect(mfaSetupPath(path));
   }
 }
+
+// feature 8 (maintenance)
+/**
+ * The resident portal's context for a server action or route handler (the photo route serves
+ * residents too): failures become AppErrors, like `getCtx`.
+ */
+export async function getPortalRouteCtx(): Promise<Ctx> {
+  return ctxOrThrow(await portalCtx());
+}

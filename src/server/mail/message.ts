@@ -6,6 +6,8 @@ export const MAIL_KINDS = [
   // --- track A (residents) ---
   "resident_invitation",
   // --- end track A ---
+  // feature 8 (maintenance)
+  "ticket_emergency",
 ] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 

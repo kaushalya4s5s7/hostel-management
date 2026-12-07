@@ -57,6 +57,10 @@ const ERROR_STATUS = {
   BACKDATE_NOT_ALLOWED: 403,
   EFFECTIVE_DATE_INVALID: 409,
   // --- end feature 4 (allocation) ---
+  // feature 8 (maintenance)
+  ASSIGNEE_NOT_ELIGIBLE: 409,
+  RESIDENT_NO_PROPERTY: 409,
+  TOO_MANY_PHOTOS: 409,
   INTERNAL: 500,
 } as const;
 

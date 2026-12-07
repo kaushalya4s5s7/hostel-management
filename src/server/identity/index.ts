@@ -32,6 +32,8 @@ export {
   getSessionUser,
 } from "./get-ctx";
 export type { Ctx } from "./ctx";
+// feature 8 (maintenance)
+export { getPortalRouteCtx } from "./get-ctx";
 export { getPlatformCtx, getPlatformPageCtx } from "./get-ctx";
 export { authorizePlatform, platformActorRole, type PlatformCtx } from "./platform";
 export { platformAllows, SUPPORT_VIEW_PERMISSIONS } from "./permissions";

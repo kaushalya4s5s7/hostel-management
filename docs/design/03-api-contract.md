@@ -128,10 +128,14 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
 | `recordExpense` ✱ | `expense.manage` | propertyId, categoryId, vendor, amountPaise, spentOn, receiptDocumentId? | — |
-| `createTicket` | resident self or `ticket.manage` | category, title, description, priority, photoIds[] | — (emergency → immediate notification to admins/wardens) |
-| `assignTicket`, `updateTicketStatus` | `ticket.manage` / assignee | ticketId, assignee / status, note | `INVALID_TRANSITION` |
-| `confirmResolution`, `reopenTicket` | resident self (own ticket) | ticketId, note | `INVALID_TRANSITION` |
-| `createTask`, `updateTask` | `task.manage` / assignee | … | — |
+| `createTicket` ✱ | resident self or `ticket.manage` (maintenance: self-assigned) | propertyId, roomId?, bedId?, residentId?, category, priority, title, description, locationNote?, `idempotencyKey` (maintenance feature: `photoIds[]` is replaced by the two-step photo flow below, because a file needs its ticket as owner; a resident's property is their profile's) | `RESIDENT_NO_PROPERTY` (409, "Ask the office to add your property first."), `VALIDATION_FAILED` (room not of the property, bed not of the room), `INVALID_TRANSITION` (archived property), `ORG_READ_ONLY` (also for a resident); emergency → `emergency_routed` event in the transaction, one mail (`ticket_emergency`) per distinct owner/admin/warden of the property plus the assignee after commit |
+| `assignTicket` | `ticket.manage` (triage roles) | ticketId, assigneeMembershipId, fromStatus | `ASSIGNEE_NOT_ELIGIBLE` (409; an active maintenance or warden member whose scope covers the property), `INVALID_TRANSITION` (stale `fromStatus`: "This ticket changed meanwhile") |
+| `setTicketPriority` | `ticket.manage` (triage roles) | ticketId, priority | `INVALID_TRANSITION` (closed); raising to `emergency` routes it |
+| `updateTicketStatus` | `ticket.manage` (assignee or triage roles) | ticketId, fromStatus, `start` / `resolve` + note (required, 1–1,000 characters) | `INVALID_TRANSITION` |
+| `closeTicket` | `ticket.manage` (triage roles) | ticketId, fromStatus, reason (duplicate / not_reproducible / withdrawn; required unless resolved), note? | `INVALID_TRANSITION`, `VALIDATION_FAILED` |
+| `confirmResolution`, `reopenTicket` | resident self (own ticket); `reopenTicket` also triage roles | ticketId, fromStatus, note / reason | `INVALID_TRANSITION` (reopen only within `TICKET_REOPEN_DAYS` of `resolved_at` / `closed_at`) |
+| `requestTicketPhotoUpload`, `confirmTicketPhotoUpload` | `ticket.manage` (the raiser, the linked resident, the assignee, triage roles) | ticketId, fileName, contentType, sizeBytes / documentId | `FILE_TYPE_NOT_ALLOWED` (JPEG/PNG/WebP only), `FILE_TOO_LARGE`, `TOO_MANY_PHOTOS` (409, `TICKET_MAX_PHOTOS`), `UPLOAD_MISSING`, `UPLOAD_MISMATCH`, `INVALID_TRANSITION` (closed ticket); confirm is idempotent |
+| `createTask` ✱, `updateTask` | `task.manage` (triage roles) / assignee marks `done` | propertyId, title, details?, assigneeMembershipId, dueOn, ticketId?, `idempotencyKey` / taskId, `done` / `cancel` / `edit` | `ASSIGNEE_NOT_ELIGIBLE`, `VALIDATION_FAILED` (ticket of another property), `INVALID_TRANSITION`, `FORBIDDEN` (the assignee may only mark done) |
 | `publishAnnouncement` | `announcement.publish` | propertyIds[], roles[], title, body, publishAt | — |
 | `setNotificationPreference` | self | kind, channel, enabled | `CANNOT_DISABLE_ESSENTIAL` |
 | `markNotificationsRead` | self | ids[] | — |
@@ -165,6 +169,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
 | `POST /api/webhooks/payments/:provider` | provider signature | Payment events | 200 (processed or duplicate), 400 (malformed), 401 (bad signature) |
 | `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` | Process jobs for ≤ 40 s | 200 `{"processed":n,"remaining":m}`, 401 |
+| `GET /api/ticket-photos/:documentId?org=<slug>` | session + `authorize(ticket.view)` on the owning ticket (staff, or a resident through the portal context) | 302 to a 60 s presigned S3 URL (attachment, nosniff) | 302; 404 for anything unauthorised: signed out, without `org`, another organisation, another resident's ticket, an unassigned maintenance member, a pending upload; `/api/documents/:id` never serves a ticket photo |
 | `GET /api/documents/:documentId?org=<slug>` | session + `authorize()` (ID proofs need `document.identity.view`) | 302 to a 60 s presigned S3 URL (attachment); the organisation comes from `org` because a person may belong to several; viewing an ID proof is audited `document.viewed` | 302; 404 for anything unauthorised, another organisation's, signed out or without `org` |
 | `POST /api/dev-storage/upload`, `GET /api/dev-storage/download` | signed expiring token | **[added]** The local storage backend's stand-in for presigned POST/GET (development and test) | 204 / file; 404 in production |
 | `GET /api/exports/:exportId` | session + `authorize()` | 302 to a presigned URL when the export job is done | 302, 202 `{"status":"pending"}`, 404 |
@@ -202,6 +207,8 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `import.manage` | ● | ● | — | ● (balances) | — | — |
 | `audit.view` (activity) | ● | ● | — | — | — | — |
 | `support.open` (plan & usage, support cases; allowed while read-only) | ● | ● | — | — | — | — |
+| `ticket.view` (tickets, their photos and timeline; read) | ● | ● | ● | — | ◐ (assigned) | ◐ (own) |
+| `task.view` (read) | ● | ● | ● | — | ◐ (assigned) | — |
 
 Platform roles are outside org scope: `platform_admin` → `platform.manage`, `support.case`;
 `support_operator` → `support.case`, plus org data **only** through an active, unexpired
@@ -233,6 +240,7 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` | 400 | Upload type outside PDF/JPEG/PNG/WebP, or over `MAX_UPLOAD_BYTES` (residents) |
 | `UPLOAD_MISSING`, `NO_CONTACT` | 409 | The uploaded object isn't in storage; a resident has no email to invite |
 | `UPLOAD_MISMATCH` | 422 | The file's first bytes don't match its declared type |
+| `ASSIGNEE_NOT_ELIGIBLE`, `RESIDENT_NO_PROPERTY`, `TOO_MANY_PHOTOS` | 409 | The assignee is revoked, not maintenance/warden (task: not owner/admin/warden/maintenance) or not in scope of the property; a resident's profile has no preferred property; a ticket already has `TICKET_MAX_PHOTOS` photos (maintenance) |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
 | `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |

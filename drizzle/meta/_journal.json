@@ -183,6 +183,41 @@
       "when": 1796616726388,
       "tag": "0025_allocation_stays_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796616926305,
+      "tag": "0026_maintenance_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796616942929,
+      "tag": "0027_maintenance_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796617568265,
+      "tag": "0028_maintenance_documents_ticket",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796617907156,
+      "tag": "0029_maintenance_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796617913459,
+      "tag": "0030_maintenance_tasks_rls",
+      "breakpoints": true
     }
   ]
 }

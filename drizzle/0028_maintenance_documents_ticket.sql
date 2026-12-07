@@ -1,0 +1,2 @@
+ALTER TABLE "documents" DROP CONSTRAINT "documents_owner_type_valid";--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_owner_type_valid" CHECK ("documents"."owner_type" in ('resident', 'ticket'));

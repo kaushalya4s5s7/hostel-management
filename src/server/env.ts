@@ -83,6 +83,10 @@ const schema = z
     // Largest accepted upload (5 MB: below the 6 MB platform limit, doc 02).
     MAX_UPLOAD_BYTES: positiveInt.default(5_242_880),
     // --- end track A ---
+    // feature 8 (maintenance): photos per ticket, and how long after resolve/close a ticket can
+    // be reopened.
+    TICKET_MAX_PHOTOS: positiveInt.default(3),
+    TICKET_REOPEN_DAYS: positiveInt.default(7),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])

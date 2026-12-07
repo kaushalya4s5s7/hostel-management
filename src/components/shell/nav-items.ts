@@ -2,7 +2,17 @@ import type { Permission } from "@/server/identity";
 
 /** Icon names, mapped to lucide icons by the client components (components can't cross). */
 export type NavIcon =
-  "overview" | "properties" | "residents" | "staff" | "activity" | "security" | "home" | "profile";
+  | "overview"
+  | "properties"
+  | "residents"
+  | "staff"
+  | "activity"
+  | "security"
+  | "home"
+  | "profile"
+  // feature 8 (maintenance)
+  | "maintenance"
+  | "complaints";
 
 export interface NavItem {
   label: string;
@@ -52,6 +62,14 @@ const SECTIONS: readonly Section[] = [
     inOrg: true,
     permission: "audit.view",
   },
+  // feature 8 (maintenance)
+  {
+    label: "Maintenance",
+    icon: "maintenance",
+    path: "/maintenance",
+    inOrg: true,
+    permission: "ticket.view",
+  },
   {
     label: "Account security",
     icon: "security",
@@ -77,6 +95,8 @@ export function managementNav(
 /** The resident portal's bottom navigation. */
 export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Home", href: "/portal", icon: "home", exact: true },
+  // feature 8 (maintenance)
+  { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },
 ];
 

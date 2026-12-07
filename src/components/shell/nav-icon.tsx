@@ -7,6 +7,8 @@ import {
   ShieldCheck,
   UserRound,
   UsersRound,
+  Wrench,
+  MessageSquareWarning,
   type LucideIcon,
 } from "lucide-react";
 import type { NavIcon } from "./nav-items";
@@ -20,6 +22,9 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   security: ShieldCheck,
   home: House,
   profile: UserRound,
+  // feature 8 (maintenance)
+  maintenance: Wrench,
+  complaints: MessageSquareWarning,
 };
 
 /** A nav item's icon: decorative, the label always carries the meaning. */

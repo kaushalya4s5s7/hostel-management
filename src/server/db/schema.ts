@@ -776,7 +776,8 @@ export const documents = pgTable(
   (table) => [
     unique("documents_storage_key_key").on(table.storageKey),
     index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
-    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident')`),
+    // feature 8 (maintenance): ticket photos are documents owned by a ticket.
+    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident', 'ticket')`),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
     check("documents_content_type_valid", oneOf(table.contentType, DOCUMENT_CONTENT_TYPE_VALUES)),
@@ -1042,3 +1043,245 @@ export const stays = pgTable(
     ),
   ],
 );
+
+// feature 8 (maintenance)
+/* ===== feature 8: maintenance (appended; see docs/plans/PARALLEL.md) ===== */
+
+/*
+ * Tickets and their append-only timeline (doc 04 §4.2.8, spec maintenance). Tenant tables: RLS
+ * enabled + forced with `tenant_isolation` in the custom migration `maintenance_rls`, which also
+ * makes `ticket_events` append-only. The value lists repeat `src/lib/maintenance.ts`
+ * (`src/lib/maintenance.test.ts` pins them together).
+ */
+export const TICKET_CATEGORY_VALUES = [
+  "electrical",
+  "plumbing",
+  "furniture",
+  "appliance",
+  "internet",
+  "cleaning",
+  "pest_control",
+  "security",
+  "other",
+] as const;
+export const TICKET_PRIORITY_VALUES = ["low", "normal", "high", "emergency"] as const;
+export const TICKET_STATUS_VALUES = [
+  "open",
+  "assigned",
+  "in_progress",
+  "resolved",
+  "closed",
+  "reopened",
+] as const;
+export const TICKET_TEAM_VALUES = ["maintenance", "warden"] as const;
+export const TICKET_EVENT_TYPE_VALUES = [
+  "created",
+  "assigned",
+  "started",
+  "resolved",
+  "closed",
+  "reopened",
+  "priority_changed",
+  "emergency_routed",
+] as const;
+export const TASK_STATUS_VALUES = ["open", "done", "cancelled"] as const;
+
+/**
+ * A maintenance ticket (F12.1): a problem at a property, optionally a room and a bed, raised by
+ * staff or a resident. The row keeps only the current state; the history is `ticket_events`.
+ * Never deleted. `idempotency_key` makes a retried create return the first ticket.
+ */
+export const tickets = pgTable(
+  "tickets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    roomId: uuid("room_id"),
+    bedId: uuid("bed_id").references(() => beds.id),
+    residentId: uuid("resident_id"),
+    raisedByUserId: text("raised_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    raisedByRole: text("raised_by_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    category: text("category", { enum: TICKET_CATEGORY_VALUES }).notNull(),
+    priority: text("priority", { enum: TICKET_PRIORITY_VALUES }).notNull().default("normal"),
+    status: text("status", { enum: TICKET_STATUS_VALUES }).notNull().default("open"),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    locationNote: text("location_note"),
+    assigneeMembershipId: uuid("assignee_membership_id"),
+    // The assignee's role at assignment: the responsible team (spec Decisions).
+    team: text("team", { enum: TICKET_TEAM_VALUES }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "tickets_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    // The room belongs to the ticket's property.
+    foreignKey({
+      name: "tickets_room_fk",
+      columns: [table.roomId, table.propertyId],
+      foreignColumns: [rooms.id, rooms.propertyId],
+    }),
+    foreignKey({
+      name: "tickets_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    foreignKey({
+      name: "tickets_assignee_fk",
+      columns: [table.assigneeMembershipId, table.orgId],
+      foreignColumns: [memberships.id, memberships.orgId],
+    }),
+    unique("tickets_id_org_key").on(table.id, table.orgId),
+    // Target of a task's foreign key: a task and its ticket are in the same property.
+    unique("tickets_id_property_key").on(table.id, table.propertyId),
+    unique("tickets_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    // doc 04 §4.3: the queue, and the maintenance member's work list (F14 AC).
+    index("tickets_queue_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.status,
+      table.priority,
+      table.createdAt.desc(),
+    ),
+    index("tickets_assignee_idx").on(table.orgId, table.assigneeMembershipId, table.status),
+    index("tickets_resident_idx").on(table.orgId, table.residentId),
+    check("tickets_category_valid", oneOf(table.category, TICKET_CATEGORY_VALUES)),
+    check("tickets_priority_valid", oneOf(table.priority, TICKET_PRIORITY_VALUES)),
+    check("tickets_status_valid", oneOf(table.status, TICKET_STATUS_VALUES)),
+    check(
+      "tickets_team_valid",
+      sql`${table.team} is null or ${oneOf(table.team, TICKET_TEAM_VALUES)}`,
+    ),
+    check("tickets_raised_by_role_valid", oneOf(table.raisedByRole, ORG_ROLE_VALUES)),
+    check("tickets_title_length", sql`length(btrim(${table.title})) between 1 and 120`),
+    check(
+      "tickets_description_length",
+      sql`length(btrim(${table.description})) between 1 and 2000`,
+    ),
+    check(
+      "tickets_location_note_length",
+      sql`${table.locationNote} is null or length(${table.locationNote}) <= 200`,
+    ),
+    // A bed needs its room, and an assignee needs a team.
+    check("tickets_bed_has_room", sql`${table.bedId} is null or ${table.roomId} is not null`),
+    check(
+      "tickets_team_with_assignee",
+      sql`(${table.assigneeMembershipId} is null) = (${table.team} is null)`,
+    ),
+  ],
+);
+
+/**
+ * One entry of a ticket's timeline: append-only (the custom migration `maintenance_rls` takes
+ * UPDATE, DELETE and TRUNCATE from `app_rw` and adds a trigger), so closure history can't be
+ * changed (F12.2). `note` is shown to the resident the ticket concerns.
+ */
+export const ticketEvents = pgTable(
+  "ticket_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    ticketId: uuid("ticket_id").notNull(),
+    type: text("type", { enum: TICKET_EVENT_TYPE_VALUES }).notNull(),
+    fromStatus: text("from_status", { enum: TICKET_STATUS_VALUES }),
+    toStatus: text("to_status", { enum: TICKET_STATUS_VALUES }),
+    note: text("note"),
+    actorUserId: text("actor_user_id").references(() => user.id),
+    actorRole: text("actor_role", { enum: ORG_ROLE_VALUES }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "ticket_events_ticket_fk",
+      columns: [table.ticketId, table.orgId],
+      foreignColumns: [tickets.id, tickets.orgId],
+    }),
+    index("ticket_events_ticket_idx").on(table.ticketId, table.id),
+    check("ticket_events_type_valid", oneOf(table.type, TICKET_EVENT_TYPE_VALUES)),
+    check(
+      "ticket_events_from_status_valid",
+      sql`${table.fromStatus} is null or ${oneOf(table.fromStatus, TICKET_STATUS_VALUES)}`,
+    ),
+    check(
+      "ticket_events_to_status_valid",
+      sql`${table.toStatus} is null or ${oneOf(table.toStatus, TICKET_STATUS_VALUES)}`,
+    ),
+  ],
+);
+
+/**
+ * A unit of staff work (F14.1), optionally linked to a ticket of the same property, assigned to
+ * a membership whose scope covers the property. `due_on` is a calendar date in the property's
+ * time zone; overdue is computed from the Clock, never stored. Never deleted: `cancelled` and
+ * `done` keep the row. `idempotency_key` makes a retried create return the first task.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    title: text("title").notNull(),
+    details: text("details"),
+    assigneeMembershipId: uuid("assignee_membership_id").notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    status: text("status", { enum: TASK_STATUS_VALUES }).notNull().default("open"),
+    ticketId: uuid("ticket_id"),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "tasks_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "tasks_assignee_fk",
+      columns: [table.assigneeMembershipId, table.orgId],
+      foreignColumns: [memberships.id, memberships.orgId],
+    }),
+    // The ticket belongs to the task's property (and so to its organisation).
+    foreignKey({
+      name: "tasks_ticket_fk",
+      columns: [table.ticketId, table.propertyId],
+      foreignColumns: [tickets.id, tickets.propertyId],
+    }),
+    unique("tasks_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("tasks_assignee_idx").on(
+      table.orgId,
+      table.assigneeMembershipId,
+      table.status,
+      table.dueOn,
+    ),
+    index("tasks_property_idx").on(table.orgId, table.propertyId, table.status, table.dueOn),
+    check("tasks_status_valid", oneOf(table.status, TASK_STATUS_VALUES)),
+    check("tasks_title_length", sql`length(btrim(${table.title})) between 1 and 120`),
+    check(
+      "tasks_details_length",
+      sql`${table.details} is null or length(${table.details}) <= 1000`,
+    ),
+  ],
+);
+/* ===== end feature 8 (maintenance) ===== */

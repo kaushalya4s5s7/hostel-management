@@ -28,6 +28,9 @@ describe("permission classification (AC5)", () => {
         "report.export",
         "audit.view",
         "support.open",
+        // feature 8 (maintenance): tickets and tasks stay visible on a lapsed plan
+        "ticket.view",
+        "task.view",
       ].sort(),
     );
   });

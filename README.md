@@ -29,6 +29,10 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   effective date, reason and rate. Two exclusion constraints in Postgres give one winner under
   any race; the board shows Reserved and Occupied; the resident's page lists every stay and
   hold, and the portal home shows their own bed.
+- **Maintenance** (maintenance): tickets raised by staff or by residents from the portal, a queue
+  (emergency first) with assignment and responsible team, a status timeline with close and
+  reopen, append-only history, JPEG/PNG/WebP photos, emergency email to the property's managers,
+  staff tasks with "My work" for maintenance, and demo tickets and tasks.
 - **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -126,7 +130,9 @@ never in the repository.
 | `GRACE_DAYS` | `7` | Days after a trial or paid period ends before the organisation becomes read-only |
 | `SUPPORT_ACCESS_MAX_HOURS` | `72` | Longest a support access grant may last |
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
-| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals and four checked-in stays, once) |
+| `TICKET_MAX_PHOTOS` | `3` | Most photos on one maintenance ticket (maintenance) |
+| `TICKET_REOPEN_DAYS` | `7` | Days after a ticket is resolved or closed during which it can be reopened (maintenance) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

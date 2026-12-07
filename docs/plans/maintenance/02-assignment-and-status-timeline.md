@@ -2,7 +2,7 @@
 type: ticket
 id: maintenance-02
 feature: maintenance
-status: ready-for-agent
+status: resolved
 spec: docs/specs/maintenance.md
 depends_on: [maintenance-01]
 acs: [AC2, AC4, AC5, AC6, AC7, AC8]
