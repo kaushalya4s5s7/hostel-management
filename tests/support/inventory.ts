@@ -33,7 +33,7 @@ const config = {
   MFA_MAX_FAILURES: 10,
   MFA_LOCKOUT_MINUTES: 15,
 };
-const auth = createAuth({
+export const auth = createAuth({
   database,
   config,
   sendCode: async () => {},

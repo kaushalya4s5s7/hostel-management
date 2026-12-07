@@ -7,6 +7,7 @@ import { recordAudit } from "../audit/record";
 import type { Database } from "../db/client";
 import { account, memberships, organizations, platformRoles, twoFactor, user } from "../db/schema";
 import { withTenant, withUser, type Transaction } from "../db/tenant";
+import { ensureDemoSubscription } from "../subscriptions/service";
 
 /**
  * The demo organisation (ADR-017, ADR-021, spec "Demo", AC18): "Demo Hostels" (`is_demo`) with
@@ -225,6 +226,9 @@ export async function seedDemo(
           after: { name: site.name, slug: site.slug, demo: true },
         });
       }
+
+      // F17.1: the demo organisation is active on Business, whatever a visitor did to it.
+      await ensureDemoSubscription(tx, orgId);
 
       const accounts: DemoSeedResult["accounts"] = [];
       for (const role of DEMO_ROLES) {

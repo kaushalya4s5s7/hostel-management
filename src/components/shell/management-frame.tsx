@@ -21,6 +21,10 @@ interface Props {
   roleLabel: string;
   items: readonly NavItem[];
   user: { name: string; email: string };
+  /** Organisation links for the user menu (Plan and usage, Help). */
+  menuLinks?: readonly { label: string; href: string }[];
+  /** A status banner (subscription, support access) shown above the page. */
+  banner?: ReactNode;
   /** The user's roles in this organisation; with several, the role line is a switcher. */
   roles: {
     orgSlug: string;
@@ -43,6 +47,8 @@ export function ManagementFrame({
   roleLabel,
   items,
   user,
+  menuLinks,
+  banner,
   roles,
   children,
 }: Props) {
@@ -99,7 +105,7 @@ export function ManagementFrame({
             </p>
           )}
         </div>
-        <UserMenu name={user.name} email={user.email} />
+        <UserMenu name={user.name} email={user.email} links={menuLinks} />
       </header>
 
       <aside
@@ -147,6 +153,7 @@ export function ManagementFrame({
         className="row-start-3 min-w-0 outline-none md:col-start-2 md:row-start-2"
       >
         {isDemo ? <DemoBanner className="border-b sm:px-6 md:px-8" /> : null}
+        {banner}
         <div className="px-4 py-8 sm:px-6 md:px-8 md:py-10">{children}</div>
       </main>
     </div>

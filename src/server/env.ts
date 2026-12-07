@@ -64,6 +64,11 @@ const schema = z
     // Invitation acceptance attempts per client address and window (stored in the database).
     INVITE_ACCEPT_MAX_ATTEMPTS: positiveInt.default(10),
     INVITE_ACCEPT_WINDOW_MINUTES: positiveInt.default(15),
+    // subscriptions-and-support (F17): trial length, grace after a trial or period ends, and the
+    // longest a support access grant may last.
+    TRIAL_DAYS: positiveInt.default(14),
+    GRACE_DAYS: positiveInt.default(7),
+    SUPPORT_ACCESS_MAX_HOURS: positiveInt.default(72),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])

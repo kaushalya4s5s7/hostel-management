@@ -621,3 +621,60 @@ export const beds = pgTable(
     check("beds_condition_valid", oneOf(table.condition, BED_CONDITION_VALUES)),
   ],
 );
+
+/* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
+
+export const SUBSCRIPTION_STATUS_VALUES = ["trialing", "active", "read_only", "closed"] as const;
+
+/**
+ * The seeded plans (PRD §12; doc 04 §4.2.9, F17.1). Global, like `platform_roles`: no `org_id`,
+ * no RLS; `app_rw` may only SELECT (custom migration). Amounts are indicative hypotheses.
+ */
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    maxBeds: integer("max_beds").notNull(),
+    maxProperties: integer("max_properties").notNull(),
+    indicativePricePaise: integer("indicative_price_paise").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (table) => [
+    check("plans_limits_valid", sql`${table.maxBeds} > 0 and ${table.maxProperties} > 0`),
+    check("plans_price_valid", sql`${table.indicativePricePaise} >= 0`),
+  ],
+);
+
+/**
+ * One subscription per organisation (F17.1). The row stores the plan and its dates; the status
+ * a person sees (grace, read-only) is computed from the Clock (`effectiveStatus`), so no job
+ * is needed. `status` is the stored base: grace is never stored.
+ */
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id),
+    status: text("status", { enum: SUBSCRIPTION_STATUS_VALUES }).notNull(),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    /** Null while `active` means no end date (the demo organisation). */
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("subscriptions_org_key").on(table.orgId),
+    check("subscriptions_status_valid", oneOf(table.status, SUBSCRIPTION_STATUS_VALUES)),
+    check(
+      "subscriptions_trial_has_end",
+      sql`${table.status} <> 'trialing' or ${table.trialEndsAt} is not null`,
+    ),
+  ],
+);

@@ -7,9 +7,13 @@ import {
   signUpOwner,
   signUpOwnerSchema,
 } from "@/server/identity";
+import { trialDaysSetting } from "@/server/subscriptions";
 
 const run = action(signUpOwnerSchema, async (input) => {
-  const { email } = await signUpOwner(input, { clientIp: await requestClientIp() });
+  const { email } = await signUpOwner(input, {
+    clientIp: await requestClientIp(),
+    trialDays: trialDaysSetting(),
+  });
   await rememberPendingVerification(email);
   return { email };
 });

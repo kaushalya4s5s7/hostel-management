@@ -50,6 +50,7 @@ export const PERMISSIONS = [
   "announcement.publish",
   "import.manage",
   "audit.view",
+  "support.open",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -105,6 +106,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, Readonly<Row>>> = {
   "announcement.publish": row(A, A, A, N, N, N),
   "import.manage": row(A, A, N, A, N, N),
   "audit.view": row(A, A, N, N, N, N),
+  "support.open": row(A, A, N, N, N, N),
 };
 
 export function grantOf(role: OrgRole, permission: Permission): Grant {

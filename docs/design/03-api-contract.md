@@ -195,6 +195,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `announcement.publish` | ● | ● | ● | — | — | — |
 | `import.manage` | ● | ● | — | ● (balances) | — | — |
 | `audit.view` (activity) | ● | ● | — | — | — | — |
+| `support.open` (plan & usage, support cases; allowed while read-only) | ● | ● | — | — | — | — |
 
 Platform roles are outside org scope: `platform_admin` → `platform.manage`, `support.case`;
 `support_operator` → `support.case`, plus org data **only** through an active, unexpired

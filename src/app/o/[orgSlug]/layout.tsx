@@ -23,6 +23,11 @@ export default async function OrganizationLayout({
       roleLabel={ORG_ROLE_LABELS[ctx.role]}
       items={managementNav(ctx.orgSlug, (permission) => roleAllows(ctx.role, permission))}
       user={user}
+      menuLinks={
+        roleAllows(ctx.role, "support.open")
+          ? [{ label: "Plan and usage", href: `/o/${ctx.orgSlug}/plan` }]
+          : []
+      }
       roles={{
         orgSlug: ctx.orgSlug,
         activeMembershipId: ctx.membershipId,

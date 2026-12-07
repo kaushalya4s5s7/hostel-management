@@ -14,6 +14,11 @@ export const OWN_ROW_POLICIES: Record<string, string> = {
   membership_properties: `((app_current_org() IS NULL) AND (EXISTS ( SELECT 1
    FROM memberships m
   WHERE ((m.id = membership_properties.membership_id) AND (m.org_id = membership_properties.org_id) AND (m.user_id = app_current_user())))))`,
+  // track B (subscriptions-and-support): a member reads their organisation's subscription so
+  // getCtx can fold it into its one membership query.
+  subscriptions: `((app_current_org() IS NULL) AND (EXISTS ( SELECT 1
+   FROM memberships m
+  WHERE ((m.org_id = subscriptions.org_id) AND (m.user_id = app_current_user())))))`,
 };
 
 /**
