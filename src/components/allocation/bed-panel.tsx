@@ -6,6 +6,7 @@ import { AssignForm } from "./assign-form";
 import { CancelAllocation } from "./cancel-allocation";
 import { CheckIn } from "./check-in";
 import { HoldForm } from "./hold-form";
+import { Transfer } from "./transfer";
 import type { VacantBed } from "./types";
 
 /** The part of a stay the panel acts on (see `StayView`). */
@@ -18,6 +19,7 @@ export interface PanelStay {
   bedCode: string;
   startDate: string;
   holdExpiresAt: Date | null;
+  monthlyRatePaise: number | null;
 }
 
 type Submit<T> = (input: Record<string, unknown>) => Promise<Result<T>>;
@@ -57,6 +59,7 @@ export function BedPanel({
   rulesAcceptedOn: string | null;
   actions: {
     checkIn: Submit<{ stayId: string }>;
+    transfer: Submit<{ stayId: string }>;
     hold: Submit<{ stayId: string; existing: boolean }>;
     assign: Submit<{ stayId: string }>;
     cancel: Submit<{ stayId: string }>;
@@ -72,11 +75,15 @@ export function BedPanel({
           {current.map((stay) => (
             <li key={stay.id} className="rounded-lg border bg-card p-4 text-sm">
               <p className="font-medium">
-                {stay.phase === "hold" ? "On hold" : "Expected arrival"}: {stay.propertyName}, room{" "}
-                {stay.roomNumber}, bed {stay.bedCode}
+                {stay.phase === "hold"
+                  ? "On hold"
+                  : stay.phase === "expected"
+                    ? "Expected arrival"
+                    : "Current bed"}
+                : {stay.propertyName}, room {stay.roomNumber}, bed {stay.bedCode}
               </p>
               <p className="text-muted-foreground">
-                From {stay.startDate}
+                {stay.phase === "checked_in" ? "Since" : "From"} {stay.startDate}
                 {stay.phase === "hold" && stay.holdExpiresAt
                   ? `, hold ends ${formatInstant(stay.holdExpiresAt)}`
                   : ""}
@@ -91,6 +98,19 @@ export function BedPanel({
                     idVerified={idVerified}
                     rulesAcceptedOn={rulesAcceptedOn}
                     submit={actions.checkIn}
+                  />
+                ) : null}
+                {stay.phase === "checked_in" && stay.monthlyRatePaise !== null ? (
+                  <Transfer
+                    key={`${stay.id}-${propertyId ?? "none"}`}
+                    orgSlug={orgSlug}
+                    stayId={stay.id}
+                    currentRatePaise={stay.monthlyRatePaise}
+                    beds={vacantBeds}
+                    propertyChosen={propertyId !== null}
+                    today={today}
+                    canBackdate={canBackdate}
+                    submit={actions.transfer}
                   />
                 ) : null}
                 {stay.phase === "hold" || stay.phase === "expected" ? (

@@ -8,7 +8,10 @@ import {
   cancelAllocationSchema,
   checkIn,
   checkInSchema,
+  transferResident,
+  transferResidentSchema,
   type CheckInResult,
+  type TransferResult,
   holdBed,
   holdBedSchema,
   type AssignResult,
@@ -68,4 +71,18 @@ const checkInRun = action(checkInSchema.extend({ orgSlug }), async ({ orgSlug, .
  */
 export async function checkInAction(input: unknown): Promise<Result<CheckInResult>> {
   return checkInRun(input);
+}
+
+const transfer = action(transferResidentSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  transferResident(await getCtx(orgSlug), input),
+);
+
+/**
+ * `transferResident`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`,
+ * `BED_NOT_SELLABLE`, `BED_UNAVAILABLE`, `EFFECTIVE_DATE_INVALID`, `BACKDATE_NOT_ALLOWED`,
+ * `INVALID_TRANSITION`, `ORG_READ_ONLY`. A retry with the same `idempotencyKey` returns the
+ * first result.
+ */
+export async function transferResidentAction(input: unknown): Promise<Result<TransferResult>> {
+  return transfer(input);
 }

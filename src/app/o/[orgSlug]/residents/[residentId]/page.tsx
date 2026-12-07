@@ -20,6 +20,7 @@ import {
   cancelAllocationAction,
   checkInAction,
   holdBedAction,
+  transferResidentAction,
 } from "./allocation-actions";
 import {
   confirmUploadAction,
@@ -69,9 +70,7 @@ export default async function ResidentPage({
     ? await orNotFound(listVacantBeds(ctx, { propertyId: bedProperty }))
     : [];
   const current = canAllocate
-    ? (await orNotFound(listStays(ctx, { residentId }))).filter(
-        (stay) => stay.status === "active" && stay.phase !== "checked_in",
-      )
+    ? (await orNotFound(listStays(ctx, { residentId }))).filter((stay) => stay.status === "active")
     : [];
 
   const rulesAccepted = canAllocate
@@ -133,6 +132,7 @@ export default async function ResidentPage({
             assign: assignBedAction,
             cancel: cancelAllocationAction,
             checkIn: checkInAction,
+            transfer: transferResidentAction,
           }}
         />
       ) : null}

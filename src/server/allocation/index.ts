@@ -13,3 +13,4 @@ export {
   type StayView,
 } from "./history";
 export { listVacantBeds, vacantBedsSchema, type VacantBed } from "./vacant";
+export { transferResident, transferResidentSchema, type TransferResult } from "./transfer";

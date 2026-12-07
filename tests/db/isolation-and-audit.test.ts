@@ -55,7 +55,13 @@ import { inviteResident, type ResidentInvitationMail } from "@/server/residents/
 import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
 // --- end track A ---
 // feature 4 (allocation)
-import { assignBed, cancelAllocation, checkIn, holdBed } from "@/server/allocation";
+import {
+  assignBed,
+  cancelAllocation,
+  checkIn,
+  holdBed,
+  transferResident,
+} from "@/server/allocation";
 // --- end feature 4 (allocation) ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
@@ -781,6 +787,20 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
           rulesAck: true,
           keysIssued: true,
           idempotencyKey: `sweep-${run}-checkin`,
+        },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  transferResidentAction: {
+    foreignIds: async (w) =>
+      transferResident(
+        w.a.ownerCtx,
+        {
+          stayId: await foreignStayOf(w.b),
+          toBedId: w.b.bedId,
+          reason: "Sweep",
+          idempotencyKey: `sweep-${run}-transfer`,
         },
         allocationDeps,
       ),
@@ -1722,6 +1742,36 @@ const AUDIT_CASES: AuditCase[] = [
         allocationDeps,
       );
       return [ownerRow(f.org, "stay", stayId)];
+    },
+  },
+  {
+    action: "stay.transferred",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      await checkIn(
+        f.owner,
+        {
+          stayId,
+          rulesAck: true,
+          keysIssued: true,
+          arrivalDate: "2026-01-01",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      const moved = await transferResident(
+        f.owner,
+        {
+          stayId,
+          toBedId: f.bedIds[1]!,
+          reason: "Quieter room",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      return [{ ...ownerRow(f.org, "stay", moved.stayId), reason: "Quieter room" }];
     },
   },
   // --- end feature 4 (allocation) ---
