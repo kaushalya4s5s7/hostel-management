@@ -455,3 +455,11 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   (`owners OR id IN (caller, target)`), and the result is read from that statement; the race
   test runs on an 8-connection pool and was mutation-checked (without the lock it fails). Rule:
   a guard that locks several rows locks them in a single ordered statement.
+
+### R48: an e2e build failed on a type error that the unit run never saw
+- **Problem (identity-and-access-10):** the new db tests and the e2e spec passed `execFile` an
+  `env` object without `NODE_ENV`; Vitest ran them fine (it doesn't type-check), and the first
+  `pnpm playwright test` spent a full `next build` only to stop at "Failed to type check".
+- **Permanent fix:** none needed beyond the habit, already implied by verify's order: run
+  `pnpm typecheck` (seconds) before an e2e run whenever a test file changed. Typed `process.env`
+  needs `NODE_ENV` in any literal `env` passed to a child process.

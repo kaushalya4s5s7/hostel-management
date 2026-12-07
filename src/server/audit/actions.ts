@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = {
   "mfa.enabled": "MFA turned on",
   "mfa.disabled": "MFA turned off",
   "session.ended": "Sessions ended",
+  "demo.seeded": "Demo data reset",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

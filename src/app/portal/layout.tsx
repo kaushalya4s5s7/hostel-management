@@ -1,3 +1,4 @@
+import { DemoBanner } from "@/components/shell/demo-banner";
 import { PortalNav } from "@/components/shell/portal-nav";
 import { getPortalCtx } from "@/server/identity";
 
@@ -23,6 +24,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         tabIndex={-1}
         className="mx-auto w-full max-w-xl flex-1 px-4 py-8 outline-none sm:px-6"
       >
+        {ctx.isDemo ? <DemoBanner className="mb-6 rounded-md border" /> : null}
         {children}
       </main>
       <PortalNav />

@@ -7,14 +7,15 @@ import { z } from "zod";
 import { SESSION_COOKIE } from "@/lib/auth-paths";
 import { signInPath } from "@/lib/next-path";
 import { AppError } from "@/server/errors";
-import { currentSession, endSession } from "@/server/identity";
+import { accountSessionScope, currentSession, endSession } from "@/server/identity";
 
 const PAGE = "/account/security";
 const input = z.strictObject({ sessionId: z.string().min(1).max(200) });
 
 /**
  * Ends one of the signed-in user's sessions (account security page). Ending the current one
- * signs this device out. A session that is already gone just disappears from the list.
+ * signs this device out. A session that is already gone just disappears from the list. On a
+ * shared demo account only the visitor's own session can be ended.
  */
 export async function endSessionAction(formData: FormData): Promise<void> {
   const session = await currentSession();
@@ -22,7 +23,8 @@ export async function endSessionAction(formData: FormData): Promise<void> {
   const parsed = input.safeParse({ sessionId: formData.get("sessionId") });
   if (!parsed.success) return;
   try {
-    await endSession(session.user.id, parsed.data.sessionId);
+    const only = await accountSessionScope(session.user.id, session.session.id);
+    await endSession(session.user.id, parsed.data.sessionId, {}, only);
   } catch (error) {
     if (!(error instanceof AppError && error.code === "NOT_FOUND")) throw error;
   }

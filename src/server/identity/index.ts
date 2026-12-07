@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "../db/client";
 import { env } from "../env";
+import { isDemoAccount } from "./demo";
 import { mfaStatus } from "./mfa";
 
 /** What pages, actions and route handlers may use from identity (ARCHITECTURE.md). */
@@ -14,6 +15,7 @@ export {
   rememberPendingVerification,
 } from "./pending-verification";
 export {
+  accountSessionScope,
   currentSession,
   endSession,
   listUserSessions,
@@ -62,6 +64,18 @@ export {
   switchActiveRole,
   switchActiveRoleSchema,
 } from "./members";
+
+/** Whether the user is a shared demo account (ADR-021): no password or two-step changes. */
+export async function userIsDemoAccount(userId: string): Promise<boolean> {
+  return isDemoAccount(db(), userId);
+}
+
+/** Whether the sign-in page offers "Try the demo as …" (DEMO_MODE, AC18). */
+export function demoModeEnabled(): boolean {
+  return env().DEMO_MODE;
+}
+
+export { DEMO_ROLES } from "./demo";
 
 /** How long a verification or reset code is valid, for the pages that mention it. */
 export function otpValidMinutes(): number {

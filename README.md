@@ -92,6 +92,7 @@ never in the repository.
 | `MFA_MAX_FAILURES` / `MFA_LOCKOUT_MINUTES` | `10` / `15` | Wrong TOTP or backup codes in a row (any challenge, any address) before the account's second step locks, and for how long |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies after CloudFront that append to `x-forwarded-for`; the client address is that many entries from the right (KD4) |
 | `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window (counted in the database) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

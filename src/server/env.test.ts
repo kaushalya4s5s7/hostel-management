@@ -81,7 +81,18 @@ describe("parseEnv", () => {
       TRUSTED_PROXY_HOPS: 0,
       INVITE_ACCEPT_MAX_ATTEMPTS: 10,
       INVITE_ACCEPT_WINDOW_MINUTES: 15,
+      DEMO_MODE: false,
     });
+  });
+
+  // AC18: the one-click demo is off unless DEMO_MODE is exactly "true".
+  it("reads DEMO_MODE as a boolean, false by default, and refuses anything but true/false", () => {
+    expect(parseEnv({ ...valid, DEMO_MODE: "true" }).DEMO_MODE).toBe(true);
+    expect(parseEnv({ ...valid, DEMO_MODE: "false" }).DEMO_MODE).toBe(false);
+    expect(parseEnv({ ...valid, DEMO_MODE: "" }).DEMO_MODE).toBe(false);
+    for (const value of ["1", "yes", "TRUE", " true"]) {
+      expect(() => parseEnv({ ...valid, DEMO_MODE: value })).toThrow(/DEMO_MODE/);
+    }
   });
 
   // identity-and-access-07: the invitation acceptance limit is a limit, so it comes from env.

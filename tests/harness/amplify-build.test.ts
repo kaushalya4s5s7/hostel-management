@@ -26,6 +26,24 @@ describe("amplify.yml (ADR-015, foundation-11)", () => {
     expect(build).toBeGreaterThan(migrate);
   });
 
+  // AC18: the demo is off unless the Amplify variable says true; then it is seeded, as the app,
+  // after the migrations and with the runtime configuration already written.
+  it("passes DEMO_MODE through (default false) and seeds the demo only when it is true", () => {
+    expect(commands).toContain(
+      `printf 'DEMO_MODE=%s\\n' "\${DEMO_MODE:-false}" >> .env.production`,
+    );
+    const seed = commands.findIndex((command) => command.includes("scripts/seed-demo.ts"));
+    expect(seed).toBeGreaterThanOrEqual(0);
+    expect(commands[seed]).toMatch(/^if \[ "\$\{DEMO_MODE:-false\}" = "true" \]; then node /);
+    expect(commands[seed]).toContain("--env-file=.env.production");
+    const migrate = commands.findIndex((command) =>
+      command.includes("drizzle-kit/bin.cjs migrate"),
+    );
+    const demoEnv = commands.findIndex((command) => command.startsWith("printf 'DEMO_MODE"));
+    expect(seed).toBeGreaterThan(migrate);
+    expect(seed).toBeGreaterThan(demoEnv);
+  });
+
   // Secrets come from Secrets Manager inside the build, never from the console or the repo.
   it("reads the database URLs from Secrets Manager", () => {
     expect(spec).toContain("--secret-id hostel/prod/migration-url");

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
 import type { OrgRole } from "@/lib/roles";
+import { DemoBanner } from "./demo-banner";
 import { NavItemIcon } from "./nav-icon";
 import { isCurrent, type NavItem } from "./nav-items";
 import { RoleSwitcher, type SwitchRole } from "./role-switcher";
@@ -15,6 +16,8 @@ const PANEL_ID = "management-sections";
 
 interface Props {
   orgName: string;
+  /** The demo organisation: every page shows the "Demo data" banner (AC18). */
+  isDemo: boolean;
   roleLabel: string;
   items: readonly NavItem[];
   user: { name: string; email: string };
@@ -34,7 +37,15 @@ interface Props {
  * is a disclosure behind "Menu": opening moves focus to the first section, Escape closes it
  * and returns focus to the button, and following a link closes it (the current page's too).
  */
-export function ManagementFrame({ orgName, roleLabel, items, user, roles, children }: Props) {
+export function ManagementFrame({
+  orgName,
+  isDemo,
+  roleLabel,
+  items,
+  user,
+  roles,
+  children,
+}: Props) {
   const pathname = usePathname();
   // Open only for the page it was opened on, so navigating closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -133,9 +144,10 @@ export function ManagementFrame({ orgName, roleLabel, items, user, roles, childr
       <main
         id="main-content"
         tabIndex={-1}
-        className="row-start-3 min-w-0 px-4 py-8 outline-none sm:px-6 md:col-start-2 md:row-start-2 md:px-8 md:py-10"
+        className="row-start-3 min-w-0 outline-none md:col-start-2 md:row-start-2"
       >
-        {children}
+        {isDemo ? <DemoBanner className="border-b sm:px-6 md:px-8" /> : null}
+        <div className="px-4 py-8 sm:px-6 md:px-8 md:py-10">{children}</div>
       </main>
     </div>
   );

@@ -53,6 +53,12 @@ action: `UNAUTHENTICATED`, `NOT_FOUND` (foreign or unseen resource), `FORBIDDEN`
 Auth endpoints (sign-in, sign-out, verify email, reset by email OTP, 2FA) are Better Auth
 routes under `/api/auth/*`, with rate limits from doc 02 §2.8.
 
+| Demo and platform (identity-and-access-10) | Who | Input | Answers |
+|---|---|---|---|
+| `POST /api/auth/demo/sign-in` ("Try the demo as …") | public, only with `DEMO_MODE=true` | `{ role }` (an organisation role) | 200 + session cookie; 404 when `DEMO_MODE` is off or the demo account isn't in its seeded state; 400 `VALIDATION_FAILED` for another role; 429 per client address like sign-in (`SIGN_IN_MAX_PER_IP`) |
+| Demo accounts on `/change-password`, `/two-factor/enable`, `/update-user`, `/list-sessions`, `/revoke-session(s)`, `/revoke-other-sessions` | demo account | — | 403 `FORBIDDEN`; `/change-email` is 404 for every account |
+| `pnpm db:seed-demo` / `pnpm platform:grant <email> <role>` | operator (CLI, as app_rw) | — | exit 0; grant: exit 1 with a message for an unknown or unverified email, a demo account or an unknown role, exit 2 for wrong usage |
+
 ### Properties and inventory (F1, F2)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
