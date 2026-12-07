@@ -498,10 +498,13 @@ export async function billChunk(
   tx: Transaction,
   target: BillTarget,
   residentIds: readonly string[],
+  options: { asAt?: (data: ChunkData) => void } = {},
 ): Promise<ChunkResult> {
   const { property, periodStart } = target;
   await lockResidents(tx, property.orgId, residentIds);
   const data = await loadChunk(tx, property, periodStart, residentIds);
+  // The demo bills periods in the past "as they stood then" (see billing/demo.ts).
+  options.asAt?.(data);
   const plans = planChunk(data, property, periodStart, residentIds);
   const issueDate = propertyDate(target.now, property.timezone);
   const dueDate = maxDate(periodStart, issueDate);

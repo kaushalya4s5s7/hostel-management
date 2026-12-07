@@ -24,3 +24,28 @@
   (a newer deploy's, or another test file's). Parallel test files and rolling deploys both hit it.
 - **Permanent fix:** `runJobs` claims only the types registered in its own process; the route
   test mocks `jobs/handlers` so its runner (which walks every organisation) touches nothing else.
+
+### R?: a new required production key breaks tests that build a production environment by hand
+- **Problem:** making `JOB_RUNNER_SECRET` required when `APP_ENV=production` broke
+  `src/server/files/storage.test.ts` ("refuses to start in production unless STORAGE_BACKEND=s3"),
+  which assembles its own production environment. Only the full run found it; the quick gate and
+  the staged tests of the ticket did not.
+- **Permanent fix:** a test that builds a production environment should import one shared
+  `productionEnv` fixture (the keys production needs) from `tests/support/`, so a new required key
+  is added in one place. Until then, grep the tests for `APP_ENV: "production"` when adding a
+  production-only requirement (done here: `env.test.ts`, `env-billing.test.ts`, `storage.test.ts`).
+
+### R?: a handler that deferred itself was re-claimed at once
+- **Problem:** the runner treated `done: false` as "more to do" and re-queued the job for the
+  same instant, so a job that wanted to wait (the late fee of a read-only organisation) would
+  have spun until the budget ran out.
+- **Permanent fix:** a handler answers `{ done: false, runAfter }` to defer itself; the runner
+  stores `run_after` (default: now). The late-fee test pins "a read-only organisation's job waits
+  a day".
+
+### R?: a test that reads inside a job handler must not use `withTenant`
+- **Problem:** a test wrapped the cycle handler to read the run's committed progress and used the
+  fixtures' `withTenant`; nesting is refused, the handler threw, and the job was retried instead of
+  run, with a confusing "calls = 1".
+- **Permanent fix:** read from inside a handler with a plain administrator `pg` client (committed
+  rows only), as `tests/db/billing-chunks.test.ts` does.

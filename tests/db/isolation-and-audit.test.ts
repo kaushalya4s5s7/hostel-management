@@ -1544,6 +1544,52 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(await snapshotOf(world)).toEqual(before);
   });
 
+  // billing (AC24): every table of the feature is a tenant table with RLS enabled and forced
+  it("the billing tables have RLS enabled and forced with tenant_isolation", async () => {
+    const names = [
+      "billing_settings",
+      "charge_templates",
+      "cycle_runs",
+      "invoice_corrections",
+      "invoice_lines",
+      "invoice_sequences",
+      "invoices",
+      "jobs",
+      "ledger_entries",
+      "ledger_transactions",
+      "stay_charges",
+    ];
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const { rows } = await admin.query<{
+        name: string;
+        enabled: boolean;
+        forced: boolean;
+        policies: string[];
+      }>(
+        `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}') as policies
+           from pg_class c
+           left join pg_policy p on p.polrelid = c.oid
+          where c.relname = any($1) and c.relkind = 'r'
+          group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+          order by c.relname`,
+        [names],
+      );
+      expect(rows).toEqual(
+        names.map((name) => ({
+          name,
+          enabled: true,
+          forced: true,
+          policies: ["tenant_isolation"],
+        })),
+      );
+    } finally {
+      await admin.end();
+    }
+  });
+
   // feature 8 (maintenance): the new tables are tenant tables with RLS enabled and forced
   it("tickets, ticket_events and tasks have RLS enabled and forced with tenant_isolation", async () => {
     const admin = new Client({ connectionString: adminDatabaseUrl() });

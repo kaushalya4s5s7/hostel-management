@@ -81,7 +81,7 @@ of the agreed rate and deposit. _Avoid_: allocation (as a noun for the record), 
 **Cycle run**: One generation of cycle invoices for a property and period. _Avoid_: billing job, batch
 
 **Invoice**: An issued demand for payment; immutable once issued. Kinds: cycle, adhoc,
-deposit, settlement. _Avoid_: bill, demand, challan
+deposit, adjustment, settlement. _Avoid_: bill, demand, challan
 
 **Invoice line**: One charge or credit on an invoice: rent, deposit, fee, extra, discount,
 concession, proration, late fee, adjustment. _Avoid_: item, entry
@@ -89,7 +89,20 @@ concession, proration, late fee, adjustment. _Avoid_: item, entry
 **Proration**: Charging rent for part of a billing period by actual days. _Avoid_: pro-rata (in code)
 
 **Adjustment**: A correction posted as a new line/invoice with its own ledger entry; never an
-edit. _Avoid_: edit, correction (as a verb on an invoice)
+edit. It is an invoice of kind `adjustment` linked to the invoice it corrects (a manual
+correction, a credit for an ended stay, or a late fee). _Avoid_: edit, correction (as a verb on an invoice)
+
+**Correction**: A request to adjust or void an invoice, which may wait for a second approver
+(`invoice_corrections`). _Avoid_: change request, amendment
+
+**Coverage**: The end of the days a stay's rent has been billed for; the next run bills from
+it. _Avoid_: paid-through, billed-to
+
+**Amount due**: What an invoice still asks for: its total, plus its live adjustments, minus
+payments (`amountDue`). _Avoid_: balance, outstanding (for one invoice)
+
+**Cycle start month**: The month quarterly, semester and annual billing periods count from
+(a per-property billing setting, default January). _Avoid_: fiscal year start
 
 **Payment**: Money received from a resident (offline or online). States: pending, succeeded,
 failed, reversed. _Avoid_: transaction, collection

@@ -265,7 +265,7 @@ export async function auditCount(org: Org, action: string): Promise<number> {
  * transaction sums to zero; per resident Σ ledger `receivable` equals Σ non-void invoice totals;
  * every invoice's lines sum to its total; invoice numbers are gap-free from INV-000001.
  */
-export async function assertBillingInvariants(org: Org): Promise<void> {
+export async function assertBillingInvariants(org: { orgId: string }): Promise<void> {
   await withTenant(
     org,
     async (tx) => {
