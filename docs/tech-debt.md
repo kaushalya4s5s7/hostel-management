@@ -39,6 +39,10 @@ item by removing it here and noting the commit in the feature's progress.md.
 | TD12 | Read replica, audit/ledger partitioning, summary tables | Live aggregates on the primary | Report load affects interactive p95; `audit_log` > 50 M rows | doc 10 §10.5 |
 | TD13 | Field-level encryption for sensitive data | No health/safeguarding data in Phase 1 | Phase 2 safeguarding features | doc 06 §6.6 |
 | TD14 | Formal DPDP review | No compliance claim is made | Before onboarding real tenants (PRD §13: counsel required) | doc 06 §6.6 |
+| TD50 | The landing footer's Legal column links to the page sections (promise, pricing notes): no privacy policy or terms pages exist | No standalone legal text for a visitor | Before onboarding real tenants (with TD14, counsel review) | `src/components/landing/site-footer.tsx` |
+| TD51 | `next/image` writes `style="color:transparent"` on every image, which is allowed only by the CSP's `style-src-attr 'unsafe-inline'` (as for Next's own error pages) | Four inline style attributes on `/` | If the CSP drops `style-src-attr`: swap the landing images for plain `<img srcset>` through the image optimiser | `src/lib/security-headers.ts`, `src/components/landing/` |
+| TD52 | Landing photos are Unsplash stock (a dorm in Puducherry, a PG room, two portraits), not our own customers | The pictures illustrate, they are not testimonials | When a real customer allows their own photos | `docs/design/landing-credits.md` |
+| TD53 | The Free/Starter/Professional/Business prices on the landing page are PRD §12 hypotheses, hard-coded and labelled indicative | Copy can drift from the plans the product enforces | When subscriptions-and-support publishes its plan table: read the landing plans from it | `src/components/landing/sections.tsx` |
 
 ## Known debt (to fix)
 
