@@ -22,7 +22,7 @@ import {
  */
 
 /** What the inbox needs from the context: the organisation, the user, and the support marker. */
-export type InboxCtx = Pick<AuthzCtx, "orgId" | "userId" | "support">;
+export type InboxCtx = Pick<AuthzCtx, "orgId" | "userId" | "support" | "portalAccess">;
 
 export const listInboxSchema = z.strictObject({
   page: z.number().int().min(1).max(100000).optional(),

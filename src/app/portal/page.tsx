@@ -6,11 +6,12 @@ import { getPortalCtx } from "@/server/identity";
 import { formatPaise } from "@/lib/money";
 import { BILLING_CYCLE_LABELS, formatDay } from "@/lib/stays";
 import { ownStay } from "@/server/allocation";
-import { getOwnResident, ownResidentId } from "@/server/residents";
+import { getOwnResident, lastStayProperty, ownResidentId } from "@/server/residents";
 import { PageHeader } from "@/components/layout/page-header";
+import { AccessEnded } from "@/components/portal/access-ended";
 
 export async function generateMetadata(): Promise<Metadata> {
-  await getPortalCtx();
+  await getPortalCtx({ allowEnded: true });
   return { title: "Home" };
 }
 
@@ -19,7 +20,17 @@ export async function generateMetadata(): Promise<Metadata> {
  * and a placeholder until they have one. Dues and requests join it with later features.
  */
 export default async function PortalHomePage() {
-  const ctx = await getPortalCtx();
+  const ctx = await getPortalCtx({ allowEnded: true });
+  if (ctx.portalAccess === "ended") {
+    return (
+      <AccessEnded
+        orgName={ctx.orgName}
+        endedOn={ctx.portalAccessUntil ?? null}
+        property={await lastStayProperty(ctx)}
+      />
+    );
+  }
+  const former = ctx.portalAccess === "former";
   const resident = await getOwnResident(ctx, { residentId: await ownResidentId(ctx) }).catch(
     (error: unknown) => {
       if (error instanceof AppError && error.code === "NOT_FOUND") return null;
@@ -30,7 +41,7 @@ export default async function PortalHomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      {resident && resident.onboardingStatus !== "submitted" ? (
+      {resident && !former && resident.onboardingStatus !== "submitted" ? (
         <div className="mt-6 rounded-panel border bg-card p-5">
           <p className="font-medium">Finish your registration</p>
           <p className="mt-1 text-sm text-muted-foreground">

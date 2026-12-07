@@ -29,6 +29,11 @@ export interface AuthzCtx {
    * view permissions of `SUPPORT_VIEW_PERMISSIONS`, never a write.
    */
   support?: { until: Date };
+  /**
+   * Set only by the resident portal's context (ADR-029): `ended` hides everything of the
+   * organisation, `former` makes the resident's writes read-only except paying and disputing.
+   */
+  portalAccess?: "current" | "former" | "ended";
 }
 
 /**
@@ -52,6 +57,9 @@ const READ_ONLY_MESSAGE =
 const CLOSED_MESSAGE =
   "This organisation is closed. Its records are read-only until its data is deleted; the owner can reopen it from Account & data before then.";
 const FORBIDDEN_MESSAGE = "Your role doesn't allow this.";
+const FORMER_MESSAGE = "Your stay has ended, so this is read-only.";
+/** The writes a former resident keeps: paying what they owe and disputing the settlement. */
+const FORMER_WRITES: readonly Permission[] = ["payment.record", "checkout.manage"];
 
 export function inPropertyScope(scope: PropertyScope, propertyId: string): boolean {
   return scope === "all" || scope.includes(propertyId);
@@ -91,6 +99,8 @@ function visible(ctx: AuthzCtx, resource: Resource): boolean {
  */
 export function authorize(ctx: AuthzCtx, permission: Permission, resource?: Resource): Access {
   if (resource && !visible(ctx, resource)) throw new AppError("NOT_FOUND", NOT_FOUND_MESSAGE);
+  // ADR-029: past the retention window nothing of the organisation is visible to the resident.
+  if (ctx.portalAccess === "ended") throw new AppError("NOT_FOUND", NOT_FOUND_MESSAGE);
   if (ctx.support && !SUPPORT_VIEW_PERMISSIONS.includes(permission)) {
     throw new AppError("FORBIDDEN", "Support access is read-only and limited to viewing.");
   }
@@ -102,6 +112,10 @@ export function authorize(ctx: AuthzCtx, permission: Permission, resource?: Reso
       "ORG_READ_ONLY",
       ctx.subscriptionStatus === "closed" ? CLOSED_MESSAGE : READ_ONLY_MESSAGE,
     );
+  }
+  // ADR-029, after the organisation's own state: a former resident's other writes are refused.
+  if (ctx.portalAccess === "former" && isWrite(permission) && !FORMER_WRITES.includes(permission)) {
+    throw new AppError("FORBIDDEN", FORMER_MESSAGE);
   }
   const grant = grantOf(ctx.role, permission);
   if (grant === "none") throw new AppError("FORBIDDEN", FORBIDDEN_MESSAGE);

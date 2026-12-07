@@ -3,6 +3,7 @@ import { DemoBanner } from "@/components/shell/demo-banner";
 import { PortalNav } from "@/components/shell/portal-nav";
 import { unreadCount } from "@/server/communications";
 import { ClosedNotice } from "@/components/subscriptions/closed-notice";
+import { FormerBanner } from "@/components/portal/former-banner";
 import { getPortalCtx } from "@/server/identity";
 
 /**
@@ -12,9 +13,10 @@ import { getPortalCtx } from "@/server/identity";
  * the not-found page. Pages call getPortalCtx too: layouts don't re-render on navigation.
  */
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
-  const ctx = await getPortalCtx();
+  const ctx = await getPortalCtx({ allowEnded: true });
+  const ended = ctx.portalAccess === "ended";
   return (
-    <div className="flex flex-1 flex-col pb-20">
+    <div className={ended ? "flex flex-1 flex-col" : "flex flex-1 flex-col pb-20"}>
       <header className="border-b bg-sidebar">
         <div className="mx-auto flex min-h-14 w-full max-w-xl items-center px-4 sm:px-6">
           <WordmarkMark className="mr-3 shrink-0" />
@@ -38,9 +40,12 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
             />
           </div>
         ) : null}
+        {ctx.portalAccess === "former" && ctx.portalExitDate && ctx.portalAccessUntil ? (
+          <FormerBanner exitDate={ctx.portalExitDate} accessUntil={ctx.portalAccessUntil} />
+        ) : null}
         {children}
       </main>
-      <PortalNav unread={await unreadCount(ctx)} />
+      {ended ? null : <PortalNav unread={await unreadCount(ctx)} />}
     </div>
   );
 }

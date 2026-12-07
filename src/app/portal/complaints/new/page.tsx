@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ComplaintForm } from "@/components/maintenance/complaint-form";
+import { notFound } from "next/navigation";
 import { getPortalCtx } from "@/server/identity";
 import { createComplaintAction } from "../actions";
 
@@ -11,6 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function NewComplaintPage() {
   const ctx = await getPortalCtx();
+  // A former resident can't raise complaints (F15.2): the page isn't offered either.
+  if (ctx.portalAccess === "former") notFound();
   return (
     <>
       <Link

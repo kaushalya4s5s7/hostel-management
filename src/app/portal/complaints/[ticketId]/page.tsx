@@ -42,6 +42,7 @@ export default async function ComplaintPage({
 }: PageProps<"/portal/complaints/[ticketId]">) {
   const { ctx, ticket } = await load((await params).ticketId);
   const limits = photoLimits();
+  const former = ctx.portalAccess === "former";
   return (
     <>
       <Link
@@ -93,7 +94,10 @@ export default async function ComplaintPage({
       <ComplaintActions
         ticketId={ticket.id}
         status={ticket.status}
-        can={{ confirm: ticket.actions.confirm, reopen: ticket.actions.reopen }}
+        can={{
+          confirm: ticket.actions.confirm && !former,
+          reopen: ticket.actions.reopen && !former,
+        }}
         confirm={confirmResolutionAction}
         reopen={reopenComplaintAction}
       />
@@ -105,7 +109,7 @@ export default async function ComplaintPage({
           id: photo.id,
           uploadedAt: photo.uploadedAt?.toISOString() ?? null,
         }))}
-        canAdd={ticket.actions.addPhoto}
+        canAdd={ticket.actions.addPhoto && !former}
         maxBytes={limits.maxBytes}
         maxPhotos={limits.maxPhotos}
         request={requestComplaintPhotoUploadAction}

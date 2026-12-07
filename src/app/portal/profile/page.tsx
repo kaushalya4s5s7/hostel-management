@@ -48,19 +48,28 @@ export default async function PortalProfilePage() {
               ? ` (${resident.verificationReason})`
               : ""}
           </p>
-          <OwnProfileForm
-            residentId={resident.id}
-            initial={{
-              phone: resident.phone,
-              emergencyName: resident.emergencyName ?? "",
-              emergencyPhone: resident.emergencyPhone ?? "",
-              emergencyRelation: resident.emergencyRelation ?? "",
-            }}
-            submit={updateOwnProfileAction}
-          />
-          <p className="mt-3 text-sm text-muted-foreground">
-            To change your email, ask the warden.
-          </p>
+          {ctx.portalAccess === "former" ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Your details can&apos;t be changed after checkout. Ask the office if something is
+              wrong.
+            </p>
+          ) : (
+            <>
+              <OwnProfileForm
+                residentId={resident.id}
+                initial={{
+                  phone: resident.phone,
+                  emergencyName: resident.emergencyName ?? "",
+                  emergencyPhone: resident.emergencyPhone ?? "",
+                  emergencyRelation: resident.emergencyRelation ?? "",
+                }}
+                submit={updateOwnProfileAction}
+              />
+              <p className="mt-3 text-sm text-muted-foreground">
+                To change your email, ask the warden.
+              </p>
+            </>
+          )}
         </section>
       ) : null}
       <ul className="mt-6 flex flex-col gap-3">

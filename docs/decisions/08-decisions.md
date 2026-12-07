@@ -552,3 +552,24 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   background job for the export (the job runner is another track's, TD100).
 - **Consequences:** a feature that adds a tenant table adds one entry file and one line; purge needs
   no change for it. Free text in retained tables may still name a person (KD100).
+
+## ADR-029: Portal access phases
+
+- **Status:** Accepted (2026-12-07, resident-portal)
+- **Derived from:** doc 01 F15.2; ADR-005; subscriptions part 2 (`subscriptionStatus` in `AuthzCtx`).
+- **Context:** after checkout a resident must keep restricted access for a per-property retention
+  period and then lose it. Memberships cannot simply be revoked at checkout (that would end access
+  at once), and a stored "access until" date would go stale when staff change the retention.
+- **Decision:** the portal context computes `portalAccess` (`current` / `former` / `ended`) per
+  request from the resident's status, their last ended stay and that stay's property
+  `checkout_retention_days` (`portalAccessOf` in `src/lib/portal-access.ts`). `authorize()` enforces
+  it: `ended` is `NOT_FOUND` for everything; `former` is `FORBIDDEN` for write permissions except
+  `payment.record` and `checkout.manage`; a read-only or closed organisation still answers
+  `ORG_READ_ONLY` first. The membership stays active and nothing is stored. The shell shows a status
+  banner for `former` and the access-ended page for `ended`; self actions that need no permission
+  (preferences, mark read) keep working while `former` and are `NOT_FOUND` when `ended`.
+- **Alternatives:** revoking the membership at checkout (no retention window); a stored
+  `access_until` column (stale when retention changes; a migration); enforcing in pages only
+  (actions and routes would leak).
+- **Consequences:** one extra tenant read per portal request (the portal context); a resident given a
+  new stay is `current` again without any state change.

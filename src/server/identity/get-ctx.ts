@@ -113,11 +113,16 @@ const portalCtx = cache(async (): Promise<CtxResult> =>
 
 /**
  * The context of a resident portal page or layout (`/portal`): the organisation comes from the
- * user's resident membership. Not a resident → the not-found page (AC16).
+ * user's resident membership. Not a resident → the not-found page (AC16). A resident whose
+ * access has `ended` (ADR-029) gets the not-found page too, except where `allowEnded` is set:
+ * the shell and `/portal`, which show the access-ended page.
  */
-export async function getPortalCtx(): Promise<Ctx> {
+export async function getPortalCtx(options: { allowEnded?: boolean } = {}): Promise<Ctx> {
   const result = await portalCtx();
-  if (result.status === "ok") return result.ctx;
+  if (result.status === "ok") {
+    if (result.ctx.portalAccess === "ended" && !options.allowEnded) notFound();
+    return result.ctx;
+  }
   return ctxOrNavigate(result, (await headers()).get(REQUEST_PATH_HEADER));
 }
 

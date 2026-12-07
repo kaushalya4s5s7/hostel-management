@@ -55,7 +55,9 @@ export function pageSizeOf(deps: CommunicationsDeps): number {
  * Inbox and preferences are "self" (spec Permissions): any member uses their own, so no
  * permission is checked. A support operator under a grant has no membership and so no inbox.
  */
-export function requireSelf(ctx: Pick<AuthzCtx, "support">): void {
+export function requireSelf(ctx: Pick<AuthzCtx, "support" | "portalAccess">): void {
+  // A resident whose portal access has ended sees nothing of the organisation (ADR-029).
+  if (ctx.portalAccess === "ended") throw notFound();
   if (ctx.support) {
     throw new AppError("FORBIDDEN", "Support access is read-only and limited to viewing.");
   }
