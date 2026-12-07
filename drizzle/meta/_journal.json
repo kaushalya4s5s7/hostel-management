@@ -43,6 +43,62 @@
       "when": 1796557820421,
       "tag": "0005_audit_insert_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796581412786,
+      "tag": "0006_captured_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796582700334,
+      "tag": "0007_auth_and_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796582706576,
+      "tag": "0008_access_tenant_isolation",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796583709427,
+      "tag": "0009_session_active_membership",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796583709853,
+      "tag": "0010_own_memberships_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796584797111,
+      "tag": "0011_sessions_and_throttles",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796586234269,
+      "tag": "0012_two_factor_user_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796605052448,
+      "tag": "0013_invitations_pending_unique",
+      "breakpoints": true
     }
   ]
 }

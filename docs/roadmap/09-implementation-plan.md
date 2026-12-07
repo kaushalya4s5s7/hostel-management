@@ -105,12 +105,20 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | Env var | Default | Meaning | Feature |
 |---|---|---|---|
 | `DATABASE_URL` | — (required) | Postgres connection (TLS in production) | 0 |
-| `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` | — (required) | Auth signing secret / public base URL | 1 |
+| `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` | — (required, 32+ characters) / — (required in production) | Auth signing secret / public base URL | 1 |
 | `APP_ENV` | `development` | `development` / `test` / `production` | 0 |
 | `LOG_LEVEL` | `info` | Log level | 0 |
 | `STORAGE_BACKEND` / `S3_BUCKET` / `AWS_REGION` | `local` / — / `ap-south-1` | File storage | 3 |
 | `MAX_UPLOAD_BYTES` | `5242880` | Upload cap (below the 6 MB platform limit) | 3 |
-| `MAIL_BACKEND` / `MAIL_FROM` | `console` / — | `ses` in production | 1, 11 |
+| `MAIL_BACKEND` / `MAIL_FROM` | `capture` / — | `capture` keeps mail for `/dev/mailbox`; `ses` required in production, and then `MAIL_FROM` too | 1, 11 |
+| `OTP_VALID_MINUTES` / `INVITATION_VALID_DAYS` | `10` / `7` | Verification/reset code and staff invitation validity (doc 02 §2.8); the mail text and the expiry check read the same values | 1 |
+| `OTP_MAX_ATTEMPTS` | `3` | Wrong tries before a verification or reset code is invalid (doc 02 §2.8) | 1 |
+| `SESSION_DAYS` / `PRIVILEGED_SESSION_HOURS` | `7` / `12` | Sliding session days; hours after sign-in for owner/admin/platform roles (doc 02 §2.8) | 1 |
+| `SIGN_IN_MAX_FAILURES` / `SIGN_IN_WINDOW_MINUTES` / `SIGN_IN_MAX_PER_IP` | `5` / `15` / `30` | Failed sign-ins per account + IP per window (doc 02 §2.8); sign-ins per IP per window, any account (A10) | 1 |
+| `SIGN_UP_MAX_PER_HOUR` | `20` | Owner sign-ups per client address per hour (A10) | 1 |
+| `MFA_MAX_FAILURES` / `MFA_LOCKOUT_MINUTES` | `10` / `15` | Wrong TOTP/backup codes in a row before the second step locks, and the lock's length (NIST SP 800-63B) | 1 |
+| `TRUSTED_PROXY_HOPS` | `0` | Proxies after the edge that append to `x-forwarded-for` (client address resolution in `proxy.ts`) | 1 |
+| `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window, counted in the database (identity-and-access-07) | 1 |
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |
 | `PAYMENT_WEBHOOK_SECRET` | — (required) | HMAC secret for webhooks | 6 |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys; required when `PAYMENT_PROVIDER=razorpay`; `rzp_test_` prefix enforced | 6 |
@@ -125,7 +133,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |
 | `IMPORT_MAX_ROWS` / `IMPORT_CHUNK_SIZE` | `25000` / `1000` | Import cap / rows per commit transaction (doc 02 §2.9) | 12 |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination | 0 |
-| `DEMO_MODE` | `false` | Show demo sign-in and seed the demo org | 1, 14 |
+| `DEMO_MODE` | `false` | `true`: "Try the demo as …" on `/sign-in` and `/api/auth/demo/sign-in` (404 when `false`); the demo organisation comes from `pnpm db:seed-demo` (identity-and-access-10; Amplify seeds it on deploy when `true`) | 1, 14 |
 
 Doc 02 derives the defaults whose value matters (batch seconds, upload cap, page sizes).
 

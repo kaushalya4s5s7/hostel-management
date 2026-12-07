@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TIME_ZONE, propertyDate } from "./dates";
+import { DEFAULT_TIME_ZONE, formatInstant, propertyDate } from "./dates";
 
 describe("propertyDate", () => {
   // AC12: India is UTC+05:30, so the date changes at 18:30 UTC.
@@ -28,5 +28,24 @@ describe("propertyDate", () => {
   it("rejects an unknown time zone and an invalid date", () => {
     expect(() => propertyDate(new Date(), "Mars/Olympus")).toThrow(RangeError);
     expect(() => propertyDate(new Date("nope"))).toThrow(RangeError);
+  });
+});
+
+describe("formatInstant", () => {
+  // AC14: the activity page shows times in Asia/Kolkata with the zone named.
+  it.each([
+    ["2026-12-07T09:34:05Z", "7 Dec 2026, 3:04:05 pm IST"],
+    ["2026-03-31T18:30:00Z", "1 Apr 2026, 12:00:00 am IST"],
+    ["2026-01-01T06:30:09Z", "1 Jan 2026, 12:00:09 pm IST"],
+  ])("%s is %s", (instant, expected) => {
+    expect(formatInstant(new Date(instant))).toBe(expected);
+  });
+
+  // AC14
+  it("names another zone when given one, and rejects an invalid date", () => {
+    expect(formatInstant(new Date("2026-12-07T09:34:05Z"), "UTC")).toBe(
+      "7 Dec 2026, 9:34:05 am UTC",
+    );
+    expect(() => formatInstant(new Date("nope"))).toThrow(RangeError);
   });
 });

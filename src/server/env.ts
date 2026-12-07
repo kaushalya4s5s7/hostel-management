@@ -20,12 +20,53 @@ const schema = z
       hostname: /.+/,
       error: "must be a postgres:// URL with a host",
     }),
+    // ADR-004: signs session cookies and encrypts Better Auth's own secrets.
+    BETTER_AUTH_SECRET: z.string().min(32, { error: "must be at least 32 characters" }),
+    // The public origin (cookies, trusted origin for CSRF checks); required in production.
+    BETTER_AUTH_URL: z
+      .url({ protocol: /^https?$/, hostname: /.+/, error: "must be an http(s) URL" })
+      .optional(),
     APP_ENV: z.enum(["development", "test", "production"]).default("development"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
     DB_POOL_MAX: positiveInt.default(3),
     DB_STATEMENT_TIMEOUT_MS: positiveInt.default(10_000),
     PAGE_SIZE: positiveInt.default(20),
     MAX_PAGE_SIZE: positiveInt.default(100),
+    // ADR-021: `capture` keeps mail in the database for /dev/mailbox; `ses` sends it.
+    MAIL_BACKEND: z.enum(["capture", "ses"]).default("capture"),
+    MAIL_FROM: z.email({ error: "must be an email address" }).optional(),
+    // Doc 02 §2.8: a verification or reset code expires after 10 minutes, an invitation after 7 days.
+    OTP_VALID_MINUTES: positiveInt.default(10),
+    INVITATION_VALID_DAYS: positiveInt.default(7),
+    // Doc 02 §2.8: a verification or reset code allows 3 attempts, then it is invalid.
+    OTP_MAX_ATTEMPTS: positiveInt.default(3),
+    // Doc 02 §2.8: sessions slide to 7 days; owner/admin/platform sessions end 12 h after sign-in.
+    SESSION_DAYS: positiveInt.default(7),
+    PRIVILEGED_SESSION_HOURS: positiveInt.default(12),
+    // Doc 02 §2.8: 5 failed sign-ins per account + IP in 15 minutes, then 429.
+    SIGN_IN_MAX_FAILURES: positiveInt.default(5),
+    SIGN_IN_WINDOW_MINUTES: positiveInt.default(15),
+    // Sign-in requests per client IP in the same window, any account (spraying; WAF is the flood guard).
+    SIGN_IN_MAX_PER_IP: positiveInt.default(30),
+    // [added] Owner sign-ups per client IP per hour (`signUpOwner` → RATE_LIMITED).
+    SIGN_UP_MAX_PER_HOUR: positiveInt.default(20),
+    // AC6 (NIST SP 800-63B): wrong TOTP/backup codes in a row before the second step locks, and for how long.
+    MFA_MAX_FAILURES: positiveInt.default(10),
+    MFA_LOCKOUT_MINUTES: positiveInt.default(15),
+    // Proxies after the edge that append to x-forwarded-for; 0 = the last address is the client.
+    TRUSTED_PROXY_HOPS: z
+      .string()
+      .regex(/^[0-9]$/, { error: "must be a digit 0-9" })
+      .transform(Number)
+      .default(0),
+    // Invitation acceptance attempts per client address and window (stored in the database).
+    INVITE_ACCEPT_MAX_ATTEMPTS: positiveInt.default(10),
+    INVITE_ACCEPT_WINDOW_MINUTES: positiveInt.default(15),
+    // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
+    DEMO_MODE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
@@ -35,6 +76,19 @@ const schema = z
   .refine((env) => env.APP_ENV !== "production" || requiresVerifiedTls(env.DATABASE_URL), {
     path: ["DATABASE_URL"],
     error: "must use sslmode=verify-full when APP_ENV=production",
+  })
+  // AC17: production delivers real mail; captured mail is for development and test only.
+  .refine((env) => env.APP_ENV !== "production" || env.MAIL_BACKEND === "ses", {
+    path: ["MAIL_BACKEND"],
+    error: "must be ses when APP_ENV=production",
+  })
+  .refine((env) => env.APP_ENV !== "production" || env.BETTER_AUTH_URL !== undefined, {
+    path: ["BETTER_AUTH_URL"],
+    error: "is required when APP_ENV=production",
+  })
+  .refine((env) => env.MAIL_BACKEND !== "ses" || env.MAIL_FROM !== undefined, {
+    path: ["MAIL_FROM"],
+    error: "is required when MAIL_BACKEND=ses",
   });
 
 export type Env = z.infer<typeof schema>;
@@ -81,6 +135,7 @@ function ruleOf(issue: z.core.$ZodIssue): string {
     case "invalid_type":
       return POSITIVE_INT;
     case "invalid_format":
+    case "too_small":
     case "custom":
       return issue.message;
     default:

@@ -3,7 +3,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { envKeys, parseEnv } from "./env";
 
-const valid = { DATABASE_URL: "postgres://app_rw:s3cr3t-pw@localhost:5432/hostel" };
+const AUTH_SECRET = "test-only-secret-0123456789abcdef-xyz";
+const valid = {
+  DATABASE_URL: "postgres://app_rw:s3cr3t-pw@localhost:5432/hostel",
+  BETTER_AUTH_SECRET: AUTH_SECRET,
+};
+/** What production needs beyond `valid`: verified TLS, SES mail and the public URL. */
+const productionExtras = { BETTER_AUTH_URL: "https://hostel.example" };
+const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
 function errorOf(fn: () => unknown): Error {
   try {
@@ -52,13 +59,65 @@ describe("parseEnv", () => {
     const env = parseEnv(valid);
     expect(env).toEqual({
       DATABASE_URL: valid.DATABASE_URL,
+      BETTER_AUTH_SECRET: AUTH_SECRET,
       APP_ENV: "development",
       LOG_LEVEL: "info",
       DB_POOL_MAX: 3,
       DB_STATEMENT_TIMEOUT_MS: 10000,
       PAGE_SIZE: 20,
       MAX_PAGE_SIZE: 100,
+      MAIL_BACKEND: "capture",
+      OTP_VALID_MINUTES: 10,
+      INVITATION_VALID_DAYS: 7,
+      OTP_MAX_ATTEMPTS: 3,
+      SESSION_DAYS: 7,
+      PRIVILEGED_SESSION_HOURS: 12,
+      SIGN_IN_MAX_FAILURES: 5,
+      SIGN_IN_WINDOW_MINUTES: 15,
+      SIGN_IN_MAX_PER_IP: 30,
+      SIGN_UP_MAX_PER_HOUR: 20,
+      MFA_MAX_FAILURES: 10,
+      MFA_LOCKOUT_MINUTES: 15,
+      TRUSTED_PROXY_HOPS: 0,
+      INVITE_ACCEPT_MAX_ATTEMPTS: 10,
+      INVITE_ACCEPT_WINDOW_MINUTES: 15,
+      DEMO_MODE: false,
     });
+  });
+
+  // AC18: the one-click demo is off unless DEMO_MODE is exactly "true".
+  it("reads DEMO_MODE as a boolean, false by default, and refuses anything but true/false", () => {
+    expect(parseEnv({ ...valid, DEMO_MODE: "true" }).DEMO_MODE).toBe(true);
+    expect(parseEnv({ ...valid, DEMO_MODE: "false" }).DEMO_MODE).toBe(false);
+    expect(parseEnv({ ...valid, DEMO_MODE: "" }).DEMO_MODE).toBe(false);
+    for (const value of ["1", "yes", "TRUE", " true"]) {
+      expect(() => parseEnv({ ...valid, DEMO_MODE: value })).toThrow(/DEMO_MODE/);
+    }
+  });
+
+  // identity-and-access-07: the invitation acceptance limit is a limit, so it comes from env.
+  it("reads INVITE_ACCEPT_MAX_ATTEMPTS and INVITE_ACCEPT_WINDOW_MINUTES as positive integers", () => {
+    const env = parseEnv({
+      ...valid,
+      INVITE_ACCEPT_MAX_ATTEMPTS: "4",
+      INVITE_ACCEPT_WINDOW_MINUTES: "30",
+    });
+    expect(env.INVITE_ACCEPT_MAX_ATTEMPTS).toBe(4);
+    expect(env.INVITE_ACCEPT_WINDOW_MINUTES).toBe(30);
+    expect(() => parseEnv({ ...valid, INVITE_ACCEPT_MAX_ATTEMPTS: "0" })).toThrow(
+      /INVITE_ACCEPT_MAX_ATTEMPTS/,
+    );
+  });
+
+  // AC17: the code and invitation validity windows are limits, so they come from env (doc 02 §2.8).
+  it("reads OTP_VALID_MINUTES and INVITATION_VALID_DAYS as positive integers", () => {
+    const env = parseEnv({ ...valid, OTP_VALID_MINUTES: "15", INVITATION_VALID_DAYS: "3" });
+    expect(env.OTP_VALID_MINUTES).toBe(15);
+    expect(env.INVITATION_VALID_DAYS).toBe(3);
+    expect(() => parseEnv({ ...valid, OTP_VALID_MINUTES: "0" })).toThrow(/OTP_VALID_MINUTES/);
+    expect(() => parseEnv({ ...valid, INVITATION_VALID_DAYS: "1.5" })).toThrow(
+      /INVITATION_VALID_DAYS/,
+    );
   });
 
   // AC1
@@ -118,24 +177,158 @@ describe("parseEnv", () => {
   // AC1
   it("accepts postgresql:// as well as postgres://", () => {
     const url = "postgresql://u:p@h:5432/d?sslmode=verify-full";
-    expect(parseEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+    expect(parseEnv({ ...valid, DATABASE_URL: url }).DATABASE_URL).toBe(url);
   });
 
   // AC18: production must verify the database server it talks to over the internet.
   it("requires sslmode=verify-full in production, and only there", () => {
     const local = "postgres://app_rw:LEAK@db.example:5432/hostel";
-    const call = () => parseEnv({ DATABASE_URL: local, APP_ENV: "production" });
+    const call = () =>
+      parseEnv({ ...valid, ...productionExtras, DATABASE_URL: local, APP_ENV: "production" });
     expect(call).toThrow(/DATABASE_URL: must use sslmode=verify-full when APP_ENV=production/);
     expect(errorOf(call).message).not.toContain("LEAK");
     for (const mode of ["require", "verify-ca"]) {
       expect(() =>
-        parseEnv({ DATABASE_URL: `${local}?sslmode=${mode}`, APP_ENV: "production" }),
+        parseEnv({
+          ...valid,
+          ...productionExtras,
+          DATABASE_URL: `${local}?sslmode=${mode}`,
+          APP_ENV: "production",
+        }),
       ).toThrow(/sslmode=verify-full/);
     }
     expect(
-      parseEnv({ DATABASE_URL: `${local}?sslmode=verify-full`, APP_ENV: "production" }).APP_ENV,
+      parseEnv({
+        ...valid,
+        ...productionExtras,
+        DATABASE_URL: `${local}?sslmode=verify-full`,
+        APP_ENV: "production",
+        ...sesMail,
+      }).APP_ENV,
     ).toBe("production");
-    expect(parseEnv({ DATABASE_URL: local, APP_ENV: "test" }).APP_ENV).toBe("test");
+    expect(parseEnv({ ...valid, DATABASE_URL: local, APP_ENV: "test" }).APP_ENV).toBe("test");
+  });
+
+  // AC17: production sends real mail through SES; capture is for development and test.
+  it("requires MAIL_BACKEND=ses in production, and only there", () => {
+    const production = {
+      ...valid,
+      ...productionExtras,
+      DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`,
+      APP_ENV: "production",
+    };
+    expect(() => parseEnv(production)).toThrow(/MAIL_BACKEND: must be ses when APP_ENV=production/);
+    expect(() => parseEnv({ ...production, MAIL_BACKEND: "capture", MAIL_FROM: "a@b.in" })).toThrow(
+      /MAIL_BACKEND: must be ses when APP_ENV=production/,
+    );
+    expect(parseEnv({ ...production, ...sesMail }).MAIL_BACKEND).toBe("ses");
+    expect(parseEnv({ ...valid, APP_ENV: "test" }).MAIL_BACKEND).toBe("capture");
+  });
+
+  // AC17
+  it("requires MAIL_FROM when MAIL_BACKEND=ses, as an email address, without echoing it", () => {
+    expect(() => parseEnv({ ...valid, MAIL_BACKEND: "ses" })).toThrow(
+      /MAIL_FROM: is required when MAIL_BACKEND=ses/,
+    );
+    const error = errorOf(() =>
+      parseEnv({ ...valid, ...sesMail, MAIL_FROM: "LEAKY-not-an-address" }),
+    );
+    expect(error.message).toMatch(/MAIL_FROM: must be an email address/);
+    expect(error.message).not.toContain("LEAKY");
+    expect(parseEnv({ ...valid, ...sesMail }).MAIL_FROM).toBe(sesMail.MAIL_FROM);
+    expect(() => parseEnv({ ...valid, MAIL_BACKEND: "smtp" })).toThrow(
+      /MAIL_BACKEND: must be one of capture, ses/,
+    );
+  });
+});
+
+describe("Better Auth configuration (ADR-004)", () => {
+  // AC1: the secret signs session cookies; a short one is guessable.
+  it("requires BETTER_AUTH_SECRET of at least 32 characters, without echoing it", () => {
+    expect(() => parseEnv({ DATABASE_URL: valid.DATABASE_URL })).toThrow(
+      /BETTER_AUTH_SECRET: is required/,
+    );
+    const error = errorOf(() => parseEnv({ ...valid, BETTER_AUTH_SECRET: "LEAKY-short-secret" }));
+    expect(error.message).toMatch(/BETTER_AUTH_SECRET: must be at least 32 characters/);
+    expect(error.message).not.toContain("LEAKY");
+    expect(parseEnv({ ...valid, BETTER_AUTH_SECRET: "x".repeat(32) }).BETTER_AUTH_SECRET).toBe(
+      "x".repeat(32),
+    );
+  });
+
+  // AC1: production needs the public origin (cookies, trusted origin); elsewhere it is optional.
+  it("requires BETTER_AUTH_URL as an http(s) URL in production, and only there", () => {
+    const production = {
+      ...valid,
+      ...sesMail,
+      DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`,
+      APP_ENV: "production",
+    };
+    expect(() => parseEnv(production)).toThrow(
+      /BETTER_AUTH_URL: is required when APP_ENV=production/,
+    );
+    expect(() => parseEnv({ ...production, BETTER_AUTH_URL: "ftp://hostel.example" })).toThrow(
+      /BETTER_AUTH_URL: must be an http\(s\) URL/,
+    );
+    expect(parseEnv({ ...production, ...productionExtras }).BETTER_AUTH_URL).toBe(
+      productionExtras.BETTER_AUTH_URL,
+    );
+    expect(parseEnv(valid).BETTER_AUTH_URL).toBeUndefined();
+    expect(parseEnv({ ...valid, BETTER_AUTH_URL: "http://localhost:3000" }).BETTER_AUTH_URL).toBe(
+      "http://localhost:3000",
+    );
+  });
+
+  // AC3: a code gets 3 attempts (doc 02 §2.8); a limit, so it comes from env.
+  it("reads OTP_MAX_ATTEMPTS as a positive integer", () => {
+    expect(parseEnv({ ...valid, OTP_MAX_ATTEMPTS: "5" }).OTP_MAX_ATTEMPTS).toBe(5);
+    expect(() => parseEnv({ ...valid, OTP_MAX_ATTEMPTS: "0" })).toThrow(/OTP_MAX_ATTEMPTS/);
+  });
+
+  // AC4 + AC7: session lifetimes and sign-in limits are limits, so they come from env.
+  it("reads the session and sign-in limits as positive integers", () => {
+    const env = parseEnv({
+      ...valid,
+      SESSION_DAYS: "3",
+      PRIVILEGED_SESSION_HOURS: "8",
+      SIGN_IN_MAX_FAILURES: "4",
+      SIGN_IN_WINDOW_MINUTES: "30",
+      SIGN_IN_MAX_PER_IP: "50",
+      SIGN_UP_MAX_PER_HOUR: "2",
+      MFA_MAX_FAILURES: "6",
+      MFA_LOCKOUT_MINUTES: "30",
+    });
+    expect(env).toMatchObject({
+      SESSION_DAYS: 3,
+      PRIVILEGED_SESSION_HOURS: 8,
+      SIGN_IN_MAX_FAILURES: 4,
+      SIGN_IN_WINDOW_MINUTES: 30,
+      SIGN_IN_MAX_PER_IP: 50,
+      SIGN_UP_MAX_PER_HOUR: 2,
+      MFA_MAX_FAILURES: 6,
+      MFA_LOCKOUT_MINUTES: 30,
+    });
+    for (const key of [
+      "SESSION_DAYS",
+      "PRIVILEGED_SESSION_HOURS",
+      "SIGN_IN_MAX_FAILURES",
+      "SIGN_IN_WINDOW_MINUTES",
+      "SIGN_IN_MAX_PER_IP",
+      "SIGN_UP_MAX_PER_HOUR",
+      "MFA_MAX_FAILURES",
+      "MFA_LOCKOUT_MINUTES",
+    ]) {
+      expect(() => parseEnv({ ...valid, [key]: "0" })).toThrow(new RegExp(key));
+    }
+  });
+
+  // AC4: the client address behind proxies; 0 is allowed (no proxy after the edge).
+  it("reads TRUSTED_PROXY_HOPS as a single digit, 0 allowed", () => {
+    expect(parseEnv({ ...valid, TRUSTED_PROXY_HOPS: "0" }).TRUSTED_PROXY_HOPS).toBe(0);
+    expect(parseEnv({ ...valid, TRUSTED_PROXY_HOPS: "2" }).TRUSTED_PROXY_HOPS).toBe(2);
+    for (const bad of ["-1", "10", "1.5", "x"]) {
+      expect(() => parseEnv({ ...valid, TRUSTED_PROXY_HOPS: bad })).toThrow(/TRUSTED_PROXY_HOPS/);
+    }
   });
 });
 

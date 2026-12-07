@@ -1,14 +1,45 @@
-import { sql } from "drizzle-orm";
+import { relations, sql, type SQL } from "drizzle-orm";
 import {
+  bigint,
   bigserial,
+  boolean,
   check,
+  foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  unique,
+  uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+
+/*
+ * The words a check constraint allows. Kept here rather than imported because the drift check
+ * compiles a copy of this file on its own (tests/harness/drift-check.test.ts); schema.test.ts
+ * pins them to src/lib/roles.ts, which the rest of the code uses.
+ */
+export const ORG_ROLE_VALUES = [
+  "owner",
+  "admin",
+  "warden",
+  "accountant",
+  "maintenance",
+  "resident",
+] as const;
+export const PLATFORM_ROLE_VALUES = ["platform_admin", "support_operator"] as const;
+export const MEMBERSHIP_STATUS_VALUES = ["active", "revoked"] as const;
+
+/** `column in ('a', 'b')` for a check constraint over a fixed list of words. */
+function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
+  return sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
+}
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
 /**
  * The tenancy root (doc 04 §4.2). Global table: no `org_id`, no RLS; access to an organisation
@@ -21,6 +52,8 @@ export const organizations = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull().unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // ADR-017/021: the seeded demo organisation; its mail is captured and MFA is not required.
+    isDemo: boolean("is_demo").notNull().default(false),
   },
   (table) => [
     check("organizations_slug_format", sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
@@ -61,5 +94,284 @@ export const auditLog = pgTable(
       table.createdAt,
     ),
     index("audit_log_org_created_idx").on(table.orgId, table.createdAt),
+  ],
+);
+
+/**
+ * Mail kept instead of sent when `MAIL_BACKEND=capture` (development and test), read at
+ * `/dev/mailbox` (ADR-021, AC17). Global table on purpose: no `org_id`, no RLS; the mailbox
+ * is a developer tool that returns 404 in production. Demo-organisation mail lands here in
+ * every environment, so it is never delivered.
+ */
+export const capturedMail = pgTable(
+  "captured_mail",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipient: text("recipient").notNull(),
+    subject: text("subject").notNull(),
+    kind: text("kind").notNull(),
+    textBody: text("text_body").notNull(),
+    htmlBody: text("html_body"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("captured_mail_created_idx").on(table.createdAt)],
+);
+
+/*
+ * Better Auth's tables (ADR-004), in the shape its Drizzle adapter expects for the installed
+ * version (keys are Better Auth's field names). Global tables: a user may belong to several
+ * organisations (ADR-005), so none has `org_id` and none has RLS. Emails are stored trimmed
+ * and lower-case. `two_factor` and `user.two_factor_enabled` are used from ticket 06 (MFA).
+ */
+export const user = pgTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    image: text("image"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    twoFactorEnabled: boolean("two_factor_enabled").default(false),
+  },
+  (table) => [check("user_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`)],
+);
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    /**
+     * Hard end of a privileged session (sign-in + 12 h); null for others. Set when the session
+     * is created; the auth hooks delete the session on its first use after this instant, far the
+     * sliding `expires_at` has moved (src/server/identity/auth.ts).
+     */
+    absoluteExpiresAt: timestamp("absolute_expires_at", { withTimezone: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // The role this session acts in when the user holds several (identity-and-access-04).
+    // No foreign key: memberships sit behind RLS and are never deleted; getCtx() honours it
+    // only if it names one of the user's active memberships in the organisation of the URL.
+    activeMembershipId: uuid("active_membership_id"),
+  },
+  (table) => [index("session_user_id_idx").on(table.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("account_user_id_idx").on(table.userId),
+    unique("account_provider_account_key").on(table.providerId, table.accountId),
+  ],
+);
+
+/*
+ * Relations for Better Auth's native joins (`advanced.database.joins`): the session lookup on
+ * every request is one query (session ⋈ user) instead of two (identity-and-access-04).
+ */
+export const userRelations = relations(user, ({ many }) => ({
+  sessions: many(session),
+  accounts: many(account),
+}));
+
+export const sessionRelations = relations(session, ({ one }) => ({
+  user: one(user, { fields: [session.userId], references: [user.id] }),
+}));
+
+export const accountRelations = relations(account, ({ one }) => ({
+  user: one(user, { fields: [account.userId], references: [user.id] }),
+}));
+
+/** Codes and tokens in flight (email OTPs are stored hashed, with their attempt count). */
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  },
+  (table) => [
+    index("two_factor_secret_idx").on(table.secret),
+    index("two_factor_user_id_idx").on(table.userId),
+    // One authenticator per user (identity-and-access-06): two concurrent enrolments can't
+    // leave two rows for the library to pick from.
+    unique("two_factor_user_id_unique").on(table.userId),
+  ],
+);
+
+/** Rate-limit counters in the database, so they hold across compute instances (ADR-004). */
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+/**
+ * Account-level throttles (doc 02 §2.8): failed sign-ins per account + IP, sign-ups per IP.
+ * Better Auth's `rate_limit` keys only on IP + path and prunes by its own windows, so these
+ * counters live apart. `key` holds a SHA-256, never an email or address. Global, no RLS.
+ */
+export const authThrottles = pgTable(
+  "auth_throttles",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("auth_throttles_window_start_idx").on(table.windowStart)],
+);
+
+/*
+ * Access (doc 04 §4.2.1, ADR-005). `memberships`, `membership_properties` and `invitations`
+ * are tenant tables: RLS enabled + forced with the `tenant_isolation` policy (migration 0008).
+ */
+
+/** A user's role in one organisation; one row per role (a user may hold several). */
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    role: text("role", { enum: ORG_ROLE_VALUES }).notNull(),
+    allProperties: boolean("all_properties").notNull().default(false),
+    status: text("status", { enum: MEMBERSHIP_STATUS_VALUES }).notNull().default("active"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("memberships_org_user_role_key").on(table.orgId, table.userId, table.role),
+    // Target of the composite foreign key below: a scope row can't point across organisations.
+    unique("memberships_id_org_key").on(table.id, table.orgId),
+    index("memberships_user_idx").on(table.userId),
+    check("memberships_role_valid", oneOf(table.role, ORG_ROLE_VALUES)),
+    check("memberships_status_valid", oneOf(table.status, MEMBERSHIP_STATUS_VALUES)),
+    check(
+      "memberships_revoked_at_matches_status",
+      sql`(${table.status} = 'revoked') = (${table.revokedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * Explicit property scope for a membership with `all_properties = false`; none means no
+ * property. `property_id` gets its foreign key when `properties` exists (feature 2).
+ */
+export const membershipProperties = pgTable(
+  "membership_properties",
+  {
+    orgId: uuid("org_id").notNull(),
+    membershipId: uuid("membership_id").notNull(),
+    propertyId: uuid("property_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.membershipId, table.propertyId] }),
+    foreignKey({
+      name: "membership_properties_membership_fk",
+      columns: [table.membershipId, table.orgId],
+      foreignColumns: [memberships.id, memberships.orgId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** The operator's own staff (feature 13); granted by `pnpm platform:grant` (ADR-021). */
+export const platformRoles = pgTable(
+  "platform_roles",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role", { enum: PLATFORM_ROLE_VALUES }).notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role] }),
+    check("platform_roles_role_valid", oneOf(table.role, PLATFORM_ROLE_VALUES)),
+  ],
+);
+
+/**
+ * Single-use, expiring invitations (F14, ADR-004). Only the SHA-256 hash of the token is
+ * stored. `property_ids` is the explicit scope when `all_properties` is false (feature 2).
+ */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    email: text("email").notNull(),
+    role: text("role", { enum: ORG_ROLE_VALUES }).notNull(),
+    allProperties: boolean("all_properties").notNull().default(true),
+    propertyIds: uuid("property_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedBy: text("invited_by").references(() => user.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("invitations_org_email_idx").on(table.orgId, table.email),
+    // One pending invitation per person and role (TD21): a concurrent duplicate re-sends.
+    uniqueIndex("invitations_pending_unique")
+      .on(table.orgId, table.email, table.role)
+      .where(sql`${table.acceptedAt} is null and ${table.revokedAt} is null`),
+    check("invitations_role_valid", oneOf(table.role, ORG_ROLE_VALUES)),
+    check("invitations_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`),
+    check("invitations_expiry_after_creation", sql`${table.expiresAt} > ${table.createdAt}`),
   ],
 );

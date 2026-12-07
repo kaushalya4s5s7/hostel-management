@@ -1,0 +1,35 @@
+/**
+ * The audited actions and how the activity page names them (spec identity-and-access "Audit",
+ * AC14). The keys are also the allow-list of the page's action filter, so a feature that records
+ * a new action adds it here in the same change. Names follow `recordAudit`'s `<entity>.<verb>`.
+ */
+export const AUDIT_ACTIONS = {
+  "organization.created": "Organisation created",
+  "invitation.created": "Invitation sent",
+  "invitation.resent": "Invitation re-sent",
+  "invitation.revoked": "Invitation revoked",
+  "invitation.accepted": "Invitation accepted",
+  "membership.role_changed": "Member's role changed",
+  "membership.revoked": "Member revoked",
+  "membership.role_switched": "Active role switched",
+  "mfa.enabled": "MFA turned on",
+  "mfa.disabled": "MFA turned off",
+  "session.ended": "Sessions ended",
+  "demo.seeded": "Demo data reset",
+} as const satisfies Record<string, string>;
+
+export type AuditAction = keyof typeof AUDIT_ACTIONS;
+
+export function isAuditAction(value: string): value is AuditAction {
+  return Object.hasOwn(AUDIT_ACTIONS, value);
+}
+
+/**
+ * An action in words. One not catalogued (yet) still reads as text: `resident.checked_out` →
+ * "Resident checked out".
+ */
+export function actionLabel(action: string): string {
+  if (isAuditAction(action)) return AUDIT_ACTIONS[action];
+  const words = action.replace(/[._]+/g, " ").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

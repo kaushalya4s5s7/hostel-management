@@ -1,0 +1,77 @@
+import type { MailContent } from "./message";
+
+/*
+ * The validity windows are inputs, not constants: callers pass `OTP_VALID_MINUTES` and
+ * `INVITATION_VALID_DAYS` from `env()`, the one source the code that enforces expiry reads too
+ * (doc 02 §2.8). Templates stay free of configuration so a test can build the same message.
+ */
+
+const PRODUCT = "Hostel Management";
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/** Plain paragraphs as simple HTML; every value is escaped. */
+function html(paragraphs: readonly string[]): string {
+  const body = paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n");
+  return `<!DOCTYPE html>\n<html lang="en-IN"><body style="font-family: sans-serif; line-height: 1.5">\n${body}\n</body></html>`;
+}
+
+function codeMessage(
+  kind: MailContent["kind"],
+  subject: string,
+  intro: string,
+  input: { code: string; validMinutes: number },
+) {
+  const paragraphs = [
+    intro,
+    `Your code is ${input.code}`,
+    `It expires in ${input.validMinutes} minutes. If you did not ask for it, you can ignore this email.`,
+    `— ${PRODUCT}`,
+  ];
+  return { kind, subject, text: paragraphs.join("\n\n"), html: html(paragraphs) };
+}
+
+export function verificationCodeMail(input: { code: string; validMinutes: number }): MailContent {
+  return codeMessage(
+    "verification_code",
+    `Your ${PRODUCT} verification code`,
+    "Use this code to verify your email address.",
+    input,
+  );
+}
+
+export function resetCodeMail(input: { code: string; validMinutes: number }): MailContent {
+  return codeMessage(
+    "reset_code",
+    `Your ${PRODUCT} password reset code`,
+    "Use this code to reset your password.",
+    input,
+  );
+}
+
+export function staffInvitationMail(input: {
+  organizationName: string;
+  role: string;
+  link: string;
+  validDays: number;
+}): MailContent {
+  const paragraphs = [
+    `You have been invited to join ${input.organizationName} on ${PRODUCT} as ${input.role}.`,
+    `Accept the invitation: ${input.link}`,
+    `The link expires in ${input.validDays} days. If you were not expecting it, you can ignore this email.`,
+    `— ${PRODUCT}`,
+  ];
+  return {
+    kind: "staff_invitation",
+    subject: `You're invited to join ${input.organizationName}`,
+    text: paragraphs.join("\n\n"),
+    html: html(paragraphs),
+  };
+}

@@ -43,7 +43,7 @@ current status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
 ## Deploy (Stage 0, `ap-south-1`)
 
 Amplify Hosting builds `main` with [`amplify.yml`](amplify.yml): install, migrate as `migrator`,
-build. Resources (created with the AWS CLI for the walking skeleton; CDK in feature `release`, TD13):
+build. Resources (created with the AWS CLI for the walking skeleton; CDK in feature `release`, TD18):
 
 | Resource | Name | Notes |
 |---|---|---|
@@ -72,11 +72,27 @@ never in the repository.
 | `DATABASE_URL` | required | Postgres connection as `app_rw`; `sslmode=verify-full` in production |
 | `MIGRATION_DATABASE_URL` | tooling | Postgres as `migrator` (owns the schema); used by `pnpm db:migrate` |
 | `DATABASE_ADMIN_URL`, `MIGRATOR_PASSWORD`, `APP_RW_PASSWORD` | tooling | `pnpm db:bootstrap` creates and verifies the two roles; all three required |
+| `BETTER_AUTH_SECRET` | required | Signs session cookies (ADR-004); 32+ random characters, e.g. `openssl rand -base64 32`; Secrets Manager `hostel/prod/better-auth-secret` in production |
+| `BETTER_AUTH_URL` | required in production | The app's public origin, e.g. `http://localhost:3000` locally |
 | `APP_ENV` | `development` | `development` / `test` / `production` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace` |
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) |
 | `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; a hung database frees its pool slot |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination |
+| `MAIL_BACKEND` | `capture` | `capture` (kept in the database, read at `/dev/mailbox`) / `ses`; must be `ses` in production |
+| `MAIL_FROM` | required when `ses` | Sender address for Amazon SES (a verified identity) |
+| `OTP_VALID_MINUTES` | `10` | Minutes a verification or reset code stays valid (doc 02 §2.8) |
+| `INVITATION_VALID_DAYS` | `7` | Days a staff invitation link stays valid (doc 02 §2.8) |
+| `OTP_MAX_ATTEMPTS` | `3` | Wrong tries before a verification or reset code is invalid (doc 02 §2.8) |
+| `SESSION_DAYS` | `7` | Sliding session lifetime in days (doc 02 §2.8) |
+| `PRIVILEGED_SESSION_HOURS` | `12` | Owner/admin/platform sessions end this many hours after sign-in, however active |
+| `SIGN_IN_MAX_FAILURES` / `SIGN_IN_WINDOW_MINUTES` | `5` / `15` | Failed sign-ins per account + IP in the window, then 429 with `Retry-After` |
+| `SIGN_IN_MAX_PER_IP` | `30` | Sign-in requests per client address in the same window, any account |
+| `SIGN_UP_MAX_PER_HOUR` | `20` | Owner sign-ups per client address per hour (`RATE_LIMITED`) |
+| `MFA_MAX_FAILURES` / `MFA_LOCKOUT_MINUTES` | `10` / `15` | Wrong TOTP or backup codes in a row (any challenge, any address) before the account's second step locks, and for how long |
+| `TRUSTED_PROXY_HOPS` | `0` | Proxies after CloudFront that append to `x-forwarded-for`; the client address is that many entries from the right (KD4) |
+| `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window (counted in the database) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

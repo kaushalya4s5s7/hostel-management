@@ -13,7 +13,7 @@ frontend:
         - nvm install 24 >/dev/null && nvm use 24
         - corepack enable && pnpm --version
         # Hoisted (flat) node_modules: Amplify's SSR packaging does not follow pnpm's symlinks,
-        # so a server-only dependency (pg) went missing at runtime (retro R16).
+        # so a server-only dependency (pg) went missing at runtime (retro R18).
         - pnpm install --frozen-lockfile --config.node-linker=hoisted
     build:
       commands:
@@ -22,6 +22,18 @@ frontend:
         - unset MIGRATION_DATABASE_URL
         - printf 'DATABASE_URL=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/database-url --query SecretString --output text)" > .env.production
         - printf 'APP_ENV=production\nLOG_LEVEL=info\n' >> .env.production
+        # Production requires SES mail (env.ts); MAIL_FROM is an Amplify environment variable
+        # (not a secret). If it is missing the server refuses to start, naming MAIL_FROM.
+        - printf 'MAIL_BACKEND=ses\nMAIL_FROM=%s\n' "$MAIL_FROM" >> .env.production
+        # Better Auth (ADR-004): the cookie-signing secret from Secrets Manager, and the public
+        # origin. Without the secret the server refuses to start, naming BETTER_AUTH_SECRET.
+        - printf 'BETTER_AUTH_SECRET=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/better-auth-secret --query SecretString --output text)" >> .env.production
+        - printf 'BETTER_AUTH_URL=https://main.d1szi60yyemdty.amplifyapp.com\n' >> .env.production
+        # Demo (ADR-017, identity-and-access-10): DEMO_MODE is an Amplify environment variable,
+        # false unless set to true. When true, the demo organisation is seeded or restored
+        # (idempotent) as the app (app_rw, under RLS) with the runtime configuration above.
+        - printf 'DEMO_MODE=%s\n' "${DEMO_MODE:-false}" >> .env.production
+        - if [ "${DEMO_MODE:-false}" = "true" ]; then node --env-file=.env.production --import ./scripts/ts-paths.mjs scripts/seed-demo.ts; fi
         - pnpm build
   artifacts:
     baseDirectory: .next

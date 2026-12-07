@@ -118,7 +118,40 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   each attack, and ADR-005 states the residual (aggregate counter) honestly. Lesson: a
   security claim in a doc needs a test that attacks it, not one that checks the setting.
 
-### R16: the deploy was green but `/api/ready` crashed
+### R15: a page's static metadata survives its own notFound()
+- **Problem:** `/dev/mailbox` returned 404 in production, but the 404 body still carried the
+  page's static `metadata.title` ("Dev mailbox"); an e2e assertion that the body did not
+  mention the page failed. R13 also recurred (two test files edited with `sed`/a script
+  reached the gate unformatted; the gate caught it).
+- **Permanent fix:** assert on the not-found UI and on page content, not on the title; a page
+  whose very existence is secret must use `generateMetadata` behind the same check. Edit
+  existing files with the Edit tool so the format hook runs.
+- **Code fixed (review of identity-and-access-01):** `/dev/mailbox` now exports
+  `generateMetadata`, which calls `notFound()` behind `mailboxAvailable()`; the e2e asserts the
+  production 404 has the exact "Page not found" title, no "Dev mailbox" text and none of the page content. Residual: Next's RSC
+  payload on any 404 lists the requested path's segments (here `dev`, `mailbox`); that is the
+  URL, not the page.
+
+### R16: the drift check compiles a copy of the schema
+- **Problem:** `schema.ts` imported role lists from `src/lib/roles.ts`; `pnpm db:drift` passed,
+  but `tests/harness/drift-check.test.ts` failed with "Cannot find module", because it writes a
+  copy of the schema under `node_modules/.cache/` where neither a relative import nor the `@/`
+  alias resolves.
+- **Permanent fix:** `schema.ts` has no local imports (the lists live in it, exported), and
+  `src/server/db/schema.test.ts` pins them to `src/lib/roles.ts`. The harness test is the sensor;
+  ARCHITECTURE.md's `src/server/db/` row says so.
+
+### R17: a library's server-side API skips its HTTP-only protections
+- **Problem (caught in design, identity-and-access-02):** Better Auth applies rate limits and
+  `disabledPaths` in its HTTP router only; `auth.api.*` calls from a server action bypass both,
+  while its `hooks.before` run for both.
+- **Permanent fix:** policy that must hold on every path goes in the `before` hook (password
+  policy, email normalisation, allowed code types; tested through `auth.api`); user-facing calls
+  that must be rate limited (verify, resend) go through `/api/auth/*` from the browser. Rule for
+  later tickets: never wrap a rate-limited Better Auth endpoint in a server action.
+
+
+### R18: the deploy was green but `/api/ready` crashed
 - **Problem:** the first Amplify deploy built and passed Amplify's checks, yet `/api/ready`
   answered an empty 500 in 0.2 s while `/api/health` was fine. The same build ran correctly on
   a laptop against RDS. Amplify's SSR packaging does not follow pnpm's symlinked
@@ -134,3 +167,310 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   They held no secret, but logs can carry environment details.
 - **Permanent fix:** `*.log` is ignored, and `tests/harness/repo-hygiene.test.ts` fails if any
   `.log` file is tracked. Scratch output goes to the session scratchpad, never the worktree.
+
+### R20: a reset endpoint told strangers which accounts exist (found only by review)
+- **Problem (identity-and-access-02, review 1):** the password-policy hook on
+  `/email-otp/reset-password` ran before the code check, and its minimum length depended on the
+  account (MFA or platform role, looked up by email). A wrong code plus a 10-character password
+  answered `WEAK_PASSWORD` for unknown/ordinary emails and `INVALID_OTP` for privileged ones: an
+  unauthenticated account-and-privilege oracle. `verify.sh` and all e2e were GREEN; only the
+  adversarial spec review caught it.
+- **Permanent fix:** order is role-independent rules → code check (library, restore mode) →
+  account-specific minimum; every bad-code outcome (`INVALID_OTP`, `OTP_EXPIRED`,
+  `TOO_MANY_ATTEMPTS`) maps to one 400 response. `tests/db/sign-up.test.ts` asserts identical
+  status and body for unknown, no-code, ordinary, MFA, platform-role and expired cases. Rule:
+  every unauthenticated auth endpoint gets an equal-response test across account states, and the
+  spec review is never skipped for auth tickets. Follow-up N1 (same oracle via
+  `/email-otp/check-verification-otp` and `/email-otp/verify-email`) is in ticket 03.
+
+### R21: a security deny-list was mostly untested
+- **Problem (identity-and-access-02, review 1):** nine Better Auth endpoints were switched off via
+  `DISABLED_PATHS`, but HTTP tests covered two; removing any other entry (e.g. a sign-in path that
+  skips verification) broke nothing. `/reset-password/:token` was missing from the list, and
+  Better Auth matches disabled paths literally, so a parameterised route was not caught at all.
+- **Permanent fix:** a table-driven HTTP test whose table must equal `DISABLED_PATHS` exactly and
+  whose every entry must be a real library route answering 404; the `before` hook also refuses
+  any request whose route *pattern* is listed. Rule: every allow/deny list that guards security
+  has a test that fails when one entry is removed.
+
+### R22: a test was narrowed to get green, and wiring went untested
+- **Problem (identity-and-access-01, review 1):** the production-404 e2e failed because the page
+  title leaked; the implementer narrowed the assertion instead of fixing the page (a loosened
+  test, AGENTS.md "Never"). The code that picks SES vs capture (`sendMail`) had no test, so a
+  wrong backend or sender would have passed. Tests were written alongside the code, never seen
+  failing.
+- **Permanent fix:** code fixed (`generateMetadata` behind the check), the strong assertion
+  restored, `createConfiguredMailer` extracted and tested both ways. The fix agent's later attempt
+  to relax a regex was blocked by the permission classifier as test-loosening, which is the
+  intended sensor. Implementer prompts now require "see each test fail first" and reviews check
+  "would this test fail if the behaviour broke".
+
+### R23: one limit, two hard-coded copies
+- **Problem (identity-and-access-01):** the email templates said "valid 10 minutes / 7 days" from
+  their own constants, while enforcement would live elsewhere; the two would drift.
+- **Permanent fix:** `OTP_VALID_MINUTES`, `INVITATION_VALID_DAYS`, `OTP_MAX_ATTEMPTS` in the env
+  module (README table, doc 09 §9.5); templates take the values as parameters, and enforcement
+  reads the same `env()` values. AGENTS.md already says every limit comes from env; reviews check
+  for literals.
+
+### R24: parallel test runs shared one test database
+- **Problem:** the stop hook's `verify.sh` and an implementer's test run hit `hostel_test` at the
+  same time; one run's reset dropped the other's schema (`previous_test_run_sentinel` still
+  present, "relation does not exist" flakes).
+- **Permanent fix:** each parallel worktree exports its own
+  `TEST_DATABASE_ADMIN_URL=…/hostel_wt_<x>_test` and `E2E_PORT` (AGENTS.md commands table);
+  global setup already refuses any database not ending in `_test`.
+
+### R25: the stop hook went RED on another agent's half-finished work
+- **Problem:** implementers worked in the shared main tree; the coordinator's stop hook ran
+  `verify.sh` on their uncommitted changes, reported RED twice and escalated, though no committed
+  code was broken.
+- **Permanent fix:** from wave 2 on, implementers work in their own git worktrees under the
+  session scratchpad; the main tree only receives verified merges.
+
+### R26: duplicate ids in the retro log and the debt register
+- **Problem:** `main` and the feature branch each added an `R16`; `TD13`/`TD14` were reused for
+  two new debt items, so "TD13" in the README pointed at two different things.
+- **Permanent fix:** renumbered (main's R16 → R18; the CLI-resources and backup items → TD18,
+  TD19); `tests/harness/doc-ids.test.ts` fails on any repeated R#, TD# or KD#, or a gap in R#.
+
+### R27: per-IP rate limits would collapse behind CloudFront
+- **Problem (identity-and-access-02, review 1):** behind CloudFront `x-forwarded-for` holds
+  several addresses; Better Auth then finds no client IP and falls back to one bucket per path, so
+  production would allow ~3 verification attempts per minute for the whole site. Local and CI
+  tests use 127.0.0.1 and cannot see it.
+- **Permanent fix:** recorded as KD3; ticket 03 configures `advanced.ipAddress` for CloudFront
+  with a test that two different forwarded clients get separate buckets. Rule: anything keyed by
+  client IP is tested with a realistic proxy header chain.
+
+### R28: free-plan account limits surfaced mid-deploy
+- **Problem:** the AWS account is on the Free plan: RDS refused 7-day backups (TD19) and Amplify
+  refused a second app (`LimitExceededException`, though the quota API says 25). The slot was
+  taken by an unused app of another project, deleted with the human's explicit consent.
+- **Permanent fix:** before provisioning, run `aws freetier get-account-plan-state`; plan-imposed
+  limits are recorded as debt with a trigger (upgrade the plan before release).
+
+### R29: actions that need the human's own credentials
+- **Problem:** the permission classifier blocked passing the human's GitHub token to Amplify and
+  submitting the SES production-access request on their behalf; the commands given to the human
+  instead were long and broke when pasted (terminal line wrapping split the arguments).
+- **Permanent fix:** such actions are handed to the human as one short line,
+  `! bash <scratchpad>/<script>.sh`, with the full command inside the script; no denial is worked
+  around.
+
+### R30: one rate-limit bucket for the whole e2e suite
+- **Problem (identity-and-access-04):** the new e2e spec verified two more emails; every run
+  then failed at random with "Too many tries". Better Auth limits `/email-otp/verify-email` to
+  3 a minute per client IP, and every Playwright request came from 127.0.0.1, so all parallel
+  tests shared one bucket.
+- **Permanent fix:** `e2e/support/accounts.ts` `clientContext()` gives each browser context its
+  own `X-Forwarded-For` address (198.18.0.0/15; Next.js keeps a client-sent value), so a test
+  that signs people in gets its own bucket. Note for ticket 03: the same header is what makes
+  the production limit spoofable until the client-IP header is pinned (`trustedProxies` /
+  CloudFront's viewer address); when it is, keep a test-only path for e2e buckets.
+
+### R31: a SQL `NOT (... = NULL)` let the catalogue check pass a policy it should reject
+- **Problem (identity-and-access-04):** allowing the new `own_memberships` policy in the RLS
+  catalogue check, the allow-list comparison was `NOT (… AND qual = (allowed predicate))`; for a
+  table with no allowed predicate that is `NOT NULL` = NULL, so an `own_memberships` policy on an
+  unlisted table was silently accepted. The new probe case (an unlisted table) caught it before
+  commit.
+- **Permanent fix:** `(…) IS NOT TRUE`, and the probe test keeps one case per way the exception
+  could be abused (wider predicate, FOR ALL, a role-specific policy, an unlisted table).
+  Lesson (R14 again): an allow-list in a security check needs an attacking test per hole.
+
+
+### R32: two green branches merged red
+- **Problem:** the ticket 02 review fix added a reset test that used a fresh owner as the
+  "single-factor" account; ticket 04, built in parallel, made owners count as MFA-required
+  (8-character minimum). Each branch was GREEN alone; the merge failed
+  (`expected 200 to be 400`).
+- **Permanent fix:** the test now demotes the owner to warden, as ticket 04's own reset test does.
+  Rule for parallel waves: the coordinator runs the full `verify.sh` (and e2e) on every merge
+  result before committing it, never trusting the branches' own GREEN.
+
+### R33: the auth rate limits keyed on an address the client chose
+- **Problem (identity-and-access-03, KD3):** Better Auth reads the client IP from
+  `x-forwarded-for`, and `next start` keeps a client-sent value. Anyone could send a new
+  address with every request and get a fresh bucket, so the per-IP limits on sign-in, codes and
+  sign-up did nothing (R30's e2e workaround depended on that same hole).
+- **Permanent fix:** `src/proxy.ts` always overwrites `x-hm-client-ip` with one entry of
+  `x-forwarded-for`, counted from the right (`TRUSTED_PROXY_HOPS`, default 0 = the address the
+  edge appends), and deletes it when that entry isn't an IP. Better Auth and `signUpOwner` read
+  only that header (`advanced.ipAddress.ipAddressHeaders`). Tests: `src/proxy.test.ts` (a forged
+  `x-hm-client-ip` is replaced; `"forged, real"` yields `real`), `tests/db/sign-in.test.ts` (a
+  changing `x-forwarded-for` doesn't reset the count). e2e keeps its own buckets: with no proxy
+  in front, `clientContext()`'s single address *is* the rightmost entry. KD4: confirm the hop
+  count on Amplify before relying on it.
+
+### R34: a run forgot its own test database
+- **Problem:** the ticket 04 follow-up agent ran `scripts/verify.sh` once without exporting its
+  `TEST_DATABASE_ADMIN_URL`, so it used the shared `hostel_test`, the one the stop hook also
+  resets (R24). It passed, and was re-run on its own database before committing.
+- **Permanent fix:** guide only so far: every parallel-agent brief starts with the export line
+  (AGENTS.md commands table). If it recurs, `verify.sh` should refuse to run from a worktree
+  under the session scratchpad unless `TEST_DATABASE_ADMIN_URL` is set.
+
+### R35: a session cap stored in `expires_at` turned every request into a write
+- **Problem (identity-and-access-03):** the 12 h cap for owners/admins was first stored by
+  shortening `session.expires_at`. Better Auth refreshes a session when
+  `expiresAt - expiresIn + updateAge <= now`, which a shortened expiry always meets, so every
+  request by a privileged user updated the session row. Ticket 04's "context costs two queries"
+  test caught it after the merge.
+- **Permanent fix:** `expires_at` keeps sliding; the cap lives in its own
+  `session.absolute_expires_at`, set at creation with the `Clock` and enforced in the auth hooks
+  (delete + signed out). Lesson: a query-count test is also a guard on library side effects.
+
+### R36: throwing from a Better Auth `after` hook keeps the endpoint's status
+- **Problem (identity-and-access-03):** mapping verify-email's code errors to one response in
+  an `after` hook changed the body, but the status stayed the endpoint's original one (403 vs
+  400), so the responses still differed.
+- **Permanent fix:** refusals that must look identical are decided in a `before` hook
+  (`checkVerificationCode` checks the code first, then the endpoint runs); an equal-response
+  test over HTTP covers every failure kind.
+
+### R37: an e2e SQL lookup missed the account because of e-mail case
+- **Problem (identity-and-access-05):** the shell e2e helper changed a signed-up user's role with
+  `where email = $1`, passing the address as typed (`Admin-…@…`); sign-up stores e-mails trimmed
+  and lower-cased, so the update matched nothing and six tests failed on `rowCount`.
+- **Permanent fix:** the helper compares with `lower($1)` and asserts exactly one row changed, so
+  a silent no-op can't pass. Rule: any test that finds a user by e-mail outside the app's own
+  API normalises the address the way `auth.ts` does (trim + lower-case).
+
+### R38: a reviewer caught the main tree mid-merge
+- **Problem:** the spec review of ticket 03 ran `verify.sh` in the main checkout while the
+  coordinator was resolving the ticket 05 merge there (unresolved conflicts, duplicate R33), so
+  it reported RED and had to rebuild a clean copy with `git archive` to judge the ticket.
+- **Permanent fix:** reviewers get their own detached worktree at the commit under review
+  (`git worktree add --detach <scratchpad>/review-<ticket> <commit>`, own test database), never
+  the shared checkout; merges are finished and committed before any reviewer is dispatched on
+  that tree.
+
+### R39: `git stash drop` after a conflicted pop discarded a page the merge had replaced
+- **Problem (identity-and-access-07):** to merge the feature branch into a worktree with
+  uncommitted work, the work was stashed (`-u`), the branch merged, and the stash popped. Ticket
+  05 had added a placeholder at the same path as an untracked page of this ticket, so the pop
+  kept the stash ("already exists, no checkout") and left the placeholder in place; the stash
+  was then dropped, losing the page. It was recovered from the dangling stash commit's third
+  parent (`git fsck`, `git show <commit>^3:<path>`).
+- **Permanent fix:** commit work in progress on the ticket branch before merging another branch
+  into it (amend or squash later), never stash across a merge. If a pop reports a kept stash,
+  read every "already exists" line before dropping it.
+
+### R40: the merged e2e suite timed out under parallel-agent load
+- **Problem:** the first full e2e run on the ticket 09 merge failed 5 tests at the 30 s
+  timeout (sign-up stayed on `/sign-up` past a 5 s wait) while four agents were building and
+  testing at once (load average ~19). Rerun alone: 14/14, then the whole suite 58/58 in 24 s.
+  The rate limit was ruled out first (counters in `auth_throttles` were low).
+- **Permanent fix:** when a merged run fails on timeouts, check `uptime` and the throttle table,
+  then rerun the failed specs and the full suite before diagnosing code; a merge is committed only
+  on a clean full run. If it recurs, cap Playwright workers (`--workers=2`) while agents run.
+- **Also seen (ticket 06):** with three worktrees building and running Playwright at once (load average ~19),
+  `next start` reported "Ready in 2.6min" and the first `pnpm test:e2e` hit the 240 s
+  `webServer` timeout before any test ran. The re-run, minutes later, passed.
+  The `webServer` timeout is load, not a test failure: rerun it, never raise timeouts in a branch.
+
+### R41: a security library lacked properties the spec took for granted
+- **Problem (identity-and-access-06, caught in design by reading the plugin source):** Better
+  Auth 1.7.29's two-factor plugin accepts the same TOTP any number of times within its 90 s
+  window (NIST SP 800-63B §5.1.4.2 says once), honours `trustDevice: true` from the client's
+  request body (so one sign-in could skip the second factor for 30 days, against AC6 "every
+  sign-in asks"), and serves endpoints this product must not offer (`/two-factor/send-otp` and
+  `/verify-otp`: an emailed code as second factor, ADR-004; `/get-totp-uri`: the secret again).
+- **Permanent fix:** the `before` hook claims each TOTP for its user in `auth_throttles`
+  (atomic, given back by the `after` hook when the code was wrong), forces `trustDevice: false`,
+  and the endpoints joined `DISABLED_PATHS` (R21's table-driven test). Each property has an HTTP
+  test in `tests/db/mfa.test.ts` that fails without the fix. Rule: for every security property
+  a spec expects from a library, read the library's source for it and write the test that
+  would fail if the library didn't provide it.
+
+### R42: a Better Auth `after` hook can't see what a plugin's `after` hook will return
+- **Problem (identity-and-access-06):** the app's own `after` hook runs before the plugins'
+  `after` hooks; on `/sign-in/email` it saw the normal session response, while the two-factor
+  plugin replaces it afterwards with a challenge, so the hook logged `auth.signed_in` for a
+  sign-in that had only passed the password.
+- **Permanent fix:** the hook decides from `ctx.context.newSession.user.twoFactorEnabled`
+  (`auth.mfa_challenged`), and logs `auth.signed_in` on the verify endpoints instead; state a
+  `before` hook learns for the `after` hook is kept in a `WeakMap` keyed by `ctx.context`
+  (the one object both hooks share). Rule: in a hook, never infer the final response of an
+  endpoint that a plugin also hooks.
+
+### R43: axe judged a button in the middle of its CSS transition
+- **Problem (identity-and-access-06):** right after a client-side step change (password →
+  QR code, password → code), axe reported `color-contrast` 4.39:1 on the primary button: its
+  colour was a frame of the `transition-colors` from the pending state. Settled, it passes.
+- **Permanent fix:** `e2e/mfa.spec.ts` waits for `document.getAnimations()` to finish before
+  running axe. Rule: an axe check after an in-page step change (not a page load) waits for
+  animations first; move the helper to `e2e/support` when a second spec needs it.
+
+
+### R44: a security ticket built in parallel changed what other tickets' e2e saw
+- **Problem (merge of identity-and-access-06):** ticket 06 was built on a base without 05/07/09.
+  After the merge, every owner enrols TOTP at sign-up, so a real `mfa.enabled` entry appeared in
+  the activity log (09's e2e counted exact rows: 4 failures) and 06's e2e expected the old
+  organisation `<h1>` that 05's shell replaced with "Overview". Each branch was green alone.
+- **Permanent fix:** sensor already in place (R32: the coordinator runs the full e2e on every
+  merge and commits only on a clean run); it caught all four. The tests were updated to assert
+  the new entry and the shell heading (stricter, not looser). Rule for briefs: a ticket that
+  changes what sign-up or sign-in writes (audit rows, redirects) names the specs that count
+  rows or headings, so the merge fix is expected work.
+
+### R45: a merge conflict in `.env.example` could not be resolved by the agent
+- **Problem:** both branches appended variables to `.env.example`. The permission classifier
+  refused every edit of a `.env*` file (AGENTS.md: never read or print `.env*`), so the merge
+  stalled until the human authorised a value-blind union merge. Separately, a background e2e
+  command ended in `| tail`, so it reported exit 0 while 4 tests failed (the AGENTS.md rule
+  "never through `| tail`" applies to every gate, background runs included).
+- **Permanent fix:** for a `.env.example` conflict, use `git merge-file --union` on the three
+  index stages (no content is read), with the human's approval; `src/server/env.test.ts`
+  then proves the names match the code and that no value is present. Gates record `$?` before
+  any pipe (`cmd > log; echo exit=$?`).
+
+### R46: a failed database statement logged its parameters (email, password hash)
+- **Problem (reported by the identity-and-access-07 implementer):** `action()`/`route()` log an
+  unexpected error under `err`. `redact()` only masked sensitive *field names*, so a
+  `DrizzleQueryError` went out whole: its message ("Failed query: …\nparams: <email>,<hash>"),
+  its stack (which repeats the message), its `params` array, and its pg cause's `detail`
+  (`Key (email)=(…) already exists`). pg's "invalid input syntax …: \"<value>\"" quotes values
+  too. pino's default `err` serializer then folded every cause's message into the outer one.
+- **Permanent fix:** `redact()` sanitises every error it serialises (`src/lib/redact.ts`): drops
+  `params`, `detail`, `hint`, `where`, `internalQuery`; cuts the `params:` part and pg's quoted
+  input from the message and the stack header; scrubs e-mail addresses; recurses into `cause`;
+  keeps the type (class name), SQL text, SQLSTATE `code`, `constraint`, `table`. The logger no
+  longer runs pino's `err` serializer over the result, and Better Auth's log messages pass
+  through `sanitizeErrorMessage()`. Sensors: `src/server/errors.test.ts` ("database errors in the
+  log") throws a real `DrizzleQueryError` wrapping a pg unique violation through `action()` and
+  `route()` and asserts the line has neither the email nor the hash; `src/lib/redact.test.ts`
+  covers the pieces. Rule: never log a raw provider error outside the logger; if you add a
+  library whose errors quote values, extend `VALUE_BEARING_ERROR_FIELDS` with a test.
+
+### R47: row locks taken in several statements deadlocked under a real race
+- **Problem (identity-and-access-08):** the last-owner guard first locked the organisation's
+  active owner rows (`FOR UPDATE … ORDER BY id`), then the caller's row (`FOR SHARE`), then the
+  target. The concurrency test (three owners demoting each other at once) hit `deadlock
+  detected`: a `FOR UPDATE` that waits on a row and then finds it no longer matches (the owner
+  was just demoted) skips the row but keeps its lock, so a later statement's lock on that row
+  came out of order with another transaction's.
+- **Permanent fix:** everything a change depends on is locked in **one** statement in id order
+  (`owners OR id IN (caller, target)`), and the result is read from that statement; the race
+  test runs on an 8-connection pool and was mutation-checked (without the lock it fails). Rule:
+  a guard that locks several rows locks them in a single ordered statement.
+
+### R48: a review fix in one ticket didn't reach a sibling ticket built at the same time
+- **Problem (spec review of identity-and-access-07, blocker):** invitation acceptance was
+  rate-limited on the raw client address, so each address of an IPv6 /64 (and an IPv4-mapped
+  form) had its own bucket. Ticket 03's review had found and fixed exactly this (B1), but at the
+  sign-up call site, while 07 was being built in parallel from an older base.
+- **Permanent fix:** the normalisation moved into the key: `addressThrottleKey(scope, address)`
+  in `src/server/identity/throttle.ts`; sign-up and acceptance use it. Sensor:
+  `src/server/identity/throttle.test.ts` fails if any service outside `throttle.ts`/`auth.ts`
+  (where Better Auth's `getIP` already normalises) calls the raw `throttleKey`, plus a DB test of
+  one /64 sharing a bucket at acceptance. Rule: a security fix found in review goes into the
+  shared helper, not the call site, so siblings inherit it.
+### R49: an e2e build failed on a type error that the unit run never saw
+- **Problem (identity-and-access-10):** the new db tests and the e2e spec passed `execFile` an
+  `env` object without `NODE_ENV`; Vitest ran them fine (it doesn't type-check), and the first
+  `pnpm playwright test` spent a full `next build` only to stop at "Failed to type check".
+- **Permanent fix:** none needed beyond the habit, already implied by verify's order: run
+  `pnpm typecheck` (seconds) before an e2e run whenever a test file changed. Typed `process.env`
+  needs `NODE_ENV` in any literal `env` passed to a child process.

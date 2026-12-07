@@ -14,7 +14,19 @@ const ERROR_STATUS = {
   ORG_READ_ONLY: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  // identity-and-access (doc 03 §3.3)
+  EMAIL_TAKEN: 409,
+  WEAK_PASSWORD: 400,
   RATE_LIMITED: 429,
+  ALREADY_MEMBER: 409,
+  ROLE_NOT_ASSIGNABLE: 403,
+  INVITE_INVALID: 404,
+  INVITE_EXPIRED: 409,
+  INVITE_USED: 409,
+  INVITE_EMAIL_MISMATCH: 403,
+  // Owner/admin without TOTP (set it up first), or turning TOTP off while the role requires it.
+  MFA_REQUIRED: 403,
+  LAST_OWNER: 409,
   INTERNAL: 500,
 } as const;
 
@@ -36,12 +48,14 @@ export function statusOf(code: ErrorCode): number {
 /** An expected failure with a user-facing, plain-language message (PRD §11). */
 export class AppError extends Error {
   override name = "AppError";
-  constructor(
-    readonly code: ErrorCode,
-    message: string,
-    readonly fieldErrors?: FieldErrors,
-  ) {
+  // Plain fields, not parameter properties: the command-line scripts run this file with Node's
+  // type stripping, which accepts only erasable syntax (scripts/ts-paths.mjs).
+  readonly code: ErrorCode;
+  readonly fieldErrors?: FieldErrors;
+  constructor(code: ErrorCode, message: string, fieldErrors?: FieldErrors) {
     super(message);
+    this.code = code;
+    this.fieldErrors = fieldErrors;
   }
 }
 

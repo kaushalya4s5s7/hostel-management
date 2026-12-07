@@ -147,6 +147,25 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   (about one extra round trip, well inside the 30 ms budget, doc 10 §10.1). Policies use
   `org_id`, which leads every index, so the planner cost is negligible. Tenant-unaware code
   paths (sweepers, webhooks) must be written org by org. Policies are reviewed in migrations.
+- **Amendment (2026-12-07, identity-and-access-04): a user reads their own memberships across
+  organisations.** The organisation picker, the post-sign-in landing, `getCtx()` (organisation
+  by slug ⋈ membership in one query) and the password policy (owner/admin anywhere → 8+) need
+  "which organisations and roles does this user have?", which `tenant_isolation` answers one
+  organisation at a time. Instead of bypassing RLS or keeping a second, unprotected copy of the
+  memberships, `memberships` and `membership_properties` get one more policy,
+  `own_memberships`: **FOR SELECT only**, `USING (app_current_org() IS NULL AND user_id =
+  app_current_user())` (the scope table via its membership), where `app_current_user()` reads
+  `app.user_id`. Only `withUser(userId, fn)` in `src/server/db/tenant.ts` sets it: a **READ
+  ONLY** transaction, transaction-local like `app.org_id`, never nested with `withTenant` in
+  either order (in-process and in the setting statement). Inside a tenant transaction the
+  policy is inert, so the organisation boundary is unchanged; outside any transaction neither
+  setting exists and both tables return nothing. The user id never comes from request input:
+  it is the verified session's user, except in password reset, where it is the account behind
+  an email address the caller has proven with a valid reset code. The RLS catalogue test
+  admits exactly this policy (name, command, roles, predicate pinned) and still fails on any
+  other extra policy (`drizzle/0010`); it also pins the bodies and attributes of
+  `app_current_org()` and `app_current_user()`, so a `CREATE OR REPLACE` that widens either
+  fails it.
 
 ## ADR-006: Money in integer paise; append-only ledger; maker-checker
 - **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)
@@ -372,3 +391,65 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   module that fails at boot.
 - **Alternatives:** Moment/Luxon (heavier); `console.log` (unstructured).
 - **Consequences:** Deterministic tests at day and month boundaries; logs searchable in CloudWatch.
+
+## ADR-021: Identity details settled for feature 1
+- **Status:** Accepted (2026-12-06, grilling for `identity-and-access`, human answered "yes to all")
+- **Derived from:** ADR-004, ADR-017, doc 03 §3.3; spec `identity-and-access`
+- **Context:** ADR-004 and ADR-017 left gaps: how mail reaches people before SES leaves its
+  sandbox, whether unverified users get in, how one-click demo sign-in coexists with mandatory
+  MFA, what revoking a member ends (sessions belong to users, not organisations), and how the
+  first platform admin exists.
+- **Decision:**
+  - **Mail:** one `Mailer` interface. `capture` (default; development/test) stores messages,
+    readable at `/dev/mailbox` (404 in production); `ses` in production from `MAIL_FROM`.
+    SES production access is requested; until it is granted, evaluators use the demo accounts.
+  - **Verification first:** an unverified account reaches only `/verify-email`. Accepting an
+    invitation verifies the email (the link proved inbox control).
+  - **Demo exemption:** accounts whose only memberships are in an `is_demo` organisation are
+    exempt from mandatory MFA, cannot change email or password, and demo invitations are
+    captured, never sent. Real owners and admins still must enrol TOTP.
+  - **Revocation:** `revokeMember` deletes all of the user's sessions (every organisation); the
+    user signs in again and keeps their other memberships.
+  - **Sign-up** is open (rate limited); organisations start `active` until plans arrive (feature 13).
+  - **Slugs** are generated from the organisation name with a numeric suffix on collision; not
+    editable in Phase 1.
+  - **Platform roles** are granted by `pnpm platform:grant`; the console comes in feature 13.
+- **Alternatives:** Per-organisation session tracking (more state for little gain); letting
+  unverified users in (account squatting on others' emails); a demo-only MFA secret shown on
+  the sign-in page (friction for evaluators, no security gain on demo data).
+- **Consequences:** Revocation logs the user out of every organisation once. The demo org is a
+  deliberate MFA hole, bounded by having no path to real tenants.
+- **Amendment (2026-12-07, identity-and-access-07): invitation links carry the organisation
+  id.** Acceptance happens before anyone is known to belong to the organisation, so the
+  invitation can't be found through `withTenant` (which needs the organisation) or `withUser`
+  (the invitee may have no account). Rather than a token-hash RLS policy or a SECURITY DEFINER
+  lookup, the token is `<orgId>.<secret>` (secret = 32 random bytes, base64url) and only the
+  SHA-256 hash of the whole token is stored. Acceptance opens `withTenant` on the id from the
+  link and matches the hash there, under the ordinary `tenant_isolation` policy, the same shape
+  as the payment webhook in ADR-005 (organisation from the payload, then match under RLS). The
+  id is not secret and grants nothing: a forged or altered id finds no hash. No RLS change, no
+  migration. Acceptance claims the row with a conditional update (`accepted_at IS NULL`, not
+  revoked, `expires_at` after the Clock's now), so concurrent acceptances create one
+  membership; attempts are counted per client address in `auth_throttles`. An existing account
+  that accepts owner or admin gets its sessions capped at `PRIVILEGED_SESSION_HOURS` after their
+  creation (never extending an earlier cap), like a privileged sign-in.
+
+## ADR-022: `forbidden()` for a role without a page's permission (experimental `authInterrupts`)
+- **Status:** Accepted (2026-12-07, spec review of `identity-and-access-09`)
+- **Derived from:** ADR-019 (no unverified framework features without a record), doc 03 §3.4
+  (`FORBIDDEN` = 403 for a visible resource and a missing permission; 404 for foreign or unseen
+  records), spec `identity-and-access` AC14
+- **Context:** a warden opening `/o/<slug>/activity` must get 403, not 404. In Next.js 16.5 the
+  App Router's only way to send a real 403 from a page is `forbidden()` with `forbidden.tsx`,
+  which needs `experimental.authInterrupts` (the docs mark it experimental/canary). The
+  alternatives fail: `notFound()` contradicts doc 03, a rendered view with status 200 lies
+  about the status, and `proxy.ts` can't know the role without a database read.
+- **Decision:** enable `experimental.authInterrupts` and call `forbidden()` in pages after
+  `getPageCtx` (non-members still get `notFound()`). Rules: the check runs before any streaming
+  (no `loading.tsx` or Suspense above it); never inside a `try/catch`; server actions and
+  routes keep throwing `FORBIDDEN` through `action()`/`route()`.
+- **Consequences:** sensors in `tests/harness/rendering.test.ts` (the only experimental flag is
+  this one; no `loading.tsx` under `src/app/o`) and `e2e/activity.spec.ts` (status 403 for
+  warden, accountant and maintenance). The post-deploy smoke checks the 403 on Amplify. If
+  the API changes, the fallback is a swap at the call sites (`grep -rn "forbidden()" src/app`)
+  to a rendered "Not available" view, with the status trade-off recorded here.

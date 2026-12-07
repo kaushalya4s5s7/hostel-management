@@ -1,0 +1,745 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Client, Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import { withTenant } from "@/server/db/tenant";
+import { fakeClock } from "@/server/adapters/clock";
+import { AUDIT_ACTIONS } from "@/server/audit/actions";
+import { AppError } from "@/server/errors";
+import { createAuth } from "@/server/identity/auth";
+import { resolveCtx, type Ctx } from "@/server/identity/ctx";
+import {
+  acceptInvitation,
+  inviteStaff,
+  resendInvitation,
+  revokeInvitation,
+  type InvitationDeps,
+  type InvitationMail,
+} from "@/server/identity/invitations";
+import {
+  changeMemberRole,
+  revokeMember,
+  switchActiveRole,
+  type MemberDeps,
+} from "@/server/identity/members";
+import { recordMfaChange } from "@/server/identity/mfa";
+import { endSession } from "@/server/identity/sessions";
+import { signUpOwner } from "@/server/identity/sign-up";
+import { createLogger } from "@/server/logger";
+import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
+
+/**
+ * The isolation and audit sweep of identity-and-access (ticket 11).
+ *
+ * AC15: every server action of the feature is listed below with how it can be pointed at
+ * another organisation; a user of org A calling each with org B's ids gets `NOT_FOUND` (or the
+ * token's own "unknown" answer) and org B is unchanged. A scan of `src/app` fails when a new
+ * server action has no entry, so the list can't fall behind.
+ *
+ * AC20: every audited mutation of the spec's Audit list writes exactly one row (per
+ * organisation, for the user-level ones) with actor, organisation, action, entity, the reason
+ * where one is required, and the request id; then a scan of every audit row in the database
+ * finds no password hash, session token, invitation token or hash, or TOTP secret.
+ */
+const request = vi.hoisted(() => ({ id: "req-sweep-0" }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-request-id": request.id }),
+  cookies: async () => ({ get: () => undefined, getAll: () => [], set: () => {} }),
+}));
+
+const pool = new Pool({ connectionString: appDatabaseUrl(), max: 8 });
+const database = drizzle({ client: pool, schema });
+
+const config = {
+  BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef-sweep",
+  BETTER_AUTH_URL: "http://127.0.0.1:3000",
+  APP_ENV: "test" as const,
+  OTP_VALID_MINUTES: 10,
+  OTP_MAX_ATTEMPTS: 3,
+  SESSION_DAYS: 7,
+  PRIVILEGED_SESSION_HOURS: 12,
+  SIGN_IN_MAX_FAILURES: 5,
+  SIGN_IN_WINDOW_MINUTES: 15,
+  SIGN_IN_MAX_PER_IP: 1000,
+  MFA_MAX_FAILURES: 10,
+  MFA_LOCKOUT_MINUTES: 15,
+};
+const silent = createLogger({ level: "silent" });
+const auth = createAuth({ database, config, sendCode: async () => {}, logger: silent });
+
+const run = randomUUID().slice(0, 8);
+const PASSWORD = "blue mango rides daily";
+const clock = fakeClock("2026-12-07T10:00:00Z");
+
+const sent: InvitationMail[] = [];
+const invitationDeps: InvitationDeps = {
+  database,
+  clock,
+  auth,
+  limits: {
+    INVITATION_VALID_DAYS: 7,
+    INVITE_ACCEPT_MAX_ATTEMPTS: 1000,
+    INVITE_ACCEPT_WINDOW_MINUTES: 15,
+    PRIVILEGED_SESSION_HOURS: 12,
+  },
+  deliver: async (mail) => {
+    sent.push(mail);
+    return true;
+  },
+};
+const memberDeps: MemberDeps = {
+  database,
+  clock,
+  logger: silent,
+  limits: { PRIVILEGED_SESSION_HOURS: 12 },
+};
+
+type Role = Ctx["role"];
+type Org = { orgId: string; slug: string; ownerId: string };
+
+/** Every organisation this file created: the audit scans read their rows only. */
+const createdOrgs: string[] = [];
+
+let counter = 0;
+const next = () => ++counter;
+const freshEmail = (label: string) => `${label}-${run}-${next()}@sweep.example`;
+
+async function newOrg(label: string): Promise<Org> {
+  const email = freshEmail(label);
+  const result = await signUpOwner(
+    { name: label, email, password: PASSWORD, orgName: `${label} PG ${run} ${next()}` },
+    { auth, database },
+  );
+  await database
+    .update(schema.user)
+    .set({ emailVerified: true })
+    .where(eq(schema.user.id, result.userId));
+  createdOrgs.push(result.orgId);
+  return { orgId: result.orgId, slug: result.slug, ownerId: result.userId };
+}
+
+async function newPerson(label: string): Promise<string> {
+  const id = `${label}-${run}-${next()}`;
+  await database
+    .insert(schema.user)
+    .values({ id, name: label, email: `${id}@sweep.example`, emailVerified: true });
+  return id;
+}
+
+async function addMembership(orgId: string, userId: string, role: Role): Promise<string> {
+  return withTenant(
+    { orgId },
+    async (tx) => {
+      const [row] = await tx
+        .insert(schema.memberships)
+        .values({ orgId, userId, role, allProperties: true })
+        .returning({ id: schema.memberships.id });
+      return row!.id;
+    },
+    database,
+  );
+}
+
+/** A session row for the user (what Better Auth stores at sign-in); returns its id. */
+async function newSession(userId: string): Promise<string> {
+  const id = `sess-${run}-${next()}`;
+  await database.insert(schema.session).values({
+    id,
+    userId,
+    token: randomBytes(24).toString("base64url"),
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+  });
+  return id;
+}
+
+/** The context of `userId` in `slug`, as getCtx builds it (enrolled, so owners resolve). */
+async function ctxOf(userId: string, slug: string, sessionId = `s-${userId}`): Promise<Ctx> {
+  const result = await resolveCtx(
+    database,
+    {
+      sessionId,
+      userId,
+      name: userId,
+      email: `${userId}@session.example`,
+      emailVerified: true,
+      twoFactorEnabled: true,
+      activeMembershipId: null,
+    },
+    slug,
+  );
+  if (result.status !== "ok") throw new Error(`no ctx for ${userId} in ${slug}`);
+  return result.ctx;
+}
+
+function tokenFor(email: string): string {
+  const mail = sent.findLast((m) => m.to === email);
+  if (!mail) throw new Error(`no invitation mail to ${email}`);
+  return decodeURIComponent(new URL(mail.link).pathname.split("/").pop()!);
+}
+
+async function codeOf(promise: Promise<unknown>): Promise<string> {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  if (!(error instanceof AppError)) throw new Error(`expected an AppError, got ${String(error)}`);
+  return error.code;
+}
+
+afterAll(() => pool.end());
+
+// ---------------------------------------------------------------------------------------------
+// AC15: every server action, pointed at another organisation
+// ---------------------------------------------------------------------------------------------
+
+/** Org A (the caller) and org B (the target), with something of B's for each action. */
+interface World {
+  a: Org & { ownerCtx: Ctx; ownerSessionId: string };
+  b: Org & {
+    wardenId: string;
+    wardenMembershipId: string;
+    invitationId: string;
+    ownerSessionId: string;
+  };
+}
+
+type IsolationCase =
+  { foreignIds: (w: World) => Promise<unknown>; expected: string } | { noForeignId: string };
+
+/**
+ * Every exported server action under `src/app`, keyed by its exported name. Each either takes
+ * an id that could be another organisation's (then: called with org B's id) or names why it
+ * can't reach another organisation at all. Every action that runs in an organisation first
+ * passes `getCtx(orgSlug)`, whose answer for org B's slug is the separate case below.
+ */
+const SERVER_ACTIONS: Record<string, IsolationCase> = {
+  switchActiveRoleAction: {
+    foreignIds: (w) =>
+      switchActiveRole(
+        { ...w.a.ownerCtx, sessionId: w.a.ownerSessionId },
+        { membershipId: w.b.wardenMembershipId },
+        memberDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  inviteStaffAction: {
+    noForeignId: "takes an email and a role; the organisation is the caller's (getCtx)",
+  },
+  resendInvitationAction: {
+    foreignIds: (w) =>
+      resendInvitation(w.a.ownerCtx, { invitationId: w.b.invitationId }, invitationDeps),
+    expected: "NOT_FOUND",
+  },
+  revokeInvitationAction: {
+    foreignIds: (w) =>
+      revokeInvitation(w.a.ownerCtx, { invitationId: w.b.invitationId }, invitationDeps),
+    expected: "NOT_FOUND",
+  },
+  changeMemberRoleAction: {
+    foreignIds: (w) =>
+      changeMemberRole(
+        w.a.ownerCtx,
+        { membershipId: w.b.wardenMembershipId, role: "accountant" },
+        memberDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  revokeMemberAction: {
+    foreignIds: (w) =>
+      revokeMember(
+        w.a.ownerCtx,
+        { membershipId: w.b.wardenMembershipId, reason: "Isolation sweep" },
+        memberDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  acceptInvitationAction: {
+    // The token names its organisation; a guessed one for org B is unknown there.
+    foreignIds: (w) =>
+      acceptInvitation(
+        { token: `${w.b.orgId}.${randomBytes(32).toString("base64url")}` },
+        { userId: w.a.ownerId, client: "198.18.7.7" },
+        invitationDeps,
+      ),
+    expected: "INVITE_INVALID",
+  },
+  endSessionAction: {
+    foreignIds: (w) => endSession(w.a.ownerId, w.b.ownerSessionId, { database, logger: silent }),
+    expected: "NOT_FOUND",
+  },
+  signUpOwnerAction: { noForeignId: "creates a new organisation; no existing id is taken" },
+  rememberPendingVerificationAction: { noForeignId: "stores an email in the caller's cookie" },
+  rememberPendingResetAction: { noForeignId: "stores an email in the caller's cookie" },
+  totpSetupAction: { noForeignId: "renders the caller's own otpauth URI; no id is taken" },
+};
+
+/** Exported functions of every `"use server"` module under src/app. */
+function serverActionsInApp(): string[] {
+  const names: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.tsx?$/.test(entry)) {
+        const source = readFileSync(path, "utf8");
+        if (!/^\s*["']use server["'];?/.test(source)) continue;
+        for (const match of source.matchAll(/^export\s+async\s+function\s+(\w+)/gm)) {
+          names.push(match[1]!);
+        }
+      }
+    }
+  };
+  walk(join(process.cwd(), "src/app"));
+  return names.sort();
+}
+
+/** Org B as its own organisation sees it, plus its people's sessions (a global table). */
+async function snapshotOf(w: World) {
+  const orgId = w.b.orgId;
+  const tenant = await withTenant(
+    { orgId },
+    async (tx) => ({
+      memberships: await tx
+        .select()
+        .from(schema.memberships)
+        .where(eq(schema.memberships.orgId, orgId))
+        .orderBy(asc(schema.memberships.id)),
+      invitations: await tx
+        .select()
+        .from(schema.invitations)
+        .where(eq(schema.invitations.orgId, orgId))
+        .orderBy(asc(schema.invitations.id)),
+      audit: (
+        await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from audit_log where org_id = ${orgId}`,
+        )
+      ).rows[0]!.n,
+    }),
+    database,
+  );
+  const sessions = await database
+    .select()
+    .from(schema.session)
+    .where(inArray(schema.session.userId, [w.b.ownerId, w.b.wardenId]))
+    .orderBy(asc(schema.session.id));
+  return { ...tenant, sessions };
+}
+
+describe("tenant isolation of every server action (AC15)", () => {
+  let world: World;
+
+  beforeAll(async () => {
+    const a = await newOrg("alpha");
+    const b = await newOrg("beta");
+    const ownerSessionId = await newSession(a.ownerId);
+    const wardenId = await newPerson("beta-warden");
+    const wardenMembershipId = await addMembership(b.orgId, wardenId, "warden");
+    const bOwner = await ctxOf(b.ownerId, b.slug);
+    const { invitationId } = await inviteStaff(
+      bOwner,
+      { email: freshEmail("beta-invitee"), role: "accountant" },
+      invitationDeps,
+    );
+    world = {
+      a: { ...a, ownerCtx: await ctxOf(a.ownerId, a.slug, ownerSessionId), ownerSessionId },
+      b: {
+        ...b,
+        wardenId,
+        wardenMembershipId,
+        invitationId,
+        ownerSessionId: await newSession(b.ownerId),
+      },
+    };
+  });
+
+  // AC15: the list below is complete, so a new action can't skip the sweep.
+  it("lists every server action in src/app", () => {
+    expect(serverActionsInApp()).toEqual(Object.keys(SERVER_ACTIONS).sort());
+  });
+
+  // AC15: the gate every organisation action passes first: org B's slug is a 404 for A's owner.
+  it("getCtx with org B's slug answers not-found for a member of org A only", async () => {
+    const result = await resolveCtx(
+      database,
+      {
+        sessionId: world.a.ownerSessionId,
+        userId: world.a.ownerId,
+        name: "alpha",
+        email: "alpha@session.example",
+        emailVerified: true,
+        twoFactorEnabled: true,
+        activeMembershipId: null,
+      },
+      world.b.slug,
+    );
+    expect(result).toEqual({ status: "not-found" });
+  });
+
+  const withIds = Object.entries(SERVER_ACTIONS).filter(
+    (entry): entry is [string, Extract<IsolationCase, { foreignIds: unknown }>] =>
+      "foreignIds" in entry[1],
+  );
+
+  // AC15: one case per action that takes an id; org B is byte-for-byte unchanged afterwards.
+  it.each(withIds)("%s with org B's ids is refused and changes nothing there", async (_, c) => {
+    const before = await snapshotOf(world);
+    expect(await codeOf(c.foreignIds(world))).toBe(c.expected);
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// AC20: one audit row per audited mutation, with everything it needs and nothing secret
+// ---------------------------------------------------------------------------------------------
+
+type AuditRow = {
+  org_id: string;
+  actor_user_id: string | null;
+  actor_role: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  reason: string | null;
+  request_id: string | null;
+};
+
+/** The rows one request wrote in one organisation (each case runs under its own request id). */
+async function rowsOfRequest(orgId: string, requestId: string): Promise<AuditRow[]> {
+  return withTenant(
+    { orgId },
+    async (tx) =>
+      (
+        await tx.execute<AuditRow>(
+          sql`select org_id, actor_user_id, actor_role, action, entity_type, entity_id, reason,
+                     request_id
+                from audit_log where org_id = ${orgId} and request_id = ${requestId}`,
+        )
+      ).rows,
+    database,
+  );
+}
+
+interface Expected {
+  orgId: string;
+  actor: { userId: string; role: Role };
+  entity: { type: string; id: string };
+  reason?: string;
+}
+
+interface AuditCase {
+  action: string;
+  /** Runs the mutation; returns the row expected in each organisation it touches. */
+  run: () => Promise<Expected[]>;
+}
+
+const AUDIT_CASES: AuditCase[] = [
+  {
+    action: "organization.created",
+    run: async () => {
+      const org = await newOrg("audit-signup");
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: org.ownerId, role: "owner" },
+          entity: { type: "organization", id: org.orgId },
+        },
+      ];
+    },
+  },
+  {
+    action: "invitation.created",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { invitationId } = await inviteStaff(
+        owner,
+        { email: freshEmail("created"), role: "warden" },
+        invitationDeps,
+      );
+      return [ownerRow(org, "invitation", invitationId)];
+    },
+  },
+  {
+    action: "invitation.resent",
+    run: async () => {
+      const org = await auditOrg();
+      const invitationId = await pendingInvitation(org);
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await resendInvitation(owner, { invitationId }, invitationDeps);
+      return [ownerRow(org, "invitation", invitationId)];
+    },
+  },
+  {
+    action: "invitation.revoked",
+    run: async () => {
+      const org = await auditOrg();
+      const invitationId = await pendingInvitation(org);
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await revokeInvitation(owner, { invitationId }, invitationDeps);
+      return [ownerRow(org, "invitation", invitationId)];
+    },
+  },
+  {
+    action: "invitation.accepted",
+    run: async () => {
+      const org = await auditOrg();
+      const email = freshEmail("accepts");
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { invitationId } = await inviteStaff(owner, { email, role: "warden" }, invitationDeps);
+      request.id = nextRequestId();
+      await acceptInvitation(
+        { token: tokenFor(email), name: "New Warden", password: PASSWORD },
+        { userId: null, client: `198.18.9.${next() % 250}` },
+        invitationDeps,
+      );
+      const [created] = await database
+        .select({ id: schema.user.id })
+        .from(schema.user)
+        .where(eq(schema.user.email, email));
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: created!.id, role: "warden" },
+          entity: { type: "invitation", id: invitationId },
+        },
+      ];
+    },
+  },
+  {
+    action: "membership.role_changed",
+    run: async () => {
+      const org = await auditOrg();
+      const membershipId = await addMembership(org.orgId, await newPerson("role"), "warden");
+      const owner = await ctxOf(org.ownerId, org.slug);
+      request.id = nextRequestId();
+      await changeMemberRole(owner, { membershipId, role: "accountant" }, memberDeps);
+      return [ownerRow(org, "membership", membershipId)];
+    },
+  },
+  {
+    action: "membership.revoked",
+    run: async () => {
+      const org = await auditOrg();
+      const membershipId = await addMembership(org.orgId, await newPerson("gone"), "warden");
+      const owner = await ctxOf(org.ownerId, org.slug);
+      request.id = nextRequestId();
+      await revokeMember(owner, { membershipId, reason: "Left the hostel" }, memberDeps);
+      return [{ ...ownerRow(org, "membership", membershipId), reason: "Left the hostel" }];
+    },
+  },
+  {
+    action: "membership.role_switched",
+    run: async () => {
+      const org = await auditOrg();
+      const userId = await newPerson("switcher");
+      await addMembership(org.orgId, userId, "warden");
+      const accountantId = await addMembership(org.orgId, userId, "accountant");
+      const sessionId = await newSession(userId);
+      const ctx = await ctxOf(userId, org.slug, sessionId);
+      request.id = nextRequestId();
+      await switchActiveRole({ ...ctx, sessionId }, { membershipId: accountantId }, memberDeps);
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId, role: ctx.role },
+          entity: { type: "membership", id: accountantId },
+        },
+      ];
+    },
+  },
+  {
+    action: "mfa.enabled",
+    run: () => userLevel("mfa.enabled"),
+  },
+  {
+    action: "mfa.disabled",
+    run: () => userLevel("mfa.disabled"),
+  },
+  {
+    // KD5: a session the user ends is audited in each of their organisations.
+    action: "session.ended",
+    run: () => userLevel("session.ended"),
+  },
+];
+
+/** Organisations for the audit cases (one each, so rows can't mix). */
+async function auditOrg(): Promise<Org> {
+  const org = await newOrg("audit");
+  request.id = nextRequestId();
+  return org;
+}
+
+async function pendingInvitation(org: Org): Promise<string> {
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const { invitationId } = await inviteStaff(
+    owner,
+    { email: freshEmail("pending"), role: "warden" },
+    invitationDeps,
+  );
+  request.id = nextRequestId();
+  return invitationId;
+}
+
+function ownerRow(org: Org, type: string, id: string): Expected {
+  return { orgId: org.orgId, actor: { userId: org.ownerId, role: "owner" }, entity: { type, id } };
+}
+
+/**
+ * A user-level event (MFA, an ended session) for an owner of one organisation who is also a
+ * warden in another: one row in each, in the highest role held there.
+ */
+async function userLevel(action: "mfa.enabled" | "mfa.disabled" | "session.ended") {
+  const home = await newOrg("user-home");
+  const other = await newOrg("user-other");
+  await addMembership(other.orgId, home.ownerId, "warden");
+  const sessionId = await newSession(home.ownerId);
+  request.id = nextRequestId();
+  let entity: Expected["entity"];
+  if (action === "session.ended") {
+    await endSession(home.ownerId, sessionId, { database, logger: silent });
+    entity = { type: "session", id: sessionId };
+    const [left] = await database
+      .select({ id: schema.session.id })
+      .from(schema.session)
+      .where(eq(schema.session.id, sessionId));
+    expect(left).toBeUndefined();
+  } else {
+    await recordMfaChange(database, home.ownerId, action, silent);
+    entity = { type: "user", id: home.ownerId };
+  }
+  return [
+    { orgId: home.orgId, actor: { userId: home.ownerId, role: "owner" as Role }, entity },
+    { orgId: other.orgId, actor: { userId: home.ownerId, role: "warden" as Role }, entity },
+  ];
+}
+
+const nextRequestId = () => `req-sweep-${run}-${next()}`;
+
+describe("audit coverage (AC20)", () => {
+  // AC20: the cases cover the spec's Audit list, which is the catalogue minus the demo reset.
+  it("has a case for every audited action of this feature", () => {
+    const catalogued = Object.keys(AUDIT_ACTIONS).filter((a) => a !== "demo.seeded");
+    expect(AUDIT_CASES.map((c) => c.action).sort()).toEqual(catalogued.sort());
+  });
+
+  // AC20: exactly one row per organisation, every field present, under the request's id.
+  it.each(AUDIT_CASES.map((c) => [c.action, c] as const))(
+    "%s writes exactly one complete audit row",
+    async (action, c) => {
+      request.id = nextRequestId();
+      const expected = await c.run();
+      const requestId = request.id;
+      for (const want of expected) {
+        const rows = await rowsOfRequest(want.orgId, requestId);
+        expect(rows).toEqual([
+          {
+            org_id: want.orgId,
+            actor_user_id: want.actor.userId,
+            actor_role: want.actor.role,
+            action,
+            entity_type: want.entity.type,
+            entity_id: want.entity.id,
+            reason: want.reason ?? null,
+            request_id: requestId,
+          },
+        ]);
+      }
+    },
+  );
+
+  // AC20: no audit row written by these mutations holds a credential: password hashes, session
+  // tokens, invitation tokens or their hashes, TOTP secrets or backup codes, verification values
+  // (the credentials of the whole database are the haystack). Only this file's organisations
+  // are scanned: other files plant raw rows on purpose (activity.test.ts checks redaction on
+  // read).
+  it("no audit row contains a password, code, token or TOTP secret", async () => {
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const secrets = (
+        await admin.query<{ value: string }>(
+          `select password as value from account where password is not null
+           union all select token from session
+           union all select token_hash from invitations
+           union all select secret from two_factor
+           union all select backup_codes from two_factor
+           union all select value from verification`,
+        )
+      ).rows
+        .map((row) => row.value)
+        // Short values (a 6-digit code) could match any id by chance; they are covered by the
+        // key-name check below. Long ones are matched anywhere in the row.
+        .filter((value) => value.length >= 16);
+      for (const mail of sent) secrets.push(decodeURIComponent(mail.link.split("/").pop()!));
+      secrets.push(PASSWORD);
+      expect(secrets.length).toBeGreaterThan(10);
+
+      const rows = (
+        await admin.query<{ id: string; text: string }>(
+          `select id::text, row_to_json(audit_log)::text as text from audit_log
+            where org_id = any($1::uuid[])`,
+          [createdOrgs],
+        )
+      ).rows;
+      expect(rows.length).toBeGreaterThan(0);
+      const leaks = rows.filter((row) => secrets.some((secret) => row.text.includes(secret)));
+      expect(leaks).toEqual([]);
+
+      // Snapshot keys (at any depth) that name a credential hold only the redaction marker.
+      const snapshots = (
+        await admin.query<{ before: unknown; after: unknown }>(
+          `select before, after from audit_log
+            where org_id = any($1::uuid[]) and (before is not null or after is not null)`,
+          [createdOrgs],
+        )
+      ).rows;
+      const credentialKey = /password|token|secret|otp|backup/i;
+      const exposed: string[] = [];
+      const walk = (value: unknown, path: string) => {
+        if (Array.isArray(value)) value.forEach((item, i) => walk(item, `${path}[${i}]`));
+        else if (value && typeof value === "object") {
+          for (const [key, item] of Object.entries(value)) {
+            if (credentialKey.test(key) && item !== "[redacted]") exposed.push(`${path}.${key}`);
+            else walk(item, `${path}.${key}`);
+          }
+        }
+      };
+      snapshots.forEach((row, i) => walk({ before: row.before, after: row.after }, `row${i}`));
+      expect(exposed).toEqual([]);
+    } finally {
+      await admin.end();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// TD21: two concurrent invitations of one person for one role leave one pending invitation
+// ---------------------------------------------------------------------------------------------
+
+describe("concurrent duplicate invitation (TD21)", () => {
+  it("leaves one pending invitation; the second call re-sends it", async () => {
+    const org = await newOrg("race");
+    const owner = await ctxOf(org.ownerId, org.slug);
+    const email = freshEmail("raced");
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        inviteStaff(owner, { email, role: "warden" }, invitationDeps),
+      ),
+    );
+    expect(new Set(results.map((r) => r.invitationId)).size).toBe(1);
+    const pending = await withTenant(
+      { orgId: org.orgId },
+      (tx) =>
+        tx
+          .select({ id: schema.invitations.id })
+          .from(schema.invitations)
+          .where(and(eq(schema.invitations.orgId, org.orgId), eq(schema.invitations.email, email))),
+      database,
+    );
+    expect(pending).toHaveLength(1);
+  });
+});

@@ -17,7 +17,10 @@ its folder.
 | Fast gate (no tests) | `scripts/verify.sh --quick` |
 | One test file | `pnpm vitest run tests/harness/repo-hygiene.test.ts` |
 | End-to-end (builds the app; database up) | `pnpm test:e2e` |
+| Parallel worktree (own test DB and port, retro R24) | `export TEST_DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5433/hostel_wt_a_test E2E_PORT=3110` (database created once with `createdb`) |
 | Run the app | `pnpm dev` → `http://localhost:3000` |
+| Demo organisation (seed or restore; `DEMO_MODE=true` shows "Try the demo as …") | `pnpm db:seed-demo` |
+| Give an existing verified account a platform role | `pnpm platform:grant <email> platform_admin\|support_operator` |
 | What's planned / next ticket | `python3 scripts/plan.py status` / `python3 scripts/plan.py next docs/plans/<feature>` |
 
 ## Where things are
@@ -29,7 +32,7 @@ its folder.
 | Requirements F/N/A and interpretations | [`docs/design/01-requirements.md`](docs/design/01-requirements.md) |
 | Server actions, routes, permission matrix, error codes | [`docs/design/03-api-contract.md`](docs/design/03-api-contract.md) |
 | Data model and invariants | [`docs/design/04-high-level-design.md`](docs/design/04-high-level-design.md) |
-| Why a decision was made (ADR-001…020) | [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md) |
+| Why a decision was made (ADR-001…022) | [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md) |
 | Feature order, layout, config table | [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md) |
 | Specs (numbered ACs) / tickets + progress | [`docs/specs/`](docs/specs/) / [`docs/plans/`](docs/plans/) |
 | What to do next, known debt | [`docs/tech-debt.md`](docs/tech-debt.md) |
@@ -50,7 +53,9 @@ its folder.
   `.dependency-cruiser.cjs` enforces the layers.
 - Tenant data is read and written only inside `withTenant(ctx, (tx) => …)`, and only through
   `tx`: a query on `db()` inside the callback runs outside the tenant (and with `DB_POOL_MAX`
-  connections it can deadlock waiting for the one the transaction holds).
+  connections it can deadlock waiting for the one the transaction holds). The one exception is
+  the user's own memberships across organisations: read-only, through `withUser(userId, …)`.
+- Every entry point: `getCtx()` / `getPageCtx()` first, then `authorize(ctx, permission, resource)`.
 - Use the glossary's words in code, tests, commits and docs.
 - Every limit and toggle comes from env via one validated module (README config table).
 - Behaviour beyond the PRD is tagged **[added]** and registered in doc 01 §1.6.

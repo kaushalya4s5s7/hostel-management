@@ -39,7 +39,22 @@ describe("committed migrations on an empty database", () => {
       `select table_name from information_schema.tables
         where table_schema = 'public' order by table_name`,
     );
-    expect(rows.map((row) => row.table_name)).toEqual(["audit_log", "organizations"]);
+    expect(rows.map((row) => row.table_name)).toEqual([
+      "account",
+      "audit_log",
+      "auth_throttles",
+      "captured_mail",
+      "invitations",
+      "membership_properties",
+      "memberships",
+      "organizations",
+      "platform_roles",
+      "rate_limit",
+      "session",
+      "two_factor",
+      "user",
+      "verification",
+    ]);
   });
 
   // AC8
@@ -48,7 +63,13 @@ describe("committed migrations on an empty database", () => {
       `select column_name from information_schema.columns
         where table_schema = 'public' and table_name = 'organizations' order by ordinal_position`,
     );
-    expect(rows.map((row) => row.column_name)).toEqual(["id", "name", "slug", "created_at"]);
+    expect(rows.map((row) => row.column_name)).toEqual([
+      "id",
+      "name",
+      "slug",
+      "created_at",
+      "is_demo",
+    ]);
   });
 
   // The tenancy root's own invariants (review of foundation-05).

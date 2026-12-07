@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "invitations_pending_unique" ON "invitations" USING btree ("org_id","email","role") WHERE "invitations"."accepted_at" is null and "invitations"."revoked_at" is null;

@@ -35,6 +35,8 @@ jobs:
       # Throwaway CI database; the same defaults as tests/support/database.ts.
       TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5433/hostel_test
       NEXT_TELEMETRY_DISABLED: "1"
+      # Test-only value for the app the e2e suite starts (env.ts requires 32+ characters).
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-not-a-real-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

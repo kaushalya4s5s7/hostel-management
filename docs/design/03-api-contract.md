@@ -44,14 +44,20 @@ action: `UNAUTHENTICATED`, `NOT_FOUND` (foreign or unseen resource), `FORBIDDEN`
 |---|---|---|---|
 | `signUpOwner` | public | name, email, password, orgName | `EMAIL_TAKEN`, `WEAK_PASSWORD`, `RATE_LIMITED` |
 | `inviteStaff` | `staff.manage` | email, role, propertyIds[] / allProperties | `ALREADY_MEMBER`, `ROLE_NOT_ASSIGNABLE` (can't grant above own role) |
-| `acceptInvitation` | token | token, name, password | `INVITE_INVALID`, `INVITE_EXPIRED`, `INVITE_USED` |
-| `changeMemberRole`, `setMemberProperties` | `staff.manage` | membershipId, … | `LAST_OWNER` (an org keeps ≥ 1 owner) |
-| `revokeMember` | `staff.manage` | membershipId, reason | `LAST_OWNER`; ends all of that user's sessions in this org (F14.2) |
-| `switchActiveRole` | member | membershipId | — |
-| `enableMfa`, `verifyMfa`, `disableMfa` | self | TOTP code | `MFA_REQUIRED` (privileged roles can't disable) |
+| `acceptInvitation` | token | token, name, password | `INVITE_INVALID`, `INVITE_EXPIRED`, `INVITE_USED`, `INVITE_EMAIL_MISMATCH` |
+| `changeMemberRole`, `setMemberProperties` (feature 2) | `staff.manage` | membershipId, … | `LAST_OWNER` (an org keeps ≥ 1 owner), `ROLE_NOT_ASSIGNABLE` (can't grant above own role), `ALREADY_MEMBER` (already holds that role here); admin on an owner → `FORBIDDEN`; promotion to owner/admin caps that user's sessions at 12 h |
+| `revokeMember` | `staff.manage` | membershipId, reason (required) | `LAST_OWNER`; admin on an owner → `FORBIDDEN`; ends all of that user's sessions (F14.2, ADR-021) |
+| `switchActiveRole` | member | membershipId | `NOT_FOUND` unless the caller's own active staff membership in this org |
+| `enableMfa`, `verifyMfa`, `disableMfa` | self | password (enable, disable), TOTP or backup code (verify) | `MFA_REQUIRED` (owner/admin in a non-demo org or a platform role can't disable). Served by Better Auth's two-factor routes, called from the browser: `/two-factor/enable`, `/two-factor/verify-totp` (enrolment and sign-in), `/two-factor/verify-backup-code` (sign-in), `/two-factor/disable` |
 
 Auth endpoints (sign-in, sign-out, verify email, reset by email OTP, 2FA) are Better Auth
 routes under `/api/auth/*`, with rate limits from doc 02 §2.8.
+
+| Demo and platform (identity-and-access-10) | Who | Input | Answers |
+|---|---|---|---|
+| `POST /api/auth/demo/sign-in` ("Try the demo as …") | public, only with `DEMO_MODE=true` | `{ role }` (an organisation role) | 200 + session cookie; 404 when `DEMO_MODE` is off or the demo account isn't in its seeded state; 400 `VALIDATION_FAILED` for another role; 429 per client address like sign-in (`SIGN_IN_MAX_PER_IP`) |
+| Demo accounts on `/change-password`, `/two-factor/enable`, `/update-user`, `/list-sessions`, `/revoke-session(s)`, `/revoke-other-sessions` | demo account | — | 403 `FORBIDDEN`; `/change-email` is 404 for every account |
+| `pnpm db:seed-demo` / `pnpm platform:grant <email> <role>` | operator (CLI, as app_rw) | — | exit 0; grant: exit 1 with a message for an unknown or unverified email, a demo account or an unknown role, exit 2 for wrong usage |
 
 ### Properties and inventory (F1, F2)
 | Action | Perm | Input | Specific errors |
@@ -207,7 +213,11 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
 | `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
+| `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |
+
+Pages: `FORBIDDEN` renders the 403 page inside the management shell (`forbidden()`, identity-and-access-09);
+`NOT_FOUND` the 404 page; a bad search parameter (`VALIDATION_FAILED`) an inline error state.
 
 UI rules (N13): field errors appear inline next to their field; the form keeps its input; the
 submit button is disabled while pending, so there is no double submit; conflict errors explain

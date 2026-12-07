@@ -18,6 +18,10 @@ export function createLogger(options: { level: string; destination?: Destination
       level: options.level,
       base: undefined,
       messageKey: "message",
+      // `redact()` (below) already turned errors into plain, sanitised objects. pino's default
+      // `err` serializer would rebuild them, renaming the type "Object" and folding each cause's
+      // message and stack into the outer one.
+      serializers: { err: (value: unknown) => value },
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: {
         level: (label) => ({ level: label }),

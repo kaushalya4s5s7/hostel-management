@@ -29,6 +29,10 @@ export default defineConfig({
       DATABASE_URL: appDatabaseUrl(),
       APP_ENV: "test",
       LOG_LEVEL: "warn",
+      // A fixed test-only value (CI may override it); never a production secret.
+      BETTER_AUTH_SECRET:
+        process.env.BETTER_AUTH_SECRET ?? "playwright-only-better-auth-secret-not-a-secret",
+      BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,
     },
   },
 });

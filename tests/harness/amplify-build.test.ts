@@ -9,7 +9,7 @@ const commands = spec
   .map((line) => line.slice(2));
 
 describe("amplify.yml (ADR-015, foundation-11)", () => {
-  // Retro R16: Amplify's SSR packaging does not follow pnpm's symlinked node_modules, so a
+  // Retro R18: Amplify's SSR packaging does not follow pnpm's symlinked node_modules, so a
   // server-only dependency (pg) was missing at runtime and /api/ready crashed with an empty 500.
   it("installs with a hoisted node_modules layout and the frozen lockfile", () => {
     const install = commands.filter((command) => command.startsWith("pnpm install"));
@@ -24,6 +24,24 @@ describe("amplify.yml (ADR-015, foundation-11)", () => {
     const build = commands.indexOf("pnpm build");
     expect(migrate).toBeGreaterThanOrEqual(0);
     expect(build).toBeGreaterThan(migrate);
+  });
+
+  // AC18: the demo is off unless the Amplify variable says true; then it is seeded, as the app,
+  // after the migrations and with the runtime configuration already written.
+  it("passes DEMO_MODE through (default false) and seeds the demo only when it is true", () => {
+    expect(commands).toContain(
+      `printf 'DEMO_MODE=%s\\n' "\${DEMO_MODE:-false}" >> .env.production`,
+    );
+    const seed = commands.findIndex((command) => command.includes("scripts/seed-demo.ts"));
+    expect(seed).toBeGreaterThanOrEqual(0);
+    expect(commands[seed]).toMatch(/^if \[ "\$\{DEMO_MODE:-false\}" = "true" \]; then node /);
+    expect(commands[seed]).toContain("--env-file=.env.production");
+    const migrate = commands.findIndex((command) =>
+      command.includes("drizzle-kit/bin.cjs migrate"),
+    );
+    const demoEnv = commands.findIndex((command) => command.startsWith("printf 'DEMO_MODE"));
+    expect(seed).toBeGreaterThan(migrate);
+    expect(seed).toBeGreaterThan(demoEnv);
   });
 
   // Secrets come from Secrets Manager inside the build, never from the console or the repo.

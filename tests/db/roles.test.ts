@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
-import { tablesMissingRls } from "../support/rls-catalogue";
+import { rlsHelpersNotPinned, tablesMissingRls } from "../support/rls-catalogue";
 
 describe("database roles (ADR-005)", () => {
   const app = new Client({ connectionString: appDatabaseUrl() });
@@ -53,11 +53,13 @@ describe("database roles (ADR-005)", () => {
 
   // AC10 (review): only withTenant sets the tenant; app code that called set_config itself
   // could pin an organisation on a pooled connection.
-  it("only src/server/db/tenant.ts mentions app.org_id or set_config", async () => {
+  it("only src/server/db/tenant.ts mentions app.org_id, app.user_id or set_config", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const offenders = readdirSync("src", { recursive: true, encoding: "utf8" })
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-      .filter((file) => /app\.org_id|set_config/.test(readFileSync(`src/${file}`, "utf8")))
+      .filter((file) =>
+        /app\.org_id|app\.user_id|set_config/.test(readFileSync(`src/${file}`, "utf8")),
+      )
       .filter((file) => file !== "server/db/tenant.ts");
     expect(offenders).toEqual([]);
   });
@@ -81,6 +83,36 @@ describe("database roles (ADR-005)", () => {
         where table_schema = 'public' and column_name = 'org_id'`,
     );
     expect(Number(rows[0]?.n)).toBeGreaterThan(0);
+  });
+
+  // AC9 + ADR-005 amendment (review of identity-and-access-04): every policy calls these, so a
+  // widened body would open every tenant table without changing a policy.
+  it("app_current_org() and app_current_user() are exactly as pinned", async () => {
+    expect(await rlsHelpersNotPinned(app)).toEqual([]);
+  });
+
+  // AC15 (identity-and-access): the access tables are tenant tables, so the catalogue check
+  // above covers them; Better Auth's tables and platform roles are global by design (ADR-005).
+  it("memberships, membership_properties and invitations are tenant tables; auth tables are global", async () => {
+    const { rows } = await app.query<{ table_name: string }>(
+      `select table_name from information_schema.columns
+        where table_schema = 'public' and column_name = 'org_id'`,
+    );
+    const tenantTables = rows.map((row) => row.table_name);
+    expect(tenantTables).toEqual(
+      expect.arrayContaining(["memberships", "membership_properties", "invitations"]),
+    );
+    for (const global of [
+      "user",
+      "session",
+      "account",
+      "verification",
+      "two_factor",
+      "rate_limit",
+      "platform_roles",
+    ]) {
+      expect(tenantTables).not.toContain(global);
+    }
   });
 });
 
@@ -130,5 +162,80 @@ describe("the RLS catalogue check itself", () => {
     } finally {
       await admin.query("drop schema rls_probe cascade");
     }
+  });
+
+  // AC8 (identity-and-access-04): the own-row read policy is admitted only exactly as pinned:
+  // read-only, on a table that has one, with the pinned predicate.
+  it("admits an own_memberships policy only exactly as pinned", async () => {
+    const own = "app_current_org() IS NULL AND org_id IS NULL";
+    const printed = "((app_current_org() IS NULL) AND (org_id IS NULL))";
+    const tenant = (table: string) => [
+      `create table rls_probe.${table} (org_id uuid)`,
+      `alter table rls_probe.${table} enable row level security`,
+      `alter table rls_probe.${table} force row level security`,
+      `create policy tenant_isolation on rls_probe.${table}
+         using (org_id = app_current_org()) with check (org_id = app_current_org())`,
+    ];
+    await admin.query("drop schema if exists rls_probe cascade");
+    await admin.query("create schema rls_probe");
+    for (const statement of [
+      ...tenant("own_ok"),
+      `create policy own_memberships on rls_probe.own_ok for select using (${own})`,
+      ...tenant("own_wider"),
+      `create policy own_memberships on rls_probe.own_wider for select using (true)`,
+      ...tenant("own_for_all"),
+      `create policy own_memberships on rls_probe.own_for_all using (${own}) with check (${own})`,
+      ...tenant("own_not_listed"),
+      `create policy own_memberships on rls_probe.own_not_listed for select using (${own})`,
+      ...tenant("own_to_role"),
+      `create policy own_memberships on rls_probe.own_to_role for select to app_rw using (${own})`,
+    ]) {
+      await admin.query(statement);
+    }
+    const allowed = {
+      own_ok: printed,
+      own_wider: printed,
+      own_for_all: printed,
+      own_to_role: printed,
+    };
+    try {
+      expect(await tablesMissingRls(admin, "rls_probe", allowed)).toEqual([
+        "rls_probe.own_for_all",
+        "rls_probe.own_not_listed",
+        "rls_probe.own_to_role",
+        "rls_probe.own_wider",
+      ]);
+    } finally {
+      await admin.query("drop schema rls_probe cascade");
+    }
+  });
+
+  // Review of identity-and-access-04: a CREATE OR REPLACE that widens a helper fails the check.
+  // Each variant runs in a transaction that is rolled back, so the real functions never change.
+  it("reports an RLS helper replaced with a widened body or attributes", async () => {
+    const userBody = "NULLIF(pg_catalog.current_setting('app.user_id', true), '')";
+    const replaceUser = (body: string, attributes = "STABLE PARALLEL SAFE") =>
+      `create or replace function public.app_current_user() returns pg_catalog.text
+         language sql ${attributes} as $$ ${body} $$`;
+    const variants = [
+      replaceUser("SELECT pg_catalog.current_setting('app.user_id', true)"),
+      replaceUser(`SELECT COALESCE(${userBody}, 'anyone')`),
+      replaceUser(`SELECT ${userBody}`, "STABLE PARALLEL SAFE SECURITY DEFINER"),
+      replaceUser(`SELECT ${userBody}`, "VOLATILE"),
+      `create or replace function public.app_current_org() returns pg_catalog.uuid
+         language sql stable parallel safe as $$ SELECT NULL::pg_catalog.uuid $$`,
+    ];
+    for (const variant of variants) {
+      await admin.query("begin");
+      try {
+        expect(await rlsHelpersNotPinned(admin)).toEqual([]);
+        await admin.query(variant);
+        const name = /public\.(app_current_\w+)/.exec(variant)?.[1];
+        expect(await rlsHelpersNotPinned(admin), variant).toEqual([`public.${name}`]);
+      } finally {
+        await admin.query("rollback");
+      }
+    }
+    expect(await rlsHelpersNotPinned(admin)).toEqual([]);
   });
 });
