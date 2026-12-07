@@ -22,7 +22,9 @@ export type NavIcon =
   | "payments"
   // dashboard-and-reports
   | "reports"
-  | "expenses";
+  | "expenses"
+  // checkout-and-settlement
+  | "checkout";
 
 export interface NavItem {
   label: string;
@@ -120,6 +122,14 @@ const SECTIONS: readonly Section[] = [
     inOrg: true,
     permission: "report.finance",
   },
+  // checkout-and-settlement
+  {
+    label: "Checkout",
+    icon: "checkout",
+    path: "/checkout",
+    inOrg: true,
+    permission: "checkout.view",
+  },
   {
     label: "Account security",
     icon: "security",
@@ -154,6 +164,8 @@ export const PORTAL_NAV: readonly NavItem[] = [
   // communications
   { label: "Inbox", href: "/portal/inbox", icon: "inbox" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },
+  // checkout-and-settlement
+  { label: "Moving out", href: "/portal/checkout", icon: "checkout" },
 ];
 
 /** Whether a nav item is the current page (its path, or a page below it unless `exact`). */

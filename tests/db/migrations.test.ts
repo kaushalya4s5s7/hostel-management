@@ -104,8 +104,10 @@ describe("committed migrations on an empty database", () => {
     ];
     // dashboard-and-reports
     const dashboardTables = ["expenses", "report_exports"];
+    // checkout-and-settlement (wave 7 track C)
+    const checkoutTables = ["notices"];
     expect(rows.map((row) => row.table_name)).toEqual(
-      [...existing, ...billingTables, ...paymentsTables, ...dashboardTables].sort(),
+      [...existing, ...billingTables, ...paymentsTables, ...dashboardTables, ...checkoutTables].sort(),
     );
   });
 

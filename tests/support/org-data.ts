@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { recordAudit } from "@/server/audit/record";
+import { submitNotice } from "@/server/settlement";
 import {
   addStayCharge,
   createAdjustment,
@@ -437,6 +438,19 @@ async function seedBillingAndCommunications(
     ctx,
     { kind: "announcement", channel: "email", enabled: false },
     commsDeps,
+  );
+
+  // checkout-and-settlement: notices (retained, so no canary in its free text)
+  await submitNotice(
+    ctx,
+    { stayId: stay, reason: "Moving out", idempotencyKey: randomUUID() },
+    { database },
+  );
+  // The notice moved the resident to `notice`; the purge tests read the seeded resident as is.
+  await withTenant(
+    org,
+    (tx) => tx.execute(sql`update residents set status = 'prospect' where status = 'notice'`),
+    database,
   );
 }
 

@@ -32,6 +32,9 @@ export const ALLOCATION_EXPORT: readonly ExportEntry[] = [
       "cancel_reason",
       "cancelled_at",
       "cancelled_by",
+      "exited_at",
+      "exited_by",
+      "keys_returned",
       "created_by",
       "created_at",
       "updated_at",
@@ -39,6 +42,7 @@ export const ALLOCATION_EXPORT: readonly ExportEntry[] = [
     omit: {
       idempotency_key: "A retry key: internal, never exported.",
       check_in_key: "A retry key: internal, never exported.",
+      exit_idempotency_key: "A retry key: internal, never exported.",
     },
     orderBy: ["id"],
     personal: ["transfer_reason", "cancel_reason"],

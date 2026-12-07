@@ -148,6 +148,8 @@ import { exportDownload, requestOrgExport } from "@/server/export/service";
 import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
 import { purgeOrganisation } from "@/server/platform";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
+// checkout-and-settlement
+import { confirmExit, submitNotice, withdrawNotice } from "@/server/settlement";
 // billing
 import {
   addStayCharge,
@@ -583,6 +585,8 @@ interface World {
     scheduledId: string;
     // subscriptions part 2
     exportId: string;
+    // checkout-and-settlement: an active notice on org B's billed stay
+    noticeId: string;
   };
 }
 
@@ -1414,6 +1418,45 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
         },
       ),
     expected: "NOT_FOUND",
+  }, // checkout-and-settlement
+  submitNoticeAction: {
+    // Org B's stay under org A's owner.
+    foreignIds: async (w) =>
+      submitNotice(
+        w.a.ownerCtx,
+        {
+          stayId: await foreignStayOf(w.b),
+          reason: "Sweep",
+          idempotencyKey: randomUUID(),
+        },
+        { database },
+      ),
+    expected: "NOT_FOUND",
+  },
+  withdrawNoticeAction: {
+    foreignIds: (w) =>
+      withdrawNotice(w.a.ownerCtx, { noticeId: w.b.noticeId, reason: "Sweep" }, { database }),
+    expected: "NOT_FOUND",
+  },
+  giveNoticeAction: {
+    noForeignId:
+      "takes no id: the stay is the signed-in resident's own current stay (getPortalCtx)",
+  },
+  confirmExitAction: {
+    // Org B's stay under org A's owner.
+    foreignIds: async (w) =>
+      confirmExit(
+        w.a.ownerCtx,
+        { stayId: await foreignStayOf(w.b), keysReturned: true, idempotencyKey: randomUUID() },
+        { database },
+      ),
+    expected: "NOT_FOUND",
+  },
+  withdrawOwnNoticeAction: {
+    // Org A's own resident, signed in, pointing at org B's notice.
+    foreignIds: (w) =>
+      withdrawNotice(w.a.residentCtx, { noticeId: w.b.noticeId, reason: "Sweep" }, { database }),
+    expected: "NOT_FOUND",
   },
   /* ===== payments-and-ledger (appended; see docs/plans/PARALLEL.md) ===== */
   recordOfflinePaymentAction: {
@@ -1941,6 +1984,12 @@ describe("tenant isolation of every server action (AC15)", () => {
     ).rows;
     // subscriptions part 2: a ready organisation export in org B
     const { exportId } = await requestOrgExport(bOwner, exportDeps);
+    // checkout-and-settlement: a notice on org B's checked-in stay
+    const { noticeId } = await submitNotice(
+      bOwner,
+      { stayId: billedStay.stayId, reason: "Sweep", idempotencyKey: randomUUID() },
+      { database },
+    );
     world = {
       a: {
         ...a,
@@ -1975,6 +2024,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         scheduledId,
         notificationId: notification!.id,
         exportId,
+        noticeId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -4385,6 +4435,98 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await authorizeExportDownload(owner, exportId, deps);
       return [ownerRow(org, "report_export", exportId)];
+    },
+  },
+  // checkout-and-settlement
+  {
+    action: "notice.submitted",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      await checkIn(
+        f.owner,
+        {
+          stayId,
+          rulesAck: true,
+          keysIssued: true,
+          arrivalDate: "2026-01-01",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      const { noticeId } = await submitNotice(
+        f.owner,
+        { stayId, reason: "Told me at the desk", idempotencyKey: `audit-${run}-${next()}` },
+        allocationDeps,
+      );
+      return [{ ...ownerRow(f.org, "notice", noticeId), reason: "Told me at the desk" }];
+    },
+  },
+  {
+    action: "notice.withdrawn",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      await checkIn(
+        f.owner,
+        {
+          stayId,
+          rulesAck: true,
+          keysIssued: true,
+          arrivalDate: "2026-01-01",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      const { noticeId } = await submitNotice(
+        f.owner,
+        { stayId, reason: "Told me at the desk", idempotencyKey: `audit-${run}-${next()}` },
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      await withdrawNotice(f.owner, { noticeId, reason: "Plans changed" }, allocationDeps);
+      return [{ ...ownerRow(f.org, "notice", noticeId), reason: "Plans changed" }];
+    },
+  },
+  {
+    action: "stay.exited",
+    run: async () => {
+      const f = await allocationFixture();
+      // No rent and no deposit, so the exit's billing writes no audit row of its own.
+      const { stayId } = await assignBed(
+        f.owner,
+        { ...assignInput(f), monthlyRatePaise: 0, depositPaise: 0 },
+        allocationDeps,
+      );
+      await checkIn(
+        f.owner,
+        {
+          stayId,
+          rulesAck: true,
+          keysIssued: true,
+          arrivalDate: "2026-01-01",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      await submitNotice(
+        f.owner,
+        { stayId, reason: "Told me at the desk", idempotencyKey: `audit-${run}-${next()}` },
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      await confirmExit(
+        f.owner,
+        {
+          stayId,
+          note: "Keys at the desk",
+          keysReturned: true,
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      return [{ ...ownerRow(f.org, "stay", stayId), reason: "Keys at the desk" }];
     },
   },
 ];

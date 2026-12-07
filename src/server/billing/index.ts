@@ -77,6 +77,8 @@ export {
   type CorrectionOutcome,
 } from "./corrections";
 export { reconcileEndedStay, type ReconciledStay } from "./credits";
+// checkout-and-settlement
+export { finalizeEndedStay, type FinalBilling } from "./final";
 export { invoicePdfSchema, invoicePdfUrl, PDF_URL_SECONDS } from "./invoice-pdf";
 export { getOwnInvoice, listOwnInvoices, type OwnInvoiceSummary } from "./portal";
 export { amountDue } from "./balance";

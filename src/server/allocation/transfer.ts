@@ -5,7 +5,7 @@ import { propertyDate } from "@/lib/dates";
 import { systemClock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
-import { beds, stays } from "../db/schema";
+import { beds, notices, stays } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { AppError } from "../errors";
 import type { AuthzCtx } from "../identity/authorize";
@@ -162,6 +162,17 @@ export async function transferResident(
         }
         if (toBed.id === old.bedId) {
           throw validation("toBedId", "Choose a different bed.");
+        }
+        // checkout-and-settlement (D16): a notice belongs to one stay, so a transfer waits.
+        const [underNotice] = await tx
+          .select({ id: notices.id })
+          .from(notices)
+          .where(and(eq(notices.stayId, old.id), eq(notices.status, "active")));
+        if (underNotice) {
+          throw new AppError(
+            "INVALID_TRANSITION",
+            "This resident has given notice. Withdraw it before a transfer.",
+          );
         }
 
         const today = propertyDate(now, fromProperty.timezone);

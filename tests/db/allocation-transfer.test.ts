@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assignBed, checkIn, holdBed, transferResident } from "@/server/allocation";
+import { submitNotice } from "@/server/settlement";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { boardFor } from "@/server/inventory/board";
@@ -482,5 +483,29 @@ describe("transfer atomicity (AC13)", () => {
       const active = (await staysOfBed(org, bedId)).filter((r) => r.status === "active");
       expect(active.length).toBeLessThanOrEqual(1);
     }
+  });
+
+  // checkout-and-settlement AC4 (D16): a notice belongs to one stay, so the transfer waits
+  it("refuses a resident who has given notice, and changes nothing", async () => {
+    const a = await checkedIn();
+    const target = property.bedIds[used++]!;
+    await submitNotice(
+      org.ownerCtx,
+      { stayId: a.stayId, reason: "Told me at the desk", idempotencyKey: key() },
+      allocDeps(),
+    );
+    expect(
+      await codeOf(
+        transferResident(
+          org.ownerCtx,
+          { stayId: a.stayId, toBedId: target, reason: "Move", idempotencyKey: key() },
+          allocDeps(),
+        ),
+      ),
+    ).toBe("INVALID_TRANSITION");
+    const rows = await staysOfResident(org, a.residentId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.status).toBe("active");
+    expect((await staysOfBed(org, target)).filter((r) => r.status === "active")).toEqual([]);
   });
 });

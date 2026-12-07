@@ -9,6 +9,7 @@ import { LEDGER_EXPORT } from "../ledger/export";
 import { MAINTENANCE_EXPORT } from "../maintenance/export";
 import { PAYMENTS_EXPORT, PAYMENTS_EXPORT_EXCLUDED } from "../payments/export";
 import { RESIDENTS_EXPORT } from "../residents/export";
+import { SETTLEMENT_EXPORT } from "../settlement/export";
 import { SUBSCRIPTIONS_EXPORT } from "../subscriptions/export";
 import { SUPPORT_EXPORT } from "../support/export";
 import type { ExportEntry, ExportExcluded } from "./types";
@@ -35,6 +36,7 @@ export const EXPORT_REGISTRY: readonly ExportEntry[] = [
   ...COMMUNICATIONS_EXPORT,
   ...PAYMENTS_EXPORT,
   ...EXPENSES_EXPORT,
+  ...SETTLEMENT_EXPORT,
   // Append your module's line at the end (one line per module).
 ];
 

@@ -116,6 +116,10 @@ export const AUDIT_ACTIONS = {
   "expense.receipt_attached": "Expense receipt attached",
   "report_export.requested": "Report export requested",
   "report_export.downloaded": "Report export downloaded",
+  // checkout-and-settlement
+  "notice.submitted": "Notice given",
+  "notice.withdrawn": "Notice withdrawn",
+  "stay.exited": "Resident moved out",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

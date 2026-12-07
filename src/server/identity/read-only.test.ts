@@ -37,6 +37,8 @@ describe("permission classification (AC5)", () => {
         "org.export",
         // closing and reopening change the lifecycle, never records: allowed while closed
         "org.close",
+        // checkout-and-settlement: notices and settlements stay visible
+        "checkout.view",
       ].sort(),
     );
   });

@@ -435,6 +435,27 @@
       "when": 1796624417665,
       "tag": "0065_report_exports_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796624418665,
+      "tag": "0066_checkout_notices",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796624419665,
+      "tag": "0067_checkout_notices_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796624420665,
+      "tag": "0068_checkout_stay_exit",
+      "breakpoints": true
     }
   ]
 }
