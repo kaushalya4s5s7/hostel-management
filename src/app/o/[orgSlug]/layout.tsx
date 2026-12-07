@@ -1,5 +1,5 @@
 import { ManagementFrame } from "@/components/shell/management-frame";
-import { managementNav } from "@/components/shell/nav-items";
+import { managementNav, supportNavAllows } from "@/components/shell/nav-items";
 import { SubscriptionBanner, SupportAccessBanner } from "@/components/shell/subscription-banner";
 import { ClosedNotice } from "@/components/subscriptions/closed-notice";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
@@ -24,7 +24,9 @@ export default async function OrganizationLayout({
   // A platform operator under a support access grant: audited once an hour, read-only.
   if (ctx.support) await recordSupportAccess(ctx);
   const allows = (permission: Parameters<typeof roleAllows>[1]) =>
-    ctx.support ? SUPPORT_VIEW_PERMISSIONS.includes(permission) : roleAllows(ctx.role, permission);
+    ctx.support
+      ? supportNavAllows(permission, SUPPORT_VIEW_PERMISSIONS)
+      : roleAllows(ctx.role, permission);
   return (
     <ManagementFrame
       orgName={ctx.orgName}

@@ -149,3 +149,14 @@ export function isCurrent(item: NavItem, pathname: string): boolean {
   if (pathname === item.href) return true;
   return !item.exact && pathname.startsWith(`${item.href}/`);
 }
+
+/**
+ * Whether a support context's navigation shows a section: its view permissions, minus finance
+ * (human decision 2026-12-07: support never sees expenses or finance reports, so no dead link).
+ */
+export function supportNavAllows(
+  permission: Permission,
+  supportViewPermissions: readonly Permission[],
+): boolean {
+  return permission !== "report.finance" && supportViewPermissions.includes(permission);
+}

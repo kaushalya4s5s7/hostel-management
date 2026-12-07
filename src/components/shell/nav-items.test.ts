@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ORG_ROLES, type OrgRole } from "@/lib/roles";
-import { roleAllows } from "@/server/identity";
-import { isCurrent, managementNav, PORTAL_NAV } from "./nav-items";
+import { roleAllows, SUPPORT_VIEW_PERMISSIONS } from "@/server/identity";
+import { isCurrent, managementNav, PORTAL_NAV, supportNavAllows } from "./nav-items";
 
 const labels = (role: OrgRole) =>
   managementNav("sunrise-pg", (permission) => roleAllows(role, permission)).map((i) => i.label);
@@ -120,5 +120,15 @@ describe("resident portal navigation (AC16)", () => {
       ["Inbox", "/portal/inbox"],
       ["Profile", "/portal/profile"],
     ]);
+  });
+});
+
+describe("a support context's navigation (human decision 2026-12-07)", () => {
+  it("shows Reports but no Expenses link, so no dead link", () => {
+    const items = managementNav("sunrise-pg", (permission) =>
+      supportNavAllows(permission, SUPPORT_VIEW_PERMISSIONS),
+    ).map((item) => item.label);
+    expect(items).toContain("Reports");
+    expect(items).not.toContain("Expenses");
   });
 });
