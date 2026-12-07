@@ -8,7 +8,8 @@
  * "Try the demo as …" buttons when DEMO_MODE=true.
  */
 import { db, pool } from "../src/server/db/client.ts";
-import { DemoSeedError, seedDemo } from "../src/server/identity/demo.ts";
+import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identity/demo.ts";
+import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
 
 let code = 0;
@@ -19,6 +20,19 @@ try {
   );
   for (const account of result.accounts) {
     console.log(`  ${account.role.padEnd(12)} ${account.email}${account.created ? " (new)" : ""}`);
+  }
+  // The demo property, its beds and residents (spec residents): left alone when they exist.
+  const resident = result.accounts.find((account) => account.role === "resident");
+  if (resident) {
+    const extra = await seedDemoResidents(db(), {
+      orgId: result.orgId,
+      residentUserId: resident.userId,
+      residentEmail: resident.email,
+      emailDomain: DEMO_EMAIL_DOMAIN,
+    });
+    console.log(
+      `  property ${extra.propertyCreated ? "created" : "kept"}, ${extra.residentsCreated} residents added`,
+    );
   }
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
