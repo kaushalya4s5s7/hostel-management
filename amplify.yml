@@ -29,6 +29,9 @@ frontend:
         # origin. Without the secret the server refuses to start, naming BETTER_AUTH_SECRET.
         - printf 'BETTER_AUTH_SECRET=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/better-auth-secret --query SecretString --output text)" >> .env.production
         - printf 'BETTER_AUTH_URL=https://main.d1szi60yyemdty.amplifyapp.com\n' >> .env.production
+        # Job runner (ADR-023): the bearer secret of POST /api/jobs/run, read by the scheduler's
+        # Lambda too. Required in production; without it the server refuses to start.
+        - printf 'JOB_RUNNER_SECRET=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/job-runner-secret --query SecretString --output text)" >> .env.production
         # Demo (ADR-017, identity-and-access-10): DEMO_MODE is an Amplify environment variable,
         # false unless set to true. When true, the demo organisation is seeded or restored
         # (idempotent) as the app (app_rw, under RLS) with the runtime configuration above.
