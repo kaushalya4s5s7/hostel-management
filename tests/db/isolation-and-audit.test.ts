@@ -48,6 +48,8 @@ import {
 import { boardFor } from "@/server/inventory/board";
 // --- track A (residents) ---
 import { createResident, updateResident } from "@/server/residents/residents";
+import { resetDemo } from "@/server/demo";
+import { seedDemo } from "@/server/identity/demo";
 import { createLocalStorage } from "@/server/files/local";
 import { authorizeDownload, confirmUpload, requestUpload } from "@/server/residents/documents";
 import { setVerificationStatus } from "@/server/residents/verification";
@@ -4219,6 +4221,35 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   {
+    // release AC7: the nightly reset retires the demo organisation as the system.
+    action: "demo.retired",
+    run: async () => {
+      const site = {
+        name: `Demo Sweep ${run}`,
+        slug: `demo-sweep-${run}`,
+        emailDomain: `${run}.demo-sweep.example`,
+      };
+      const seeded = await seedDemo(database, site);
+      // The fresh organisation's seeds read their limits from the validated configuration.
+      vi.stubEnv("DATABASE_URL", appDatabaseUrl());
+      vi.stubEnv("APP_ENV", "test");
+      request.id = nextRequestId();
+      // The organisation was created today: the reset happens tomorrow.
+      const result = await resetDemo({
+        database,
+        connections: pool,
+        clock: fakeClock(new Date(Date.now() + 86_400_000)),
+        storage,
+        site,
+        keepDays: 7,
+      });
+      expect(result.retiredOrgId).toBe(seeded.orgId);
+      return [
+        { orgId: seeded.orgId, actor: null, entity: { type: "organization", id: seeded.orgId } },
+      ];
+    },
+  },
+  {
     action: "org.purged",
     run: async () => {
       const org = await auditOrg();
@@ -5381,6 +5412,8 @@ describe("audit coverage (AC20)", () => {
         ]);
       }
     },
+    // The demo reset seeds a whole organisation: slow while every file runs at once.
+    60_000,
   );
 
   // AC20: no audit row written by these mutations holds a credential: password hashes, session

@@ -94,6 +94,7 @@ describe("parseEnv", () => {
       GRACE_DAYS: 7,
       SUPPORT_ACCESS_MAX_HOURS: 72,
       DEMO_MODE: false,
+      DEMO_RETIRED_KEEP_DAYS: 7,
       STORAGE_BACKEND: "local",
       AWS_REGION: "ap-south-1",
       MAX_UPLOAD_BYTES: 5242880,

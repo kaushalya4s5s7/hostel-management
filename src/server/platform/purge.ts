@@ -68,7 +68,6 @@ export async function purgeOrganisation(
   const input = purgeOrganisationSchema.parse(rawInput);
   if (!UUID.test(input.orgId)) throw new AppError("NOT_FOUND", NOT_FOUND);
   const database = deps.database ?? db();
-  const clock = deps.clock ?? systemClock;
   const orgId = input.orgId;
 
   const [org] = await database
@@ -77,12 +76,59 @@ export async function purgeOrganisation(
     .where(eq(organizations.id, orgId));
   if (!org) throw new AppError("NOT_FOUND", NOT_FOUND);
   if (org.isDemo) throw new AppError("FORBIDDEN", "The demo organisation can't be purged.");
+  return purgeCore(
+    org,
+    input.confirmSlug,
+    { userId: ctx.userId, role: platformActorRole(ctx) },
+    deps,
+  );
+}
+
+/** The slug prefix of a retired demo organisation (release AC7): `<prefix><YYYYMMDD>`. */
+export const RETIRED_DEMO_SLUG_PREFIX = "demo-hostels-retired-";
+
+/**
+ * Purges one *retired* demo organisation whose retention window has ended (the nightly demo
+ * reset, release AC7). The exception of A104 stays for the live demo: this refuses
+ * (`FORBIDDEN`) anything that is not a demo organisation under a retired slug. No platform
+ * session is involved, so the audit row's actor is the system.
+ */
+export async function purgeRetiredDemo(
+  orgId: string,
+  deps: PurgeDeps = {},
+  slugPrefix: string = RETIRED_DEMO_SLUG_PREFIX,
+): Promise<PurgeResult> {
+  if (!UUID.test(orgId)) throw new AppError("NOT_FOUND", NOT_FOUND);
+  // Tests retire under their own demo slug; the prefix always names a retired organisation.
+  if (!slugPrefix.endsWith("-retired-")) throw new AppError("FORBIDDEN", NOT_FOUND);
+  const database = deps.database ?? db();
+  const [org] = await database
+    .select({ id: organizations.id, slug: organizations.slug, isDemo: organizations.isDemo })
+    .from(organizations)
+    .where(eq(organizations.id, orgId));
+  if (!org) throw new AppError("NOT_FOUND", NOT_FOUND);
+  if (!org.isDemo || !org.slug.startsWith(slugPrefix)) {
+    throw new AppError("FORBIDDEN", "Only a retired demo organisation can be purged this way.");
+  }
+  return purgeCore(org, org.slug, null, deps);
+}
+
+/** The purge itself, after its caller decided the organisation may be purged. */
+async function purgeCore(
+  org: { id: string; slug: string },
+  confirmSlug: string,
+  actor: { userId: string; role: string } | null,
+  deps: PurgeDeps,
+): Promise<PurgeResult> {
+  const database = deps.database ?? db();
+  const clock = deps.clock ?? systemClock;
+  const orgId = org.id;
 
   // Looked at before anything is deleted; the transaction below looks again under a lock.
   const subscription = await withTenant({ orgId }, (tx) => subscriptionFor(tx, orgId), database);
   if (!subscription) throw new AppError("NOT_FOUND", NOT_FOUND);
   if (subscription.purgedAt) return { purged: false, deletedObjects: 0 };
-  if (input.confirmSlug !== org.slug) {
+  if (confirmSlug !== org.slug) {
     fieldError("confirmSlug", "Type the organisation's slug exactly to confirm.");
   }
   assertDue(subscription, clock.now());
@@ -211,7 +257,7 @@ export async function purgeOrganisation(
 
       await recordAudit(tx, {
         orgId,
-        actor: { userId: ctx.userId, role: platformActorRole(ctx) },
+        actor,
         action: "org.purged",
         entity: { type: "organization", id: orgId },
         before: { status: "closed", purgeAfter: locked.purgeAfter?.toISOString() ?? null },

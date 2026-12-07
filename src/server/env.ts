@@ -126,6 +126,10 @@ const schema = z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
+    // release: days a retired demo organisation is kept before the nightly reset purges it.
+    DEMO_RETIRED_KEEP_DAYS: positiveInt
+      .refine((value) => value >= 1 && value <= 90, { error: "must be between 1 and 90" })
+      .default(7),
     // billing
     // ADR-023: the bearer secret of POST /api/jobs/run (the scheduler's call); unset = route 404.
     JOB_RUNNER_SECRET: z.string().min(32, { error: "must be at least 32 characters" }).optional(),

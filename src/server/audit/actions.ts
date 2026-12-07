@@ -42,6 +42,7 @@ export const AUDIT_ACTIONS = {
   "mfa.disabled": "MFA turned off",
   "session.ended": "Sessions ended",
   "demo.seeded": "Demo data reset",
+  "demo.retired": "Demo organisation retired",
   "subscription.plan_changed": "Plan changed",
   "subscription.trial_extended": "Trial extended",
   "subscription.renewed": "Subscription renewed",

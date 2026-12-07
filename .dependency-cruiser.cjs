@@ -51,6 +51,14 @@ module.exports = {
       to: { path: "^src/(server|app)/|^src/components/(?!ui/)" },
     },
     {
+      name: "demo-module-is-a-leaf",
+      severity: "error",
+      comment:
+        "src/server/demo/ seeds every module's demo data, so nothing may depend on it but the reset route (release AC7).",
+      from: { path: "^src/", pathNot: "^src/(server/demo/|app/api/demo/)" },
+      to: { path: "^src/server/demo/" },
+    },
+    {
       name: "no-test-code-in-src",
       severity: "error",
       comment: "Production code never imports test helpers.",
