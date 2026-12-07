@@ -137,6 +137,8 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, Catalogue
     in_app: "essential",
     email: "not_offered",
     reasons: { in_app: "Required: the inbox is the record of your payments." },
+    // Not on the preference pages: nothing to choose until email exists (communications part 2).
+    part2: true,
   },
 };
 

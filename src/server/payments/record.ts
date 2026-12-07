@@ -161,6 +161,12 @@ async function hasCheckedInStay(
   return Number(rows[0]!.n) > 0;
 }
 
+/** A write by the system rather than a member (the demo seed): no actor on the audit row. */
+export interface SystemCaller {
+  system: true;
+  orgId: string;
+}
+
 export interface RecordPaymentCommand {
   residentId: string;
   propertyId?: string;
@@ -183,10 +189,22 @@ export interface RecordPaymentCommand {
  */
 export async function recordPaymentInTx(
   tx: Transaction,
-  ctx: AuthzCtx,
+  caller: AuthzCtx | SystemCaller,
   input: RecordPaymentCommand,
   now: Date,
 ): Promise<RecordedPayment> {
+  // The system (a demo seed) has no member: no permission check, no actor on the rows.
+  const system = "system" in caller;
+  const ctx = system
+    ? {
+        orgId: caller.orgId,
+        userId: "",
+        role: "owner" as const,
+        membershipId: "",
+        propertyScope: "all" as const,
+      }
+    : caller;
+  const actorId = system ? null : ctx.userId;
   if (!UUID.test(input.residentId)) throw notFound();
   // Lock order: the resident first.
   const [resident] = await tx
@@ -225,7 +243,7 @@ export async function recordPaymentInTx(
     throw validation("residentId", "This resident has no checked-in stay at a property.");
   }
   // NOT_FOUND for a property outside the caller's scope or another organisation's.
-  authorize(ctx, "payment.record", { orgId: ctx.orgId, propertyId });
+  if (!system) authorize(ctx, "payment.record", { orgId: ctx.orgId, propertyId });
   const { rows: propertyRows } = await tx.execute<{ timezone: string }>(
     sql`select timezone from properties where id = ${propertyId} and org_id = ${ctx.orgId}`,
   );
@@ -262,7 +280,7 @@ export async function recordPaymentInTx(
       invoiceIds: input.invoiceIds,
       strict: true,
       receivedOn: input.receivedOn,
-      recordedBy: ctx.userId,
+      recordedBy: actorId,
     },
   );
   await tx.insert(payments).values({
@@ -280,13 +298,13 @@ export async function recordPaymentInTx(
     receiptNumber: settled.receiptNumber,
     snapshot: settled.snapshot,
     ledgerTransactionId: settled.ledgerTransactionId,
-    recordedBy: ctx.userId,
+    recordedBy: actorId,
     idempotencyKey: input.idempotencyKey,
   });
   await insertAllocations(tx, ctx.orgId, paymentId, settled.allocations);
   await recordAudit(tx, {
     orgId: ctx.orgId,
-    actor: { userId: ctx.userId, role: ctx.role },
+    actor: system ? null : { userId: ctx.userId, role: ctx.role },
     action: "payment.recorded",
     entity: { type: "payment", id: paymentId },
     propertyId,

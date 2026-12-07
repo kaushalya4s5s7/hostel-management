@@ -78,7 +78,7 @@ export async function claimFixture(label: string) {
 }
 
 export const claim = (
-  f: Awaited<ReturnType<typeof claimFixture>>,
+  f: Pick<Awaited<ReturnType<typeof claimFixture>>, "resident" | "deps">,
   documentId: string,
   extra: Record<string, unknown> = {},
 ) =>
@@ -95,3 +95,12 @@ export const claim = (
     },
     f.deps,
   );
+
+/** The claim fixture for a resident who already exists in `site` (the scripted month). */
+export async function claimFixtureFor(
+  site: PaySite,
+  resident: Awaited<ReturnType<typeof newPortalResident>>,
+) {
+  const local = await storage();
+  return { site, resident, local, deps: claimDeps(local) };
+}

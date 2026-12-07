@@ -119,12 +119,17 @@ import { previewAllocation } from "@/server/payments/queries";
 import { recordOfflinePayment } from "@/server/payments/record";
 import { reversePayment } from "@/server/payments/reverse";
 import {
+  authorizeProofDownload,
   confirmProofUpload,
   reviewPaymentProof,
   submitPaymentClaim,
 } from "@/server/payments/claims";
 import { matchProviderSettlement, syncProviderSettlements } from "@/server/payments/settlements";
 import { claim, claimFixture, uploadProof } from "../support/payments-claims";
+import { getPayment } from "@/server/payments/queries";
+import { getOwnPayment } from "@/server/payments/portal";
+import { receiptPdfUrl } from "@/server/payments/receipt-url";
+import { residentStatement } from "@/server/payments/statement";
 import { adhoc, pay, payResident, paySite, pendingOnline } from "../support/payments";
 import { fakeProvider } from "../support/payments-provider";
 import { startOnlinePayment } from "@/server/payments/online";
@@ -1939,6 +1944,74 @@ describe("tenant isolation of every server action (AC15)", () => {
     } finally {
       await admin.end();
     }
+  });
+
+  // payments-and-ledger (AC25): the new tables are tenant tables with RLS enabled and forced
+  it("the payments tables have RLS enabled and forced with tenant_isolation", async () => {
+    const names = [
+      "payment_allocations",
+      "payment_events",
+      "payments",
+      "provider_settlements",
+      "receipt_sequences",
+    ];
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const { rows } = await admin.query<{
+        name: string;
+        enabled: boolean;
+        forced: boolean;
+        policies: string[];
+      }>(
+        `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}') as policies
+           from pg_class c
+           left join pg_policy p on p.polrelid = c.oid
+          where c.relname = any($1) and c.relkind = 'r'
+          group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+          order by c.relname`,
+        [names],
+      );
+      expect(rows).toEqual(
+        names.map((name) => ({
+          name,
+          enabled: true,
+          forced: true,
+          policies: ["tenant_isolation"],
+        })),
+      );
+    } finally {
+      await admin.end();
+    }
+  });
+
+  // payments-and-ledger (AC25): the reads and routes take org B's ids and answer NOT_FOUND
+  it("receipts, proofs, statements and payment reads with org B's ids are NOT_FOUND, and change nothing", async () => {
+    const before = await snapshotOf(world);
+    const storageDeps = { ...billingDeps, storage };
+    for (const ctx of [world.a.ownerCtx, world.a.residentCtx]) {
+      expect(await codeOf(receiptPdfUrl(ctx, { paymentId: world.b.paymentId }, storageDeps))).toBe(
+        "NOT_FOUND",
+      );
+      expect(await codeOf(authorizeProofDownload(ctx, world.b.documentId, storageDeps))).toBe(
+        "NOT_FOUND",
+      );
+    }
+    expect(
+      await codeOf(
+        residentStatement(world.a.ownerCtx, { residentId: world.b.residentId }, billingDeps),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(getPayment(world.a.ownerCtx, { paymentId: world.b.paymentId }, billingDeps)),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(
+        getOwnPayment(world.a.residentCtx, { paymentId: world.b.paymentId }, billingDeps),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(await snapshotOf(world)).toEqual(before);
   });
 
   // feature 8 (maintenance): the new tables are tenant tables with RLS enabled and forced

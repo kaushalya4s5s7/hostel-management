@@ -124,7 +124,10 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies after the edge that append to `x-forwarded-for` (client address resolution in `proxy.ts`) | 1 |
 | `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window, counted in the database (identity-and-access-07) | 1 |
 | `PAYMENT_PROVIDER` | `simulated` | `simulated` / `razorpay` | 6 |
-| `PAYMENT_WEBHOOK_SECRET` | — (required) | HMAC secret for webhooks | 6 |
+| `PAYMENT_WEBHOOK_SECRET` | — (32+ characters; required in production and with `razorpay`) | HMAC secret for webhooks; unset elsewhere, the simulated provider uses a random per-process one | 6 |
+| `ONLINE_PAYMENT_EXPIRY_MINUTES` | `30` (15–1440) | Minutes before an abandoned online payment is failed (the job runs 5 minutes later) | 6 |
+| `PAYMENT_CLAIMS_MAX_PENDING` | `3` (1–20) | Pending payment claims per resident | 6 |
+| `SETTLEMENT_EXPECTED_DAYS` | `3` (1–30) | Days before an unsettled online payment is listed for reconciliation | 6 |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | — | Test-mode keys; required when `PAYMENT_PROVIDER=razorpay`; `rzp_test_` prefix enforced | 6 |
 | `APPROVAL_THRESHOLD_PAISE` | `2500000` | Second approver at/above ₹25,000 (doc 02 §2.10); billing adjustments and voids use it first | 5, 6, 7 |
 | `JOB_RUNNER_SECRET` | — (32+ characters; required in production) | Bearer secret of `/api/jobs/run`; unset (development, test) makes the route 404 | 5 |

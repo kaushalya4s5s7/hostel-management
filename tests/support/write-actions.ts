@@ -41,6 +41,11 @@ import {
   upsertChargeTemplate,
   voidInvoice,
 } from "@/server/billing";
+import { reviewPaymentProof, submitPaymentClaim } from "@/server/payments/claims";
+import { startOnlinePayment } from "@/server/payments/online";
+import { recordOfflinePayment } from "@/server/payments/record";
+import { reversePayment } from "@/server/payments/reverse";
+import { matchProviderSettlement, syncProviderSettlements } from "@/server/payments/settlements";
 import { billDeps, clockOn, placeStay, runCycle } from "./billing";
 import { database, deps, newOrg, newStaff, roomDeps, setSubscription, type Org } from "./inventory";
 
@@ -75,6 +80,8 @@ export interface WriteFixtures {
     correctionId: string;
     runId: string;
     residentId: string;
+    /** payments: a cash payment recorded while writes still worked. */
+    paymentId: string;
   };
 }
 
@@ -152,6 +159,19 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
     },
     billDeps(),
   );
+  // payments-and-ledger: a payment recorded while writes still work.
+  const recorded = await recordOfflinePayment(
+    org.ownerCtx,
+    {
+      residentId: person.residentId,
+      propertyId,
+      amountPaise: 1000,
+      method: "cash",
+      receivedOn: "2027-01-01",
+      idempotencyKey: "lapse-payment-0001",
+    },
+    billDeps(clockOn("2027-01-01")),
+  );
   const waiting = await createAdjustment(
     org.ownerCtx,
     {
@@ -182,6 +202,7 @@ export async function seedWriteFixtures(label: string): Promise<WriteFixtures> {
       correctionId: waiting.correctionId,
       runId: run.runId,
       residentId: person.residentId,
+      paymentId: recorded.paymentId,
     },
   };
 }
@@ -281,6 +302,7 @@ export function writeActions(ctx: Ctx, f: WriteFixtures): Record<string, () => P
         deps,
       ),
     ...billingWrites(ctx, f),
+    ...paymentWrites(ctx, f),
   };
 }
 
@@ -344,5 +366,53 @@ function billingWrites(ctx: Ctx, f: WriteFixtures): Record<string, () => Promise
     approveCorrection: () => approveCorrection(ctx, { correctionId: billed.correctionId }, lapse),
     rejectCorrection: () =>
       rejectCorrection(ctx, { correctionId: billed.correctionId, reason: "Late" }, lapse),
+  };
+}
+
+/** payments-and-ledger: every payment write, refused before anything is read. */
+function paymentWrites(ctx: Ctx, f: WriteFixtures): Record<string, () => Promise<unknown>> {
+  const { propertyId, billed } = f;
+  const lapse = billDeps(clockOn("2027-01-20"));
+  const none = "00000000-0000-4000-8000-000000000000";
+  return {
+    recordOfflinePayment: () =>
+      recordOfflinePayment(
+        ctx,
+        {
+          residentId: billed.residentId,
+          propertyId,
+          amountPaise: 100,
+          method: "cash",
+          receivedOn: "2027-01-02",
+          idempotencyKey: "lapse-payment-0002",
+        },
+        lapse,
+      ),
+    reversePayment: () =>
+      reversePayment(ctx, { paymentId: billed.paymentId, reason: "Late" }, lapse),
+    startOnlinePayment: () =>
+      startOnlinePayment(
+        ctx,
+        { idempotencyKey: "lapse-online-0001" },
+        { ...lapse, limits: { ...lapse.limits, ONLINE_PAYMENT_EXPIRY_MINUTES: 30 } },
+      ),
+    submitPaymentClaim: () =>
+      submitPaymentClaim(
+        ctx,
+        {
+          amountPaise: 100,
+          method: "cash",
+          paidOn: "2027-01-02",
+          proofDocumentId: none,
+          idempotencyKey: "lapse-claim-0001",
+        },
+        { ...lapse, limits: { ...lapse.limits, PAYMENT_CLAIMS_MAX_PENDING: 3 } },
+      ),
+    reviewPaymentProof: () =>
+      reviewPaymentProof(ctx, { paymentId: none, decision: "accept" }, lapse),
+    syncProviderSettlements: () =>
+      syncProviderSettlements(ctx, { from: "2027-01-10", to: "2027-01-12" }, lapse),
+    matchProviderSettlement: () =>
+      matchProviderSettlement(ctx, { settlementId: none, paymentId: billed.paymentId }, lapse),
   };
 }

@@ -53,8 +53,8 @@ export async function listInvoiceAllocations(
     payment_id: string;
     receipt_number: string | null;
     amount: string;
-    created_at: Date | string;
-    released_at: Date | string | null;
+    created_at: string;
+    released_at: string | null;
     release_reason: string | null;
   }>(sql`
     select pa.id, pa.payment_id, p.receipt_number, pa.amount_paise::text as amount,
@@ -156,7 +156,7 @@ export async function listPayments(
         status: PaymentSummary["status"];
         amount: string;
         received_on: string | null;
-        created_at: Date | string;
+        created_at: string;
         proof_status: PaymentSummary["proofStatus"];
       }>(sql`
         select p.id, p.receipt_number, p.resident_id, r.full_name as resident_name, p.property_id,
@@ -244,7 +244,7 @@ export async function getPayment(
         status: PaymentSummary["status"];
         amount: string;
         received_on: string | null;
-        created_at: Date | string;
+        created_at: string;
         proof_status: PaymentSummary["proofStatus"];
         reference: string | null;
         note: string | null;
@@ -255,7 +255,7 @@ export async function getPayment(
         provider_payment_id: string | null;
         failure_code: string | null;
         review_note: string | null;
-        reversed_at: Date | string | null;
+        reversed_at: string | null;
         reverse_reason: string | null;
       }>(sql`
         select p.id, p.receipt_number, p.resident_id, r.full_name as resident_name, p.property_id,
@@ -276,7 +276,7 @@ export async function getPayment(
         invoice_id: string;
         number: string;
         amount: string;
-        released_at: Date | string | null;
+        released_at: string | null;
         release_reason: string | null;
       }>(sql`
         select pa.id, pa.invoice_id, i.number, pa.amount_paise::text as amount, pa.released_at,

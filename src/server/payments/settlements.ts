@@ -57,9 +57,9 @@ const dayNumber = (date: string) =>
  * Posts the fee (fee + tax) of a matched settlement once and records the match on the row. A
  * fee of 0 posts nothing. The caller has checked everything.
  */
-async function matchRow(
+export async function matchRow(
   tx: Transaction,
-  ctx: AuthzCtx,
+  ctx: { orgId: string; userId: string | null },
   row: { id: string; feePaise: number; taxPaise: number },
   paymentId: string,
   now: Date,

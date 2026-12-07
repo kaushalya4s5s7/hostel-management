@@ -2,7 +2,7 @@
 type: ticket
 id: payments-and-ledger-06
 feature: payments-and-ledger
-status: ready-for-agent
+status: resolved
 spec: docs/specs/payments-and-ledger.md
 depends_on: [payments-and-ledger-04, payments-and-ledger-05]
 acs: [AC22, AC23, AC24, AC25, AC26, AC27]

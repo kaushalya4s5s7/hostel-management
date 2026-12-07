@@ -487,7 +487,7 @@ export async function handleWebhook(
   const result = await withTenant(
     { orgId },
     async (tx): Promise<WebhookResult["status"]> => {
-      const { rows: purged } = await tx.execute<{ purged_at: Date | null }>(
+      const { rows: purged } = await tx.execute<{ purged_at: string | null }>(
         sql`select purged_at from subscriptions where org_id = ${orgId}`,
       );
       if (purged[0]?.purged_at) return "ignored";

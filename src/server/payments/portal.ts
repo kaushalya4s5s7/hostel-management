@@ -80,7 +80,7 @@ export async function getOwnPayments(
         status: OwnPaymentSummary["status"];
         amount: string;
         received_on: string | null;
-        created_at: Date | string;
+        created_at: string;
         property_name: string;
         proof_status: OwnPaymentSummary["proofStatus"];
         review_note: string | null;
@@ -162,17 +162,17 @@ export async function getOwnPayment(
         status: OwnPaymentSummary["status"];
         amount: string;
         received_on: string | null;
-        created_at: Date | string;
+        created_at: string;
         property_name: string;
         proof_status: OwnPaymentSummary["proofStatus"];
         review_note: string | null;
         reference: string | null;
         failure_code: string | null;
         snapshot: ReceiptSnapshot | null;
-        reversed_at: Date | string | null;
+        reversed_at: string | null;
         provider: string | null;
         provider_order_id: string | null;
-        expires_at: Date | string | null;
+        expires_at: string | null;
       }>(sql`
         select p.id, p.receipt_number, p.method, p.status, p.amount_paise::text as amount,
                p.received_on::text, p.created_at, pr.name as property_name, p.proof_status,

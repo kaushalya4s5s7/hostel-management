@@ -312,7 +312,7 @@ export async function releaseExcess(
     id: string;
     payment_id: string;
     amount: string;
-    created_at: Date | string;
+    created_at: string;
   }>(sql`
     select id, payment_id, amount_paise::text as amount, created_at
       from payment_allocations
@@ -334,7 +334,7 @@ export async function releaseExcess(
         await tx.execute(sql`
           insert into payment_allocations (org_id, payment_id, invoice_id, amount_paise, created_at)
           values (${invoice.org_id}, ${row.payment_id}, ${invoiceId}, ${amount - take},
-                  ${row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at}::timestamptz)`);
+                  ${row.created_at}::timestamptz)`);
       }
       excess -= take;
     }

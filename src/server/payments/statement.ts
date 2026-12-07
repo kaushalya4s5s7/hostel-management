@@ -59,7 +59,7 @@ export async function statementPage(
     source_type: string;
     source_id: string;
     reverses: string | null;
-    created_at: Date | string;
+    created_at: string;
     change: string;
     running: string;
     total: string;
