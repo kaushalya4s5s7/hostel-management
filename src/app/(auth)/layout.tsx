@@ -36,7 +36,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         <Image src="/landing/hero-room.webp" alt="" fill sizes="50vw" className="object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b2a24]/90 via-[#0f3d34]/55 to-[#1f6b5c]/35" />
         <BedGrid
-          className="absolute inset-0 text-white/[0.12]"
+          className="absolute inset-0 [mask-image:linear-gradient(to_top,black_35%,transparent_85%)] text-white/[0.12]"
           tintA="fill-[#9fe0cf]/45"
           tintB="fill-[#9fe0cf]/80"
         />
