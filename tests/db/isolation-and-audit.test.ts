@@ -1901,6 +1901,33 @@ describe("tenant isolation of every server action (AC15)", () => {
       tx.execute(sql`update report_exports set status = 'failed' where id = ${foreign.exportId}`),
     );
     expect(updated.rowCount).toBe(0);
+    // org A's session can't update org B's expense either: no row matches, B is unchanged.
+    const readExpense = () =>
+      withTenant(
+        { orgId: world.b.orgId },
+        async (tx) =>
+          (
+            await tx.execute(
+              sql`select row_to_json(e)::text as j from expenses e where id = ${foreign.expenseId}`,
+            )
+          ).rows,
+        database,
+      );
+    const beforeExpense = await readExpense();
+    expect(beforeExpense).toHaveLength(1);
+    const touched = await asA((tx) =>
+      tx.execute(
+        sql`update expenses set voided_at = now(), voided_by = ${world.a.ownerId},
+                                void_reason = 'cross-tenant' where id = ${foreign.expenseId}`,
+      ),
+    );
+    expect(touched.rowCount).toBe(0);
+    await expect(
+      asA((tx) =>
+        tx.execute(sql`update expenses set amount_paise = 1 where id = ${foreign.expenseId}`),
+      ),
+    ).resolves.toMatchObject({ rowCount: 0 });
+    expect(await readExpense()).toEqual(beforeExpense);
   });
 
   // subscriptions part 2: GET /api/org-exports/:id is not a server action either
