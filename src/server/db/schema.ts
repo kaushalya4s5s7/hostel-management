@@ -432,3 +432,52 @@ export const properties = pgTable(
     ),
   ],
 );
+
+/** A building or wing of a property (optional: a small PG has none). */
+export const blocks = pgTable(
+  "blocks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "blocks_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("blocks_property_name_key").on(table.propertyId, table.name),
+    unique("blocks_id_property_key").on(table.id, table.propertyId),
+    check("blocks_name_not_blank", sql`length(btrim(${table.name})) > 0`),
+  ],
+);
+
+/** A floor of a property: a label ("Ground") and its level (0, 1, 2 …). */
+export const floors = pgTable(
+  "floors",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    label: text("label").notNull(),
+    level: integer("level").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "floors_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("floors_property_label_key").on(table.propertyId, table.label),
+    unique("floors_id_property_key").on(table.id, table.propertyId),
+    check("floors_label_not_blank", sql`length(btrim(${table.label})) > 0`),
+  ],
+);

@@ -10,10 +10,13 @@ import { withTenant } from "../db/tenant";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { countBeds } from "./counts";
+import { propertyHasActiveStays } from "./stays";
 import {
+  assertPropertyWritable,
   authorizeProperty,
   idField,
   loadProperty,
+  reasonField,
   uniqueViolation,
   type InventoryDeps,
   type PropertyRecord,
@@ -236,7 +239,7 @@ export async function createProperty(
 /**
  * `updateProperty` (`property.manage`, AC1): the same fields as create; a property outside the
  * caller's scope or another organisation's → `NOT_FOUND`; an archived property is read-only
- * (`INVALID_TRANSITION`, ticket 02). Audited as `property.updated` with before and after.
+ * (`INVALID_TRANSITION`). Audited as `property.updated` with before and after.
  */
 export async function updateProperty(
   ctx: AuthzCtx,
@@ -249,10 +252,13 @@ export async function updateProperty(
     return await withTenant(
       ctx,
       async (tx) => {
-        const before = await loadProperty(tx, ctx, "property.manage", propertyId);
-        if (before.status === "archived") {
-          throw new AppError("INVALID_TRANSITION", "An archived property can't be changed.");
-        }
+        const before = await assertPropertyWritable(
+          tx,
+          ctx,
+          "property.manage",
+          propertyId,
+          "update",
+        );
         const [after] = await tx
           .update(properties)
           .set({ ...valuesOf(fields), updatedAt: new Date() })
@@ -343,6 +349,56 @@ export async function getProperty(
   return withTenant(
     ctx,
     async (tx) => detailOf(await loadProperty(tx, ctx, "property.view", propertyId)),
+    deps.database ?? db(),
+  );
+}
+
+const archivePropertySchema = z.strictObject({ propertyId: idField, reason: reasonField });
+export { archivePropertySchema };
+
+/**
+ * `archiveProperty` (`property.manage`, AC5): needs a reason; the property becomes read-only
+ * (every inventory write on it → `INVALID_TRANSITION`), disappears from the default list and
+ * keeps every row. Refused with `HAS_ACTIVE_STAYS` while any bed has an active or held stay.
+ * The property row is locked `FOR UPDATE`, so a concurrent write waits and then sees it
+ * archived. There is no delete. Audited as `property.archived` with the reason.
+ */
+export async function archiveProperty(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof archivePropertySchema>,
+  deps: InventoryDeps = {},
+): Promise<{ propertyId: string }> {
+  const { propertyId, reason } = archivePropertySchema.parse(rawInput);
+  authorizeProperty(ctx, "property.manage", propertyId);
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const before = await loadProperty(tx, ctx, "property.manage", propertyId, "update");
+      if (before.status === "archived") {
+        throw new AppError("INVALID_TRANSITION", "This property is already archived.");
+      }
+      if (await propertyHasActiveStays(tx, propertyId)) {
+        throw new AppError(
+          "HAS_ACTIVE_STAYS",
+          "A bed in this property has a resident or a hold. End those first.",
+        );
+      }
+      await tx
+        .update(properties)
+        .set({ status: "archived", archivedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(properties.id, propertyId), eq(properties.orgId, ctx.orgId)));
+      await recordAudit(tx, {
+        orgId: ctx.orgId,
+        actor: { userId: ctx.userId, role: ctx.role },
+        action: "property.archived",
+        entity: { type: "property", id: propertyId },
+        propertyId,
+        reason,
+        before: { status: "active" },
+        after: { status: "archived" },
+      });
+      return { propertyId };
+    },
     deps.database ?? db(),
   );
 }

@@ -2,6 +2,8 @@ import "server-only";
 
 /** What pages, actions and components may use from inventory (ARCHITECTURE.md). */
 export {
+  archiveProperty,
+  archivePropertySchema,
   createProperty,
   createPropertySchema,
   getProperty,
@@ -16,3 +18,11 @@ export {
   type PropertyMode,
   type PropertySummary,
 } from "./properties";
+export {
+  listStructure,
+  upsertBlock,
+  upsertBlockSchema,
+  upsertFloor,
+  upsertFloorSchema,
+  type Structure,
+} from "./structure";

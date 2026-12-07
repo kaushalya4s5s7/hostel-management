@@ -53,14 +53,37 @@ export async function loadProperty(
   ctx: AuthzCtx,
   permission: Permission,
   propertyId: string,
+  lock?: "share" | "update",
 ): Promise<PropertyRecord> {
   if (!UUID.test(propertyId)) throw notFound();
   authorize(ctx, permission, { orgId: ctx.orgId, propertyId });
-  const [property] = await tx
+  const query = tx
     .select()
     .from(properties)
     .where(and(eq(properties.id, propertyId), eq(properties.orgId, ctx.orgId)));
+  const [property] = lock ? await query.for(lock) : await query;
   if (!property) throw notFound();
+  return property;
+}
+
+/**
+ * The guard of every inventory write (AC5): loads the property for the permission, **locks it
+ * against a concurrent archive** (`FOR SHARE`; `archiveProperty` takes `FOR UPDATE`, so a write
+ * and an archive never interleave) and refuses an archived property with `INVALID_TRANSITION`.
+ * A caller that updates the property row itself passes `"update"` (two sharers upgrading to
+ * update would deadlock). Returns the property (its time zone is what rate dates need).
+ */
+export async function assertPropertyWritable(
+  tx: Transaction,
+  ctx: AuthzCtx,
+  permission: Permission,
+  propertyId: string,
+  lock: "share" | "update" = "share",
+): Promise<PropertyRecord> {
+  const property = await loadProperty(tx, ctx, permission, propertyId, lock);
+  if (property.status === "archived") {
+    throw new AppError("INVALID_TRANSITION", "This property is archived and can't be changed.");
+  }
   return property;
 }
 

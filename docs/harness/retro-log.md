@@ -486,3 +486,13 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   after the rest (`sequence.groupOrder`); sensor `tests/harness/vitest-config.test.ts` fails if
   any test file calls `setSystemTime` without being listed. Rule: a test that moves the clock
   shares no live database state with tests running beside it.
+
+### R51: an audit test failed once because a random uuid contained the digits it greps for
+- **Problem (properties-and-inventory-02 commit, intermittent, unrelated to the change):**
+  `tests/db/audit.test.ts` "writes one complete row" asserted that the whole stringified audit
+  row doesn't match `/98000|98111|a@b\.in/` (the redacted phone numbers and email). The row also
+  holds random uuids (`property_id`), and one was `c3744af7-…-998000a6111f`: a false positive
+  roughly one run in 100,000, enough to refuse a commit.
+- **Permanent fix:** the check reads only the snapshots it is about (`before`, `after`), where
+  the redacted values live. Rule: a "must not contain" check on a row with generated ids greps
+  the fields that could hold the secret, never the whole row.

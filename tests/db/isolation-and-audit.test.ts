@@ -28,7 +28,8 @@ import {
   type MemberDeps,
 } from "@/server/identity/members";
 import { recordMfaChange } from "@/server/identity/mfa";
-import { createProperty, updateProperty } from "@/server/inventory/properties";
+import { archiveProperty, createProperty, updateProperty } from "@/server/inventory/properties";
+import { upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
@@ -276,6 +277,25 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       updateProperty(w.a.ownerCtx, { ...PROPERTY, propertyId: w.b.propertyId }, inventoryDeps),
     expected: "NOT_FOUND",
   },
+  archivePropertyAction: {
+    foreignIds: (w) =>
+      archiveProperty(w.a.ownerCtx, { propertyId: w.b.propertyId, reason: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  upsertBlockAction: {
+    foreignIds: (w) =>
+      upsertBlock(w.a.ownerCtx, { propertyId: w.b.propertyId, name: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  upsertFloorAction: {
+    foreignIds: (w) =>
+      upsertFloor(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, label: "Sweep", level: 1 },
+        inventoryDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   setMemberPropertiesAction: {
     foreignIds: (w) =>
       setMemberProperties(
@@ -341,6 +361,8 @@ async function snapshotOf(w: World) {
         .from(schema.properties)
         .where(eq(schema.properties.orgId, orgId))
         .orderBy(asc(schema.properties.id)),
+      blocks: await tx.select().from(schema.blocks).where(eq(schema.blocks.orgId, orgId)),
+      floors: await tx.select().from(schema.floors).where(eq(schema.floors.orgId, orgId)),
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -592,6 +614,67 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   {
+    action: "property.archived",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      request.id = nextRequestId();
+      await archiveProperty(owner, { propertyId, reason: "Closed down" }, inventoryDeps);
+      return [{ ...ownerRow(org, "property", propertyId), reason: "Closed down" }];
+    },
+  },
+  {
+    action: "block.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const { blockId } = await upsertBlock(
+        await ctxOf(org.ownerId, org.slug),
+        { propertyId, name: "A" },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "block", blockId)];
+    },
+  },
+  {
+    action: "block.updated",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { blockId } = await upsertBlock(owner, { propertyId, name: "A" }, inventoryDeps);
+      request.id = nextRequestId();
+      await upsertBlock(owner, { propertyId, blockId, name: "B" }, inventoryDeps);
+      return [ownerRow(org, "block", blockId)];
+    },
+  },
+  {
+    action: "floor.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const { floorId } = await upsertFloor(
+        await ctxOf(org.ownerId, org.slug),
+        { propertyId, label: "Ground", level: 0 },
+        inventoryDeps,
+      );
+      return [ownerRow(org, "floor", floorId)];
+    },
+  },
+  {
+    action: "floor.updated",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { floorId } = await upsertFloor(
+        owner,
+        { propertyId, label: "Ground", level: 0 },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await upsertFloor(owner, { propertyId, floorId, label: "Lower", level: -1 }, inventoryDeps);
+      return [ownerRow(org, "floor", floorId)];
+    },
+  },
+  {
     action: "membership.revoked",
     run: async () => {
       const org = await auditOrg();
@@ -653,6 +736,18 @@ async function pendingInvitation(org: Org): Promise<string> {
   );
   request.id = nextRequestId();
   return invitationId;
+}
+
+/** An organisation with one property, and a fresh request id for the mutation under test. */
+async function propertyOf(): Promise<{ org: Org; propertyId: string }> {
+  const org = await auditOrg();
+  const { propertyId } = await createProperty(
+    await ctxOf(org.ownerId, org.slug),
+    PROPERTY,
+    inventoryDeps,
+  );
+  request.id = nextRequestId();
+  return { org, propertyId };
 }
 
 function ownerRow(org: Org, type: string, id: string): Expected {

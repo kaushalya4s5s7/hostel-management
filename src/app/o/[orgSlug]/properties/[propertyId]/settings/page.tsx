@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { ArchiveProperty } from "@/components/inventory/archive-property";
+import { PropertyHeader } from "@/components/inventory/property-header";
 import { PropertyForm } from "@/components/inventory/property-form";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { getProperty } from "@/server/inventory";
-import { updatePropertyAction } from "../../actions";
+import { archivePropertyAction, updatePropertyAction } from "../../actions";
 import { orNotFound } from "../../page-guard";
 
 export async function generateMetadata({
@@ -25,21 +26,13 @@ export default async function PropertySettingsPage({
   const editable = roleAllows(ctx.role, "property.manage") && property.status === "active";
   return (
     <div className="max-w-3xl">
-      <Link
-        href={`/o/${ctx.orgSlug}/properties`}
-        className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
-      >
-        All properties
-      </Link>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">
-        {property.name} settings
-      </h1>
+      <PropertyHeader orgSlug={ctx.orgSlug} property={property} current="settings" />
       {property.status === "archived" ? (
-        <p className="mt-2 text-muted-foreground">
+        <p className="mt-6 text-muted-foreground">
           This property is archived. It is kept for history and can&apos;t be changed.
         </p>
       ) : null}
-      <div className="mt-8">
+      <div className="mt-6">
         <PropertyForm
           orgSlug={ctx.orgSlug}
           propertyId={property.id}
@@ -60,6 +53,22 @@ export default async function PropertySettingsPage({
           submit={updatePropertyAction}
         />
       </div>
+      {editable ? (
+        <section aria-labelledby="archive-heading" className="mt-12 border-t pt-6">
+          <h2 id="archive-heading" className="font-heading text-xl font-semibold">
+            Archive this property
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">
+            Archiving keeps everything but makes the property read-only. There is no delete.
+          </p>
+          <ArchiveProperty
+            orgSlug={ctx.orgSlug}
+            propertyId={property.id}
+            propertyName={property.name}
+            submit={archivePropertyAction}
+          />
+        </section>
+      ) : null}
     </div>
   );
 }
