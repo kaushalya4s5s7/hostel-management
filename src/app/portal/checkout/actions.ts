@@ -3,10 +3,13 @@
 import { action, type Result } from "@/server/errors";
 import { getPortalCtx } from "@/server/identity";
 import {
+  disputeSettlement,
+  disputeSettlementSchema,
   submitNotice,
   submitNoticeSchema,
   withdrawNotice,
   withdrawNoticeSchema,
+  type SettlementTransition,
   type SubmittedNotice,
   type WithdrawnNotice,
 } from "@/server/settlement";
@@ -36,4 +39,15 @@ const withdraw = action(withdrawNoticeSchema, async (input) =>
 /** `withdrawNotice` for a notice the resident gave themselves. */
 export async function withdrawOwnNoticeAction(input: unknown): Promise<Result<WithdrawnNotice>> {
   return withdraw(input);
+}
+
+const dispute = action(disputeSettlementSchema, async (input) =>
+  disputeSettlement(await getPortalCtx(), input),
+);
+
+/** `disputeSettlement` for the resident's own settlement: `INVALID_TRANSITION`, `VALIDATION_FAILED`. */
+export async function disputeSettlementAction(
+  input: unknown,
+): Promise<Result<SettlementTransition>> {
+  return dispute(input);
 }

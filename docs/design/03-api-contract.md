@@ -126,12 +126,18 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 ### Checkout and settlement (F10)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `submitNotice` | resident self or `checkout.manage` | stayId, intendedExitDate, reason | `NOTICE_EXISTS` |
-| `withdrawNotice` | same | noticeId, reason | — |
-| `prepareSettlement` | `checkout.manage` | stayId, inspection, deductions[] | `DEDUCTIONS_EXCEED_DEPOSIT` |
-| `submitForApproval`, `approveSettlement`, `disputeSettlement` | `checkout.manage` / `settlement.approve` / resident self | settlementId, note | `SELF_APPROVAL_NOT_ALLOWED` (≥ threshold) |
-| `recordRefund` ✱ | `settlement.refund` | settlementId, amountPaise, method, reference | `REFUND_EXCEEDS_BALANCE`, `ALREADY_REFUNDED`, `NOT_APPROVED` |
-| `confirmExit` | `checkout.manage` | stayId, exitDate | `SETTLEMENT_PENDING` (configurable) |
+| `submitNotice` ✱ | resident self or `checkout.manage` | stayId?, intendedExitDate?, reason (required for staff), idempotencyKey | `NOTICE_EXISTS`, `INVALID_TRANSITION` |
+| `withdrawNotice` | same (a resident only their own) | noticeId, reason | `INVALID_TRANSITION` (after exit, twice, or a submitted settlement) |
+| `confirmExit` ✱ | `checkout.manage` | stayId, exitDate?, keysReturned, note?, idempotencyKey | `NOTICE_REQUIRED`, `BACKDATE_NOT_ALLOWED`, `INVALID_TRANSITION` (`SETTLEMENT_PENDING` is dropped: exit never waits for the settlement) |
+| `prepareSettlement` | `checkout.manage` | stayId, inspection, deductions[], disputeResponse? | `DEDUCTIONS_EXCEED_DEPOSIT`, `INVALID_TRANSITION` |
+| `requestSettlementEvidenceUpload`, `confirmSettlementEvidenceUpload` | `checkout.manage` | settlementId, fileName, contentType, sizeBytes / documentId | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `TOO_MANY_FILES`, `UPLOAD_MISSING`, `UPLOAD_MISMATCH` |
+| `submitSettlement` (was `submitForApproval`) | `checkout.manage` | settlementId, note? | `EXIT_NOT_CONFIRMED`, `DEDUCTIONS_EXCEED_DEPOSIT`, `VALIDATION_FAILED` (no inspection) |
+| `disputeSettlement` | resident self | settlementId, reason | `INVALID_TRANSITION`, `FORBIDDEN` (staff) |
+| `returnSettlement` | `settlement.approve` | settlementId, reason | `INVALID_TRANSITION` |
+| `approveSettlement` | `settlement.approve` | settlementId, expectedRefundablePaise, note? | `SETTLEMENT_CHANGED`, `SELF_APPROVAL_NOT_ALLOWED` (≥ threshold), `INVALID_TRANSITION`; posts the `settlement` ledger transaction |
+| `recordRefund` ✱ | `settlement.refund` | settlementId, amountPaise (= refundable), method, reference, paidOn, idempotencyKey | `REFUND_EXCEEDS_BALANCE`, `ALREADY_REFUNDED`, `NOT_APPROVED`; posts the `refund` ledger transaction |
+
+`GET /api/settlement-evidence/:documentId?org=<slug>`: `checkout.view` on the settlement, 302 to a 60 s presigned attachment; every refusal is the same 404 (a resident sees evidence only once the settlement is submitted; a support operator never).
 
 ### Expenses, maintenance, tasks, communications (F11–F14)
 | Action | Perm | Input | Specific errors |
@@ -299,3 +305,5 @@ Pages: `FORBIDDEN` renders the 403 page inside the management shell (`forbidden(
 UI rules (N13): field errors appear inline next to their field; the form keeps its input; the
 submit button is disabled while pending, so there is no double submit; conflict errors explain
 what happened and what to do ("This bed was just assigned to someone else. Pick another bed.").
+
+**Checkout and settlement error codes (409):** `NOTICE_EXISTS`, `NOTICE_REQUIRED`, `EXIT_NOT_CONFIRMED`, `DEDUCTIONS_EXCEED_DEPOSIT`, `SETTLEMENT_CHANGED`, `REFUND_EXCEEDS_BALANCE`, `ALREADY_REFUNDED`, `NOT_APPROVED`, `TOO_MANY_FILES` (checkout-and-settlement).

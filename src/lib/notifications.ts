@@ -14,6 +14,8 @@ export const NOTIFICATION_KINDS = [
   "dues_reminder",
   // payments
   "payment",
+  // checkout-and-settlement
+  "checkout_update",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -24,6 +26,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   ticket_update: "Complaint",
   dues_reminder: "Dues reminder",
   payment: "Payment",
+  checkout_update: "Moving out",
 };
 
 export const ANNOUNCEMENT_TITLE_MAX = 120;
@@ -142,6 +145,14 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, Catalogue
     email: "not_offered",
     reasons: { in_app: "Required: the inbox is the record of your payments." },
     // Not on the preference pages: in-app is essential and there is no payment email yet.
+    notOnPreferencePages: true,
+  },
+  checkout_update: {
+    label: "Moving out",
+    description: "When your move-out settlement is ready, approved or refunded.",
+    in_app: "essential",
+    email: "not_offered",
+    reasons: { in_app: "Required: the inbox is the record of your move-out." },
     notOnPreferencePages: true,
   },
 };

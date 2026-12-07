@@ -5,8 +5,11 @@ import { NOTICE_STATUS_LABELS } from "@/lib/checkout";
 import { propertyDate, DEFAULT_TIME_ZONE, formatInstant } from "@/lib/dates";
 import { formatDay } from "@/lib/stays";
 import { getPortalCtx } from "@/server/identity";
-import { ownNotice } from "@/server/settlement";
-import { giveNoticeAction, withdrawOwnNoticeAction } from "./actions";
+import { ownNotice, ownSettlement } from "@/server/settlement";
+import { DisputeSettlement } from "@/components/checkout/dispute-settlement";
+import { DEDUCTION_CATEGORY_LABELS, SETTLEMENT_STATUS_LABELS } from "@/lib/settlement";
+import { formatPaise } from "@/lib/money";
+import { disputeSettlementAction, giveNoticeAction, withdrawOwnNoticeAction } from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -19,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function PortalCheckoutPage() {
   const ctx = await getPortalCtx();
-  const status = await ownNotice(ctx);
+  const [status, settlement] = await Promise.all([ownNotice(ctx), ownSettlement(ctx)]);
   const notice = status.notice;
   const active = notice?.status === "active" ? notice : null;
   return (
@@ -67,6 +70,72 @@ export default async function PortalCheckoutPage() {
                 submit={withdrawOwnNoticeAction}
                 className="min-h-11"
               />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      {settlement ? (
+        <section aria-labelledby="settlement" className="mt-6 rounded-lg border bg-card p-5">
+          <h2 id="settlement" className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+            Your move-out settlement
+            <Badge variant="secondary">{SETTLEMENT_STATUS_LABELS[settlement.status]}</Badge>
+          </h2>
+          <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+            {(
+              [
+                ["Deposit held", settlement.figures.H],
+                ["Deductions", settlement.figures.Q],
+                ["Dues taken from the deposit", settlement.figures.O],
+                ["Credit due to you", settlement.figures.C],
+                ["Refundable", settlement.figures.R],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-medium">{formatPaise(value)}</dd>
+              </div>
+            ))}
+          </dl>
+          {settlement.deductions.length > 0 ? (
+            <ul className="mt-4 flex flex-col gap-1 text-sm">
+              {settlement.deductions.map((d) => (
+                <li key={d.id} className="break-words">
+                  {DEDUCTION_CATEGORY_LABELS[d.category]}: {d.description} (
+                  {formatPaise(d.amountPaise)})
+                  {d.evidenceDocumentId ? (
+                    <>
+                      {" "}
+                      <a
+                        href={`/api/settlement-evidence/${d.evidenceDocumentId}?org=${encodeURIComponent(ctx.orgSlug)}`}
+                        className="text-primary underline-offset-4 hover:underline"
+                      >
+                        Evidence
+                      </a>
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {settlement.refund ? (
+            <p className="mt-4 text-sm">
+              Refund recorded: <strong>{formatPaise(settlement.refund.amountPaise)}</strong> (
+              {settlement.refund.method.replace("_", " ")}, paid{" "}
+              {formatDay(settlement.refund.paidOn)}
+              ).
+            </p>
+          ) : null}
+          {settlement.disputeReason ? (
+            <p className="mt-4 text-sm break-words">Your dispute: {settlement.disputeReason}</p>
+          ) : null}
+          {settlement.disputeResponse ? (
+            <p className="mt-2 text-sm break-words">
+              Office response: {settlement.disputeResponse}
+            </p>
+          ) : null}
+          {settlement.status === "pending_approval" ? (
+            <div className="mt-4">
+              <DisputeSettlement settlementId={settlement.id} submit={disputeSettlementAction} />
             </div>
           ) : null}
         </section>

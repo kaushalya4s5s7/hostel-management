@@ -801,7 +801,7 @@ export const documents = pgTable(
     // and receipts; dashboard-and-reports: an expense's receipt is owned by the expense.
     check(
       "documents_owner_type_valid",
-      sql`${table.ownerType} in ('resident', 'ticket', 'payment', 'expense')`,
+      sql`${table.ownerType} in ('resident', 'ticket', 'payment', 'expense', 'settlement')`,
     ),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
@@ -1944,6 +1944,8 @@ export const NOTIFICATION_KIND_VALUES = [
   "dues_reminder",
   // payments
   "payment",
+  // checkout-and-settlement
+  "checkout_update",
 ] as const;
 
 /**
@@ -2771,6 +2773,165 @@ export const notices = pgTable(
       "notices_withdrawal_complete",
       sql`${table.status} <> 'withdrawn' or (${table.withdrawnAt} is not null and ${table.withdrawnBy} is not null and ${table.withdrawalReason} is not null)`,
     ),
+  ],
+);
+export const SETTLEMENT_STATUS_VALUES = [
+  "draft",
+  "pending_approval",
+  "disputed",
+  "returned",
+  "approved",
+  "closed",
+  "refunded",
+  "cancelled",
+] as const;
+export const DEDUCTION_CATEGORY_VALUES = [
+  "damage",
+  "missing_item",
+  "cleaning",
+  "notice_shortfall",
+  "unpaid_charges_other",
+] as const;
+
+/**
+ * A resident's settlement (F10.2): the inspection, itemised deductions and, once approved, the
+ * stored figures. One live settlement per stay (partial unique index). The figure columns stay
+ * null until approval and never change after (trigger in `checkout_settlements_constraints`,
+ * which also holds forward-only status changes, the stay foreign key, RLS and the no-delete rule).
+ */
+export const settlements = pgTable(
+  "settlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    stayId: uuid("stay_id").notNull(),
+    residentId: uuid("resident_id").notNull(),
+    status: text("status", { enum: SETTLEMENT_STATUS_VALUES }).notNull().default("draft"),
+    inspectionItems: jsonb("inspection_items"),
+    inspectionNotes: text("inspection_notes"),
+    inspectedBy: text("inspected_by").references(() => user.id),
+    inspectedAt: timestamp("inspected_at", { withTimezone: true }),
+    submittedBy: text("submitted_by").references(() => user.id),
+    submittedRole: text("submitted_role", { enum: ORG_ROLE_VALUES }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    submissionCount: integer("submission_count").notNull().default(0),
+    disputeReason: text("dispute_reason"),
+    disputedAt: timestamp("disputed_at", { withTimezone: true }),
+    disputeResponse: text("dispute_response"),
+    returnReason: text("return_reason"),
+    depositHeldPaise: bigint("deposit_held_paise", { mode: "number" }),
+    deductionsPaise: bigint("deductions_paise", { mode: "number" }),
+    duesOffsetPaise: bigint("dues_offset_paise", { mode: "number" }),
+    creditDuePaise: bigint("credit_due_paise", { mode: "number" }),
+    refundablePaise: bigint("refundable_paise", { mode: "number" }),
+    remainingDuesPaise: bigint("remaining_dues_paise", { mode: "number" }),
+    approvedBy: text("approved_by").references(() => user.id),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    ledgerTransactionId: uuid("ledger_transaction_id"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "settlements_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "settlements_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    unique("settlements_id_org_key").on(table.id, table.orgId),
+    uniqueIndex("settlements_one_live_per_stay")
+      .on(table.stayId)
+      .where(sql`${table.status} <> 'cancelled'`),
+    index("settlements_org_property_status_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.status,
+      table.createdAt.desc(),
+      table.id,
+    ),
+    index("settlements_org_resident_idx").on(table.orgId, table.residentId),
+    check("settlements_status_valid", oneOf(table.status, SETTLEMENT_STATUS_VALUES)),
+  ],
+);
+
+/** One itemised deduction of a settlement; insert/delete only while it is editable (trigger). */
+export const settlementDeductions = pgTable(
+  "settlement_deductions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    settlementId: uuid("settlement_id").notNull(),
+    category: text("category", { enum: DEDUCTION_CATEGORY_VALUES }).notNull(),
+    description: text("description").notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    evidenceDocumentId: uuid("evidence_document_id"),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "settlement_deductions_settlement_fk",
+      columns: [table.settlementId, table.orgId],
+      foreignColumns: [settlements.id, settlements.orgId],
+    }),
+    foreignKey({
+      name: "settlement_deductions_evidence_fk",
+      columns: [table.evidenceDocumentId, table.orgId],
+      foreignColumns: [documents.id, documents.orgId],
+    }),
+    index("settlement_deductions_settlement_idx").on(table.settlementId, table.position),
+    check("settlement_deductions_amount_positive", sql`${table.amountPaise} > 0`),
+    check("settlement_deductions_category_valid", oneOf(table.category, DEDUCTION_CATEGORY_VALUES)),
+  ],
+);
+export const REFUND_METHOD_VALUES = ["cash", "bank_transfer", "upi"] as const;
+
+/**
+ * The one refund of a settlement (F10 AC, ADR-008): `UNIQUE(settlement_id)` is what prevents a
+ * duplicate. A record only, never changed or deleted (trigger and grants in the custom migration
+ * `checkout_refunds_constraints`, which also holds RLS and the settlement foreign key).
+ */
+export const refunds = pgTable(
+  "refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    settlementId: uuid("settlement_id").notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    method: text("method", { enum: REFUND_METHOD_VALUES }).notNull(),
+    reference: text("reference"),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .references(() => user.id),
+    recordedRole: text("recorded_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    ledgerTransactionId: uuid("ledger_transaction_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "refunds_settlement_fk",
+      columns: [table.settlementId, table.orgId],
+      foreignColumns: [settlements.id, settlements.orgId],
+    }),
+    unique("refunds_settlement_unique").on(table.settlementId),
+    unique("refunds_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    check("refunds_amount_positive", sql`${table.amountPaise} > 0`),
+    check("refunds_method_valid", oneOf(table.method, REFUND_METHOD_VALUES)),
   ],
 );
 /* ===== end checkout-and-settlement ===== */

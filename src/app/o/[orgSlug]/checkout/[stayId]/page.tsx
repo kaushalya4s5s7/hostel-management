@@ -8,15 +8,30 @@ import { formatInstant } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { formatDay } from "@/lib/stays";
 import { getPageCtx, roleAllows } from "@/server/identity";
-import { stayCheckout } from "@/server/settlement";
+import { env } from "@/server/env";
+import { settlementForStay, stayCheckout } from "@/server/settlement";
 import { orNotFound } from "../../properties/page-guard";
-import { confirmExitAction } from "../actions";
+import { RecordRefund } from "@/components/checkout/record-refund";
+import { SettlementActions } from "@/components/checkout/settlement-actions";
+import { SettlementEditor } from "@/components/checkout/settlement-editor";
+import { SETTLEMENT_STATUS_LABELS, EDITABLE_STATUSES } from "@/lib/settlement";
+import {
+  confirmExitAction,
+  approveSettlementAction,
+  confirmSettlementEvidenceUploadAction,
+  prepareSettlementAction,
+  recordRefundAction,
+  requestSettlementEvidenceUploadAction,
+  returnSettlementAction,
+  submitSettlementAction,
+} from "../actions";
 
 async function load(orgSlug: string, stayId: string) {
   const ctx = await getPageCtx(orgSlug);
   if (!roleAllows(ctx.role, "checkout.view")) forbidden();
   const view = await orNotFound(stayCheckout(ctx, { stayId }));
-  return { ctx, view };
+  const settlement = await settlementForStay(ctx, { stayId });
+  return { ctx, view, settlement };
 }
 
 export async function generateMetadata({
@@ -35,7 +50,7 @@ export default async function StayCheckoutPage({
   params,
 }: PageProps<"/o/[orgSlug]/checkout/[stayId]">) {
   const { orgSlug, stayId } = await params;
-  const { ctx, view } = await load(orgSlug, stayId);
+  const { ctx, view, settlement } = await load(orgSlug, stayId);
   const notice = view.notice;
   const active = notice?.status === "active" ? notice : null;
   const canManage = roleAllows(ctx.role, "checkout.manage");
@@ -139,6 +154,96 @@ export default async function StayCheckoutPage({
           )}
         </div>
       </section>
+
+      {notice ? (
+        <section aria-labelledby="settlement" className="mt-8">
+          <h2 id="settlement" className="font-heading text-xl font-semibold">
+            Settlement
+          </h2>
+          <div className="mt-3 flex flex-col gap-4 rounded-panel border bg-card p-5 text-sm">
+            {settlement ? (
+              <>
+                <p>
+                  <Badge variant="secondary">{SETTLEMENT_STATUS_LABELS[settlement.status]}</Badge>
+                </p>
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ["Deposit held", settlement.figures.H],
+                      ["Deductions", settlement.figures.Q],
+                      ["Dues offset", settlement.figures.O],
+                      ["Credit due", settlement.figures.C],
+                      ["Refundable", settlement.figures.R],
+                      ["Dues still owed", settlement.figures.U],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="font-medium">{formatPaise(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {settlement.disputeReason ? (
+                  <p className="break-words">Resident&apos;s dispute: {settlement.disputeReason}</p>
+                ) : null}
+                {settlement.refund ? (
+                  <p>
+                    Refund of <strong>{formatPaise(settlement.refund.amountPaise)}</strong> recorded
+                    ({settlement.refund.method.replace("_", " ")}, paid{" "}
+                    {formatDay(settlement.refund.paidOn)}).
+                  </p>
+                ) : null}
+                {settlement.status === "approved" && roleAllows(ctx.role, "settlement.refund") ? (
+                  <RecordRefund
+                    orgSlug={ctx.orgSlug}
+                    settlementId={settlement.id}
+                    refundablePaise={settlement.figures.R}
+                    today={view.today}
+                    submit={recordRefundAction}
+                  />
+                ) : null}
+                {settlement.returnReason && settlement.status === "returned" ? (
+                  <p className="break-words">Returned: {settlement.returnReason}</p>
+                ) : null}
+                <SettlementActions
+                  orgSlug={ctx.orgSlug}
+                  settlementId={settlement.id}
+                  status={settlement.status}
+                  refundablePaise={settlement.figures.R}
+                  thresholdPaise={env().APPROVAL_THRESHOLD_PAISE}
+                  canSubmit={canManage}
+                  canApprove={roleAllows(ctx.role, "settlement.approve")}
+                  submit={submitSettlementAction}
+                  approve={approveSettlementAction}
+                  giveBack={returnSettlementAction}
+                />
+              </>
+            ) : (
+              <p className="text-muted-foreground">No settlement has been prepared yet.</p>
+            )}
+            {canManage && (!settlement || EDITABLE_STATUSES.includes(settlement.status)) ? (
+              <SettlementEditor
+                key={settlement ? `${settlement.id}-${settlement.status}` : "new"}
+                orgSlug={ctx.orgSlug}
+                stayId={view.stayId}
+                settlementId={settlement?.id ?? null}
+                initial={{
+                  items: settlement?.inspection?.items ?? [],
+                  notes: settlement?.inspection?.notes ?? "",
+                  deductions: settlement?.deductions ?? [],
+                }}
+                evidence={settlement?.evidence ?? []}
+                shortfallPaise={settlement?.shortfallSuggestionPaise ?? 0}
+                needsResponse={settlement?.status === "disputed"}
+                maxBytes={env().MAX_UPLOAD_BYTES}
+                prepare={prepareSettlementAction}
+                request={requestSettlementEvidenceUploadAction}
+                confirm={confirmSettlementEvidenceUploadAction}
+              />
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { recordAudit } from "@/server/audit/record";
+import { postTransaction } from "@/server/ledger";
 import { submitNotice } from "@/server/settlement";
 import {
   addStayCharge,
@@ -451,6 +452,79 @@ async function seedBillingAndCommunications(
   await withTenant(
     org,
     (tx) => tx.execute(sql`update residents set status = 'prospect' where status = 'notice'`),
+    database,
+  );
+
+  // checkout-and-settlement: settlements, settlement_deductions and refunds, planted straight in
+  // (the services need an exited stay, which the purge tests don't want); retained, so no canary
+  await withTenant(
+    org,
+    async (tx) => {
+      const [made] = (
+        await tx.execute<{ id: string }>(
+          sql`insert into settlements (org_id, property_id, stay_id, resident_id, created_by)
+              select org_id, property_id, id, resident_id, ${org.ownerId} from stays
+               where id = ${stay} returning id`,
+        )
+      ).rows;
+      const settlementId = made!.id;
+      await tx.execute(
+        sql`insert into settlement_deductions (org_id, settlement_id, category, description, amount_paise, position)
+            values (${org.orgId}, ${settlementId}, 'damage', 'Chair', 50000, 0)`,
+      );
+      const [resident] = (
+        await tx.execute<{ resident_id: string }>(
+          sql`select resident_id from settlements where id = ${settlementId}`,
+        )
+      ).rows;
+      const post = (
+        type: "deposit" | "payment" | "settlement" | "refund",
+        entries: [string, number][],
+      ) =>
+        postTransaction(tx, {
+          orgId: org.orgId,
+          residentId: resident!.resident_id,
+          type,
+          source: { type: "settlement", id: settlementId },
+          createdBy: null,
+          entries: entries.map(([account, amountPaise]) => ({
+            account: account as "receivable",
+            amountPaise,
+          })),
+        });
+      await post("deposit", [
+        ["receivable", 100_000],
+        ["deposit_liability", -100_000],
+      ]);
+      await post("payment", [
+        ["cash_clearing", 100_000],
+        ["receivable", -100_000],
+      ]);
+      await post("settlement", [
+        ["deposit_liability", 50_000],
+        ["revenue_deductions", -50_000],
+      ]);
+      const refundTx = await post("refund", [
+        ["deposit_liability", 50_000],
+        ["cash_clearing", -50_000],
+      ]);
+      await tx.execute(
+        sql`update settlements set status = 'pending_approval' where id = ${settlementId}`,
+      );
+      await tx.execute(
+        sql`update settlements set status = 'approved', deposit_held_paise = 100000,
+                   deductions_paise = 50000, dues_offset_paise = 0, credit_due_paise = 0,
+                   refundable_paise = 50000, remaining_dues_paise = 0,
+                   approved_by = ${org.ownerId}, approved_at = now() where id = ${settlementId}`,
+      );
+      await tx.execute(
+        sql`insert into refunds (org_id, settlement_id, amount_paise, method, paid_on, recorded_by,
+                                 recorded_role, ledger_transaction_id, idempotency_key)
+            values (${org.orgId}, ${settlementId}, 50000, 'cash', '2026-12-07', ${org.ownerId},
+                    'owner', ${refundTx}, ${randomUUID()})`,
+      );
+      await tx.execute(sql`update settlements set status = 'refunded' where id = ${settlementId}`);
+    },
     database,
   );
 

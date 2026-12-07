@@ -149,7 +149,20 @@ import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
 import { purgeOrganisation } from "@/server/platform";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 // checkout-and-settlement
-import { confirmExit, submitNotice, withdrawNotice } from "@/server/settlement";
+import {
+  approveSettlement,
+  confirmExit,
+  confirmSettlementEvidenceUpload,
+  disputeSettlement,
+  prepareSettlement,
+  recordRefund,
+  requestSettlementEvidenceUpload,
+  returnSettlement,
+  submitNotice,
+  submitSettlement,
+  withdrawNotice,
+} from "@/server/settlement";
+import { postTransaction } from "@/server/ledger";
 // billing
 import {
   addStayCharge,
@@ -611,8 +624,11 @@ interface World {
     scheduledId: string;
     // subscriptions part 2
     exportId: string;
-    // checkout-and-settlement: an active notice on org B's billed stay
+    // checkout-and-settlement: an active notice on org B's billed stay, its draft settlement and
+    // a pending evidence upload
     noticeId: string;
+    settlementId: string;
+    evidenceDocumentId: string;
     // bulk-import: a batch waiting for its file
     importBatchId: string;
   };
@@ -1482,6 +1498,86 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  prepareSettlementAction: {
+    foreignIds: async (w) =>
+      prepareSettlement(
+        w.a.ownerCtx,
+        { stayId: await foreignStayOf(w.b), inspection: { items: [] }, deductions: [] },
+        { database },
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestSettlementEvidenceUploadAction: {
+    foreignIds: (w) =>
+      requestSettlementEvidenceUpload(
+        w.a.ownerCtx,
+        {
+          settlementId: w.b.settlementId,
+          fileName: "evidence.png",
+          contentType: "image/png",
+          sizeBytes: 10,
+        },
+        settleDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmSettlementEvidenceUploadAction: {
+    foreignIds: (w) =>
+      confirmSettlementEvidenceUpload(
+        w.a.ownerCtx,
+        { documentId: w.b.evidenceDocumentId },
+        settleDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  submitSettlementAction: {
+    foreignIds: (w) =>
+      submitSettlement(w.a.ownerCtx, { settlementId: w.b.settlementId }, { database }),
+    expected: "NOT_FOUND",
+  },
+  returnSettlementAction: {
+    foreignIds: (w) =>
+      returnSettlement(
+        w.a.ownerCtx,
+        { settlementId: w.b.settlementId, reason: "Sweep" },
+        { database },
+      ),
+    expected: "NOT_FOUND",
+  },
+  approveSettlementAction: {
+    foreignIds: (w) =>
+      approveSettlement(
+        w.a.ownerCtx,
+        { settlementId: w.b.settlementId, expectedRefundablePaise: 0 },
+        settleDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  recordRefundAction: {
+    foreignIds: (w) =>
+      recordRefund(
+        w.a.ownerCtx,
+        {
+          settlementId: w.b.settlementId,
+          amountPaise: 100,
+          method: "cash",
+          paidOn: "2026-12-07",
+          idempotencyKey: randomUUID(),
+        },
+        { database },
+      ),
+    expected: "NOT_FOUND",
+  },
+  disputeSettlementAction: {
+    // Org A's own resident, signed in, pointing at org B's settlement.
+    foreignIds: (w) =>
+      disputeSettlement(
+        w.a.residentCtx,
+        { settlementId: w.b.settlementId, reason: "Sweep" },
+        { database },
+      ),
+    expected: "NOT_FOUND",
+  },
   withdrawOwnNoticeAction: {
     // Org A's own resident, signed in, pointing at org B's notice.
     foreignIds: (w) =>
@@ -2079,6 +2175,21 @@ describe("tenant isolation of every server action (AC15)", () => {
       { stayId: billedStay.stayId, reason: "Sweep", idempotencyKey: randomUUID() },
       { database },
     );
+    const settlement = await prepareSettlement(
+      bOwner,
+      { stayId: billedStay.stayId, inspection: { items: [] }, deductions: [] },
+      { database },
+    );
+    const evidence = await requestSettlementEvidenceUpload(
+      bOwner,
+      {
+        settlementId: settlement.settlementId,
+        fileName: "evidence.png",
+        contentType: "image/png",
+        sizeBytes: 10,
+      },
+      settleDeps,
+    );
     // bulk-import: a batch of org B waiting for its file
     const importBatchId = (
       await requestImportUpload(
@@ -2128,6 +2239,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         notificationId: notification!.id,
         exportId,
         noticeId,
+        settlementId: settlement.settlementId,
+        evidenceDocumentId: evidence.documentId,
         importBatchId,
         ownerSessionId: await newSession(b.ownerId),
       },
@@ -4633,6 +4746,137 @@ const AUDIT_CASES: AuditCase[] = [
       return [{ ...ownerRow(f.org, "stay", stayId), reason: "Keys at the desk" }];
     },
   },
+  {
+    action: "settlement.prepared",
+    run: async () => {
+      const f = await exitedFixture();
+      request.id = nextRequestId();
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      return [ownerRow(f.org, "settlement", settlementId)];
+    },
+  },
+  {
+    action: "settlement.evidence_added",
+    run: async () => {
+      const f = await exitedFixture();
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+      const asked = await requestSettlementEvidenceUpload(
+        f.owner,
+        { settlementId, fileName: "a.png", contentType: "image/png", sizeBytes: bytes.length },
+        settleDeps,
+      );
+      await storage.acceptUpload(asked.upload.fields.token!, "image/png", bytes);
+      request.id = nextRequestId();
+      await confirmSettlementEvidenceUpload(f.owner, { documentId: asked.documentId }, settleDeps);
+      return [ownerRow(f.org, "settlement", settlementId)];
+    },
+  },
+  {
+    action: "settlement.submitted",
+    run: async () => {
+      const f = await exitedFixture();
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      await submitSettlement(f.owner, { settlementId }, allocationDeps);
+      return [ownerRow(f.org, "settlement", settlementId)];
+    },
+  },
+  {
+    action: "settlement.disputed",
+    run: async () => {
+      const f = await exitedFixture({ portal: true });
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      await submitSettlement(f.owner, { settlementId }, allocationDeps);
+      const resident = f.portal!;
+      request.id = nextRequestId();
+      await disputeSettlement(resident.ctx, { settlementId, reason: "Not mine" }, allocationDeps);
+      return [
+        {
+          orgId: f.org.orgId,
+          actor: { userId: resident.userId, role: "resident" },
+          entity: { type: "settlement", id: settlementId },
+          reason: "Not mine",
+        },
+      ];
+    },
+  },
+  {
+    action: "settlement.returned",
+    run: async () => {
+      const f = await exitedFixture();
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      await submitSettlement(f.owner, { settlementId }, allocationDeps);
+      request.id = nextRequestId();
+      await returnSettlement(f.owner, { settlementId, reason: "Check again" }, allocationDeps);
+      return [{ ...ownerRow(f.org, "settlement", settlementId), reason: "Check again" }];
+    },
+  },
+  {
+    action: "settlement.approved",
+    run: async () => {
+      const f = await exitedFixture();
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      await submitSettlement(f.owner, { settlementId }, allocationDeps);
+      request.id = nextRequestId();
+      await approveSettlement(f.owner, { settlementId, expectedRefundablePaise: 0 }, settleDeps);
+      return [ownerRow(f.org, "settlement", settlementId)];
+    },
+  },
+  {
+    action: "refund.recorded",
+    run: async () => {
+      const f = await exitedFixture({ depositPaise: 100_000 });
+      const { settlementId } = await prepareSettlement(
+        f.owner,
+        settlementInput(f.stayId),
+        allocationDeps,
+      );
+      await submitSettlement(f.owner, { settlementId }, allocationDeps);
+      await approveSettlement(
+        f.owner,
+        { settlementId, expectedRefundablePaise: 100_000 },
+        settleDeps,
+      );
+      request.id = nextRequestId();
+      const { refundId } = await recordRefund(
+        f.owner,
+        {
+          settlementId,
+          amountPaise: 100_000,
+          method: "cash",
+          paidOn: "2026-01-02",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        { database, clock: fakeClock("2026-01-02T05:00:00Z") },
+      );
+      return [ownerRow(f.org, "refund", refundId)];
+    },
+  },
   // bulk-import
   {
     action: "import_batch.created",
@@ -4962,6 +5206,12 @@ async function platformChange(
 
 // feature 4 (allocation)
 const allocationDeps = { database };
+/** Settlement services that read limits from the env module are given them (no env in this file). */
+const settleDeps = {
+  database,
+  storage,
+  limits: { APPROVAL_THRESHOLD_PAISE: 2_500_000, MAX_UPLOAD_BYTES: 5_242_880 },
+};
 
 /** An organisation with a property of two ready beds and a resident; a fresh request id. */
 async function allocationFixture() {
@@ -5022,6 +5272,82 @@ async function foreignStayOf(b: World["b"]): Promise<string> {
   return stayId;
 }
 // --- end feature 4 (allocation) ---
+
+/** A stay checked in on 2026-01-01 with a notice, exited on 2026-01-02, no rent; the deposit (if any) planted in the ledger as held. */
+async function exitedFixture(options: { depositPaise?: number; portal?: boolean } = {}) {
+  const base = await allocationFixture();
+  const portal = options.portal ? await acceptedResident(base.org, base.owner) : null;
+  const f = { ...base, residentId: portal?.residentId ?? base.residentId };
+  const { stayId } = await assignBed(
+    f.owner,
+    { ...assignInput(f), monthlyRatePaise: 0, depositPaise: 0 },
+    allocationDeps,
+  );
+  await checkIn(
+    f.owner,
+    {
+      stayId,
+      rulesAck: true,
+      keysIssued: true,
+      arrivalDate: "2026-01-01",
+      idempotencyKey: `audit-${run}-${next()}`,
+    },
+    allocationDeps,
+  );
+  await submitNotice(
+    f.owner,
+    { stayId, reason: "Told me at the desk", idempotencyKey: `audit-${run}-${next()}` },
+    allocationDeps,
+  );
+  if (options.depositPaise) {
+    // A deposit paid in: receivable +D / deposit_liability -D, then cash_clearing +D / receivable -D.
+    await withTenant(
+      { orgId: f.org.orgId },
+      async (tx) => {
+        for (const entries of [
+          [
+            { account: "receivable" as const, amountPaise: options.depositPaise! },
+            { account: "deposit_liability" as const, amountPaise: -options.depositPaise! },
+          ],
+          [
+            { account: "cash_clearing" as const, amountPaise: options.depositPaise! },
+            { account: "receivable" as const, amountPaise: -options.depositPaise! },
+          ],
+        ]) {
+          await postTransaction(tx, {
+            orgId: f.org.orgId,
+            residentId: f.residentId,
+            type: "adjustment",
+            source: { type: "audit", id: randomUUID() },
+            createdBy: null,
+            entries,
+          });
+        }
+      },
+      database,
+    );
+  }
+  await confirmExit(
+    f.owner,
+    {
+      stayId,
+      exitDate: "2026-01-02",
+      keysReturned: true,
+      idempotencyKey: `audit-${run}-${next()}`,
+    },
+    { database, clock: fakeClock("2026-01-02T05:00:00Z") },
+  );
+  request.id = nextRequestId();
+  return { ...f, stayId, portal };
+}
+
+function settlementInput(stayId: string) {
+  return {
+    stayId,
+    inspection: { items: [{ area: "Bed", condition: "ok" as const }] },
+    deductions: [],
+  };
+}
 
 const nextRequestId = () => `req-sweep-${run}-${next()}`;
 

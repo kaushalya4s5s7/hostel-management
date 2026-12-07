@@ -110,9 +110,9 @@ Double-entry postings (debit +, credit −):
 | Deposit charge | receivable +D; deposit_liability −D |
 | Payment received | cash_clearing +P; receivable −P |
 | Provider fee (on settlement) | provider_fees +F; cash_clearing −F |
-| Deduction at checkout | deposit_liability +Q; revenue_deductions −Q |
+| Deduction at checkout (posted at approval, with the dues offset: one `settlement` transaction) | deposit_liability +Q; revenue_deductions −Q |
 | Dues offset from deposit | deposit_liability +O; receivable −O |
-| Refund paid | deposit_liability +R; cash_clearing −R |
+| Refund paid (its own `refund` transaction, after approval) | deposit_liability +(H − Q − O); receivable +C; cash_clearing −R |
 | Opening balance (import) | receivable +B; revenue_rent −B (memo = provenance) |
 
 Derived: dues = Σ receivable; deposit held = −Σ deposit_liability. **Invariant:** a
@@ -123,9 +123,9 @@ read revenue accounts only, so deposits never count as revenue (F11.3).
 | Table | Key columns | Constraints |
 |---|---|---|
 | `notices` | stay_id, resident_id, `submitted_at`, submitted_by, intended_exit_date, `computed_exit_date`, status (active/withdrawn/completed), `original jsonb` | Original preserved (F10.3); one active notice per stay (partial unique) |
-| `settlements` | stay_id, status (draft/pending_approval/approved/disputed/refunded/closed), inspection (checklist jsonb, notes, inspected_by, at), `deposit_held_paise`, `deductions_paise`, `dues_offset_paise`, `refundable_paise`, prepared_by, approved_by, approved_at | `UNIQUE(stay_id) WHERE status <> 'cancelled'`; `CHECK(approved_by IS NULL OR approved_by <> prepared_by OR refundable_paise < threshold)`, which is enforced in the service where the threshold is per org (A6) |
-| `settlement_deductions` | settlement_id, reason, amount_paise, evidence_document_id | `CHECK(amount_paise > 0)` |
-| `refunds` | settlement_id, amount_paise, method, reference, recorded_by, recorded_at | **`UNIQUE(settlement_id)`** (no duplicate refund); `CHECK(amount_paise > 0)`; amount ≤ refundable checked under lock (F10 AC) |
+| `settlements` | org_id, property_id, stay_id, resident_id, status (draft/pending_approval/disputed/returned/approved/closed/refunded/cancelled), inspection (items jsonb, notes, inspected_by, at), submitted_by/role/at/count, dispute reason/at/response, return_reason, **figures null until approval:** `deposit_held_paise`, `deductions_paise`, `dues_offset_paise`, `credit_due_paise`, `refundable_paise`, `remaining_dues_paise`, approved_by/at, ledger_transaction_id | `UNIQUE(stay_id) WHERE status <> 'cancelled'`; a trigger allows forward status changes only and makes the figures and approval set-once; no delete; the approver ≠ submitter at or above the threshold is enforced in the service (A6) |
+| `settlement_deductions` | org_id, settlement_id, category (damage/missing_item/cleaning/notice_shortfall/unpaid_charges_other), description, amount_paise, evidence_document_id, position | `CHECK(amount_paise > 0)`; a trigger allows insert/delete only while the settlement is draft, returned or disputed, and never UPDATE |
+| `refunds` | org_id, settlement_id, amount_paise, method (cash/bank_transfer/upi), reference, paid_on, recorded_by/role/at, ledger_transaction_id, idempotency_key | **`UNIQUE(settlement_id)`** (no duplicate refund); `UNIQUE(org_id, idempotency_key)`; `CHECK(amount_paise > 0)`; amount = refundable under lock (A123); never updated or deleted (trigger and grants) |
 
 ### 4.2.8 Operations (F11, F12, F13, F14)
 | Table | Key columns | Constraints |
@@ -316,16 +316,24 @@ succeeded (F8.3). A settlement matched by an accountant is also a provider confi
 ### Checkout and settlement (F10)
 ```
 notice: INSERT notices(submitted_at=now, computed_exit_date = submitted_at + notice_days (property policy), original snapshot)
-prepare: settlement(draft) → inspection + deductions → refundable = deposit_held − deductions − dues_offset (≥ 0)
-submit → pending_approval; approve: approver ≠ preparer when refundable ≥ threshold (A6), else may be the same
-BEGIN (refund)
+prepare: settlement(draft) → inspection + deductions; figures are live from the ledger:
+         H = −Σ deposit_liability, D = Σ receivable, Q = Σ deductions, O = min(max(D,0), H − Q),
+         C = max(−D,0), R = H − Q − O + C (≥ 0)
+exit: confirm physical exit → stay.status='ended', period end = exit date → bed.condition='cleaning'
+      (final billing: credits for days billed after the exit, invoice for the days never billed)
+submit (only after the exit, D4) → pending_approval; approve: approver ≠ submitter when R ≥ threshold (A6)
+BEGIN (approve; lock resident, then settlement)
+  recompute H, D, Q, O, C, R; R ≠ what the approver saw → 409 SETTLEMENT_CHANGED
+  store the figures (set once); ONE `settlement` ledger transaction (D8): deductions
+  (deposit_liability +Q / revenue_deductions −Q) and the dues offset (deposit_liability +O /
+  receivable −O); status approved, or closed when R = 0
+COMMIT
+BEGIN (refund, ticket 05; lock resident, then settlement)
   SELECT settlement … FOR UPDATE (must be approved)
-  INSERT refunds(settlement_id UNIQUE, amount ≤ refundable)  ── duplicate → 409 ALREADY_REFUNDED
-  ledger transactions: deductions (deposit_liability + / revenue_deductions −), dues offset
-  (deposit_liability + / receivable −), refund (deposit_liability + / cash_clearing −);
+  INSERT refunds(settlement_id UNIQUE, amount = R)  ── duplicate → 409 ALREADY_REFUNDED
+  ONE `refund` ledger transaction: deposit_liability +(H − Q − O), receivable +C, cash_clearing −R;
   deposit_liability balance ≤ 0 checked before commit
 COMMIT
-exit: confirm physical exit → stay.status='ended', period end = exit date → bed.condition='cleaning'
 ```
 
 ### File upload (F4.2, F11.1, F12.1)

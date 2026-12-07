@@ -4,6 +4,7 @@ import type { Clock } from "../adapters/clock";
 import type { Database } from "../db/client";
 import { env } from "../env";
 import { AppError } from "../errors";
+import type { FileStorage } from "../files";
 
 /**
  * What the checkout services need besides the request context; `database`, `clock` and
@@ -13,7 +14,14 @@ export interface SettlementDeps {
   database?: Database;
   /** The only source of "now": the notice's timestamp and "today" in the property's zone. */
   clock?: Clock;
-  limits?: { PAGE_SIZE?: number; MAX_PAGE_SIZE?: number };
+  limits?: {
+    PAGE_SIZE?: number;
+    MAX_PAGE_SIZE?: number;
+    MAX_UPLOAD_BYTES?: number;
+    APPROVAL_THRESHOLD_PAISE?: number;
+  };
+  /** File storage (evidence); tests pass the local backend. */
+  storage?: FileStorage;
 }
 
 export const NOT_FOUND_MESSAGE = "We couldn't find that.";
