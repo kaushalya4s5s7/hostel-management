@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: bulk-import
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-07
 plan: docs/plans/bulk-import/
 adrs: [ADR-005, ADR-006, ADR-008, ADR-010, ADR-011, ADR-016, ADR-023, ADR-024]
 requirements: [F5.1, F5.2, F5.3, F5.4, N1, N2, N4, N5, N6, N7, N8]

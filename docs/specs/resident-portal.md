@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: resident-portal
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-07
 plan: docs/plans/resident-portal/
 adrs: [ADR-005, ADR-009, ADR-011, ADR-013]
 requirements: [F15.1, F15.2, F8.1, N4, N6, N13]

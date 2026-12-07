@@ -1,9 +1,9 @@
 ---
 type: spec
 feature: checkout-and-settlement
-status: draft
+status: approved
 owner: human
-approved_on:
+approved_on: 2026-12-07
 plan: docs/plans/checkout-and-settlement/
 adrs: [ADR-005, ADR-006, ADR-007, ADR-008, ADR-011, ADR-023, ADR-024]
 requirements: [F10.1, F10.2, F10.3, F15.2, N2, N4, N8, A6]

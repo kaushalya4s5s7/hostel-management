@@ -200,6 +200,20 @@ Ranges as in the waves 6–8 table. Decisions: every planner default in each spe
 taken" table is accepted. Merge order: P first (N and D read `amountDue`, which P changes), then
 N, then D.
 
+## Wave 7 tracks, early part (started 2026-12-07 in a second session; specs approved by the coordinator)
+
+Only the tickets that don't need payments-and-ledger. A second Claude session spawns the three
+builders; this session (the coordinator) merges every `wt/*` branch into `integration`.
+
+| Track | Feature | Tickets now | Worktree / branch | Test database | E2E port |
+|---|---|---|---|---|---|
+| C | checkout-and-settlement | 01, 02 | `../hostel-wt/wt-checkout` / `wt/checkout` | `hostel_wt_f_test` | 3150 |
+| R | resident-portal | 01–04 | `../hostel-wt/wt-portal` / `wt/portal` | `hostel_wt_g_test` | 3160 |
+| I | bulk-import | 01–05 | `../hostel-wt/wt-import` / `wt/import` | `hostel_wt_h_test` | 3170 |
+
+Ranges as in the waves 6–8 table. The rest (checkout 03–06, portal 05–06, bulk-import 06) waits
+for track P's merge.
+
 ## Env keys in parallel tracks (R65)
 
 A builder never edits `.env.example` (deny rule) or the shared defaults in
