@@ -10,7 +10,6 @@ import { CATALOGUE, type ReportFilters } from "./catalogue";
 import { currentContextOf, FORMAT_TYPES, mayExport, scopeCovers, type StoredScope } from "./common";
 import { REPORT_EXPORT_JOB } from "./constants";
 import { csvSink } from "./writers/csv";
-import { pdfSink } from "./writers/pdf";
 import type { RowSink } from "./writers/types";
 import { xlsxSink } from "./writers/xlsx";
 
@@ -84,7 +83,8 @@ export const handleReportExport: JobHandler = async (tx, job, context) => {
         ? await csvSink(out, def.columns)
         : row.format === "xlsx"
           ? await xlsxSink(out, def.columns, def.title)
-          : pdfSink(out, def.columns, {
+          : // Loaded only for a PDF: plain Node (the demo seed script) can't load .tsx files.
+            (await import("./writers/pdf")).pdfSink(out, def.columns, {
               title: def.title,
               orgName: org?.name ?? "",
               filters: def.describe(filters),

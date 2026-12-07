@@ -140,6 +140,9 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `MAIL_MAX_ATTEMPTS` | `5` | Send attempts before a delivery is given up (doc 05 §5.6) | 11 |
 | ~~`HOLD_HOURS`~~ | — | No environment variable: the default bed-hold expiry is the per-property `hold_hours` policy (default 48, feature 2, doc 02 §2.8), overridable per hold (1–720 h) (allocation-and-check-in) | 4 |
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |
+| `DASHBOARD_WINDOW_DAYS` | `7` (1–31) | Days ahead the arrivals metric looks, today included (A131) | 10 |
+| `EXPORT_PDF_MAX_ROWS` | `2000` (1–10,000) | Most rows in a PDF report export (A137) | 10 |
+| `EXPORT_KEEP_DAYS` | `7` (1–30) | Days a ready report export can be downloaded (A136) | 10 |
 | `IMPORT_MAX_ROWS` / `IMPORT_CHUNK_SIZE` | `25000` / `1000` | Import cap / rows per commit transaction (doc 02 §2.9) | 12 |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination | 0 |
 | `MAX_BEDS_PER_ROOM` | `20` | Most beds in one room, and the largest room type capacity (properties-and-inventory) | 2 |

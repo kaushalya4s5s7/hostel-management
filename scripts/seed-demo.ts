@@ -12,6 +12,7 @@ import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identi
 import { seedDemoStays } from "../src/server/allocation/demo.ts";
 import { seedDemoBilling } from "../src/server/billing/demo.ts";
 import { seedDemoCommunications } from "../src/server/communications/demo.ts";
+import { seedDemoReports } from "../src/server/expenses/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
@@ -65,6 +66,15 @@ try {
     accounts: result.accounts,
   });
   console.log(`  ${announcements.announcementsCreated} announcements added`);
+  // dashboard-and-reports: about ten expenses over the last two months, once.
+  const owner = result.accounts.find((account) => account.role === "owner");
+  if (owner) {
+    const spending = await seedDemoReports(db(), {
+      orgId: result.orgId,
+      recordedByUserId: owner.userId,
+    });
+    console.log(`  ${spending.expensesCreated} expenses added`);
+  }
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
   code = 1;

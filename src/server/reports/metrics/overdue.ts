@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { amountDue } from "../../billing";
+import { amountDue } from "../../billing/balance";
 import type { Transaction } from "../../db/tenant";
 import { inProperties, rowsOf, todayIn, type ScopedProperty } from "../common";
 

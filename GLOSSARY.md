@@ -119,6 +119,12 @@ failed, reversed. _Avoid_: transaction, collection
 refund_payable, write_off. _Avoid_: wallet, balance
 
 **Dues**: Σ receivable entries for a resident: what they owe now. _Avoid_: balance (ambiguous), outstanding (in code)
+**Command centre**: the metrics part of the Overview page (occupancy, sellable vacancy, arrivals, overdue dues, open tickets). _Avoid_: dashboard (in code), home
+**Metric**: one number of the command centre; its **drill-down** is the list it counts. _Avoid_: KPI, widget
+**Expense**: money the organisation spent for a property (category, vendor, amount, date, mode, optional receipt); voided, never edited. _Avoid_: cost, bill, purchase
+**Expense receipt**: the vendor's proof for an expense (a `documents` row of kind `receipt`); not a payment receipt. _Avoid_: bill, invoice
+**Report export**: one generated file (CSV, Excel or PDF) of one report with its filters, downloaded through a short-lived link; not the organisation export. _Avoid_: download, dump
+**Overdue**: an invoice past its due date with an amount due above 0 (the grace days only delay the late fee). _Avoid_: late (that is a late arrival or the late fee)
 
 **Deposit held**: Σ deposit_liability entries: security money owed back to the resident,
 never revenue. _Avoid_: deposit balance, caution money (in code)

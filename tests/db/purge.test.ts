@@ -9,6 +9,7 @@ import { EXPORT_REGISTRY } from "@/server/export/registry";
 import { requestOrgExport } from "@/server/export/service";
 import { createLocalStorage } from "@/server/files/local";
 import { resolveCtx, resolvePortalCtx } from "@/server/identity/ctx";
+import { requestExport } from "@/server/reports";
 import { createLogger } from "@/server/logger";
 import { purgeOrganisation, type PurgeDeps } from "@/server/platform";
 import { requestClosure } from "@/server/subscriptions";
@@ -236,6 +237,37 @@ beforeAll(async () => {
     (data === a ? aKeys : bKeys).push(rows[0]!.storage_key);
     if (data === a) aExportId = result.exportId;
   }
+  // dashboard-and-reports: a generated report file in each organisation.
+  for (const data of [a, b]) {
+    const limits = {
+      PAGE_SIZE: 20,
+      MAX_PAGE_SIZE: 100,
+      DASHBOARD_WINDOW_DAYS: 7,
+      JOB_MAX_ATTEMPTS: 5,
+      JOB_BATCH_SECONDS: 40,
+      JOB_KICK_SECONDS: 10,
+      EXPORT_MAX_ROWS: 1000,
+      EXPORT_PDF_MAX_ROWS: 100,
+      EXPORT_KEEP_DAYS: 7,
+    };
+    const requested = await requestExport(
+      data.org.ownerCtx,
+      { report: "expenses", format: "csv", filters: {}, idempotencyKey: crypto.randomUUID() },
+      {
+        database,
+        // A minute ahead, so the job is due when its transaction's own now() is later.
+        clock: fakeClock(new Date(Date.now() + 60_000)),
+        limits,
+        services: { storage, exportLimits: limits },
+      },
+    );
+    const { rows } = await admin.query<{ storage_key: string | null; status: string }>(
+      `select storage_key, status from report_exports where id = $1`,
+      [requested.exportId],
+    );
+    expect(rows[0]!.status).toBe("ready");
+    (data === a ? aKeys : bKeys).push(rows[0]!.storage_key!);
+  }
   // Close A. The retention window ends 30 days later.
   await requestClosure(
     a.org.ownerCtx,
@@ -398,6 +430,26 @@ describe("purgeOrganisation (AC8)", () => {
       [a.org.orgId],
     );
     expect(exports.rows.map((row) => row.status)).toEqual(["purged"]);
+  });
+
+  // dashboard-and-reports (AC17)
+  it("deleted the report export files and anonymised expense vendors and descriptions", async () => {
+    const files = await admin.query<{ storage_key: string }>(
+      `select storage_key from report_exports where org_id = $1`,
+      [a.org.orgId],
+    );
+    expect(files.rows).toHaveLength(1);
+    expect(await storage.readHead(files.rows[0]!.storage_key, 1)).toEqual({ exists: false });
+    const expenses = await admin.query(
+      `select vendor, description, amount_paise::text, spent_on::text from expenses where org_id = $1`,
+      [a.org.orgId],
+    );
+    // Amounts and dates stay; only the free text is replaced.
+    expect(expenses.rows).toEqual([
+      { vendor: "Removed", description: null, amount_paise: "250000", spent_on: "2026-12-05" },
+    ]);
+    const other = await admin.query(`select vendor from expenses where org_id = $1`, [b.org.orgId]);
+    expect(other.rows[0]!.vendor).toContain(b.canaries.stem);
   });
 
   // AC8

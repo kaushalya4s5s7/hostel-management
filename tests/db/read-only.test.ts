@@ -62,6 +62,8 @@ async function counts(org: Org) {
           (select count(*)::int from stay_charges) as stay_charges,
           (select count(*)::int from billing_settings) as billing_settings,
           (select count(*)::int from jobs) as jobs,
+          (select count(*)::int from expenses) as expenses,
+          (select count(*)::int from report_exports) as report_exports,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,
