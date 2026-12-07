@@ -25,3 +25,5 @@ export {
   type OwnRoom,
   type OwnStayHistoryEntry,
 } from "./portal";
+// bulk-import (current occupancy)
+export { placeImportedStay, type ImportedStayInput } from "./import";

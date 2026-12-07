@@ -41,7 +41,7 @@ export const commitImportSchema = z.strictObject({
   batchId: idField,
   /** Opening balances: the count and total the person confirmed from the old system. */
   confirm: z
-    .strictObject({ count: z.number().int().min(0), totalPaise: z.number().int().min(0) })
+    .strictObject({ count: z.number().int().min(0), totalPaise: z.number().int() })
     .optional(),
 });
 

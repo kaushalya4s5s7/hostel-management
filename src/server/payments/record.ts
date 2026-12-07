@@ -171,7 +171,8 @@ export interface RecordPaymentCommand {
   residentId: string;
   propertyId?: string;
   amountPaise: number;
-  method: (typeof OFFLINE_METHODS)[number];
+  /** `opening_balance` is the importer's (bulk-import-06): no notice, no stay needed. */
+  method: (typeof OFFLINE_METHODS)[number] | "opening_balance";
   receivedOn: string;
   reference?: string;
   note?: string;
@@ -257,7 +258,10 @@ export async function recordPaymentInTx(
     sql`select timezone from properties where id = ${propertyId} and org_id = ${ctx.orgId}`,
   );
   if (!propertyRows[0]) throw notFound();
-  if (!(await hasCheckedInStay(tx, ctx.orgId, resident.id, propertyId))) {
+  if (
+    input.method !== "opening_balance" &&
+    !(await hasCheckedInStay(tx, ctx.orgId, resident.id, propertyId))
+  ) {
     throw validation("residentId", "This resident has no checked-in stay at this property.");
   }
   if (input.receivedOn > propertyDate(now, propertyRows[0].timezone)) {
@@ -326,13 +330,15 @@ export async function recordPaymentInTx(
       creditPaise: settled.creditPaise,
     },
   });
-  await notifyResident(tx, ctx, {
-    residentId: resident.id,
-    title: `Payment received: ${settled.receiptNumber}`,
-    paymentId,
-    event: "recorded",
-    now,
-  });
+  if (input.method !== "opening_balance") {
+    await notifyResident(tx, ctx, {
+      residentId: resident.id,
+      title: `Payment received: ${settled.receiptNumber}`,
+      paymentId,
+      event: "recorded",
+      now,
+    });
+  }
   return {
     paymentId,
     receiptNumber: settled.receiptNumber,

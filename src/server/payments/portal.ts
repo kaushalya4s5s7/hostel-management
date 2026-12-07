@@ -31,7 +31,7 @@ async function ownResidentId(tx: Transaction, ctx: AuthzCtx): Promise<string> {
 export interface OwnPaymentSummary {
   id: string;
   receiptNumber: string | null;
-  method: "cash" | "bank_transfer" | "upi_offline" | "online";
+  method: "cash" | "bank_transfer" | "upi_offline" | "online" | "opening_balance";
   status: "pending" | "succeeded" | "failed" | "reversed";
   amountPaise: number;
   receivedOn: string | null;

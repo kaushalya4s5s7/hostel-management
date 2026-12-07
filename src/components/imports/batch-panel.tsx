@@ -193,7 +193,7 @@ export function BatchPanel({
 
       {batch.status === "validated" && !readOnly ? (
         <div className="flex flex-col gap-6">
-          {batch.kind === "opening_balances" ? (
+          {batch.kind === "opening_balances" || batch.kind === "occupancy" ? (
             <ConfirmTotals
               batch={batch}
               pending={pending}
@@ -252,7 +252,7 @@ function MappingForm({
   const [cutoverDate, setCutoverDate] = useState(batch.cutoverDate ?? "");
   const [source, setSource] = useState(batch.source ?? "");
   const [note, setNote] = useState(batch.note ?? "");
-  const money = batch.kind === "opening_balances";
+  const money = batch.kind === "opening_balances" || batch.kind === "occupancy";
   return (
     <form
       className="flex max-w-2xl flex-col gap-5"

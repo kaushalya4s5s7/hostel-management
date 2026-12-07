@@ -18,7 +18,7 @@ export function checkBatchSettings(
   kind: ImportKind,
   input: Settings,
 ): { cutoverDate?: string | null; source?: string | null; note?: string | null } {
-  if (kind !== "opening_balances") return {};
+  if (kind !== "opening_balances" && kind !== "occupancy") return {};
   const date = (input.cutoverDate ?? "").trim();
   const real =
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
@@ -41,7 +41,7 @@ export function checkCommitConfirmation(
   batch: { kind: ImportKind; controlCount: number | null; controlTotalPaise: number | null },
   confirm: { count: number; totalPaise: number } | undefined,
 ): void {
-  if (batch.kind !== "opening_balances") return;
+  if (batch.kind !== "opening_balances" && batch.kind !== "occupancy") return;
   if (
     !confirm ||
     confirm.count !== batch.controlCount ||

@@ -2288,7 +2288,13 @@ export const orgExports = pgTable(
 /* ===== payments-and-ledger (appended; see docs/plans/PARALLEL.md) ===== */
 // payments
 
-export const PAYMENT_METHOD_VALUES = ["cash", "bank_transfer", "upi_offline", "online"] as const;
+export const PAYMENT_METHOD_VALUES = [
+  "cash",
+  "bank_transfer",
+  "upi_offline",
+  "online",
+  "opening_balance",
+] as const;
 export const PAYMENT_STATUS_VALUES = ["pending", "succeeded", "failed", "reversed"] as const;
 export const PAYMENT_PROOF_STATUS_VALUES = ["pending", "accepted", "rejected"] as const;
 

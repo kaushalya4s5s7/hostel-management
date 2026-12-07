@@ -5,6 +5,7 @@ import { parseDate, parseRupees } from "@/lib/imports/values";
 import { propertyDate } from "@/lib/dates";
 import { normalizePhone } from "@/lib/residents";
 import { issueOpeningBalance } from "../billing/opening";
+import { recordPaymentInTx } from "../payments/record";
 import { PAISE_MAX } from "../billing/common";
 import { inList } from "../db/in-list";
 import { properties, residents } from "../db/schema";
@@ -78,12 +79,12 @@ function judge(
     const paise = parseRupees(amountText);
     if (paise === null) {
       errors.push(err("amountDue", "INVALID_FORMAT", "Enter rupees with at most 2 decimals."));
-    } else if (paise <= 0 || paise > PAISE_MAX) {
+    } else if (paise === 0 || Math.abs(paise) > PAISE_MAX) {
       errors.push(
         err(
           "amountDue",
           "OUT_OF_RANGE",
-          "The amount must be more than ₹0 and at most ₹1,000 crore.",
+          "The amount can't be ₹0 or above ₹1,000 crore. A negative amount is an advance credit.",
         ),
       );
     } else amountPaise = paise;
@@ -259,12 +260,33 @@ export const openingKind: KindHandler = {
       .select({ timezone: properties.timezone })
       .from(properties)
       .where(and(eq(properties.id, batch.propertyId), eq(properties.orgId, batch.orgId)));
+    const today = propertyDate(cc.now, property?.timezone ?? "Asia/Kolkata");
+    if (norm.amountPaise < 0) {
+      // An advance the resident holds: an unallocated opening payment (credit), no invoice.
+      const paid = await recordPaymentInTx(
+        cc.tx,
+        { system: true, orgId: batch.orgId },
+        {
+          residentId: norm.residentId,
+          propertyId: batch.propertyId,
+          amountPaise: -norm.amountPaise,
+          method: "opening_balance",
+          receivedOn: batch.cutoverDate < today ? batch.cutoverDate : today,
+          reference: `import:${batch.id}`,
+          note: `Advance credit as of ${batch.cutoverDate}; source: ${batch.source}`,
+          invoiceIds: [],
+          idempotencyKey: `import-${row.id}`,
+        },
+        cc.now,
+      );
+      return paid.paymentId;
+    }
     const issued = await issueOpeningBalance(cc.tx, {
       orgId: batch.orgId,
       propertyId: batch.propertyId,
       residentId: norm.residentId,
       amountPaise: norm.amountPaise,
-      issueDate: propertyDate(cc.now, property?.timezone ?? "Asia/Kolkata"),
+      issueDate: today,
       dueDate: norm.dueDate,
       provenance: {
         source: batch.source,
