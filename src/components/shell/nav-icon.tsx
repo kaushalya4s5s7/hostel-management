@@ -38,8 +38,6 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   // communications
   announcements: Megaphone,
   inbox: Inbox,
-  // payments
-  payments: Wallet,
   // dashboard-and-reports
   reports: ChartColumn,
   expenses: Wallet,

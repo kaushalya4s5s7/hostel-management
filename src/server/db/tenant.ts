@@ -98,3 +98,13 @@ export async function withUser<T>(
     { accessMode: "read only" },
   );
 }
+
+/**
+ * Marks the current transaction as the organisation purge (transaction-local). Database triggers
+ * let only a flagged transaction write the purge's placeholders into otherwise immutable text
+ * (scheduled announcements, expenses). Here because this module alone sets session settings
+ * (ADR-005).
+ */
+export async function markPurging(tx: Transaction): Promise<void> {
+  await tx.execute(sql`select set_config('app.purging', 'on', true)`);
+}

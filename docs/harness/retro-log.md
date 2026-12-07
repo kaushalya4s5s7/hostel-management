@@ -713,7 +713,7 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
 - **Permanent fix:** none new; both guards worked. Type raw timestamps as `string`, and mark a new
   notification kind that has nothing to choose `part2: true` until its channels exist.
 
-### R76: a job handler's imports must stay loadable by plain Node (dashboard track; the coordinator may renumber)
+### R78: a job handler's imports must stay loadable by plain Node (dashboard track)
 - **Problem:** `jobs/handlers.ts` is loaded by the runner, and the demo seed script (plain Node with `ts-paths.mjs`, no JSX) reaches the runner through `seedDemoBilling`. The report export handler pulled in `writers/pdf.tsx` and, through the overdue metric, billing's public index (and so `billing/pdf.tsx`): `ERR_UNKNOWN_FILE_EXTENSION` in `tests/db/demo.test.ts`, which no other test or the quick gate shows. A first version also imported the handler through the feature's index, which made an import cycle and registered an undefined handler (the job stayed queued).
 - **How it was tackled:** the registry imports `reports/exports/job` and `constants` directly, the PDF writer is loaded with a dynamic `import()` only for a PDF, and the overdue metric imports `billing/balance` (type imports from `jobs/registry`, not `jobs`).
 - **Permanent fix:** a feature's job handler file imports no `.tsx` module at load time and no feature index; `tests/db/demo.test.ts` (which runs the seed script) is the sensor, so run it after touching `jobs/handlers.ts`.

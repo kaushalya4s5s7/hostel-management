@@ -14,7 +14,7 @@ import {
   reportExports,
   subscriptions,
 } from "../db/schema";
-import { withTenant } from "../db/tenant";
+import { markPurging, withTenant } from "../db/tenant";
 import { AppError } from "../errors";
 import { EXPORT_REGISTRY } from "../export/registry";
 import { getStorage, type FileStorage } from "../files";
@@ -128,7 +128,7 @@ export async function purgeOrganisation(
     async (tx) => {
       // Transaction-local flag: only the purge may write placeholders into text the database
       // otherwise keeps immutable (scheduled announcements, expenses).
-      await tx.execute(sql`select set_config('app.purging', 'on', true)`);
+      await markPurging(tx);
       const locked = await subscriptionFor(tx, orgId, "update");
       if (!locked) throw new AppError("NOT_FOUND", NOT_FOUND);
       if (locked.purgedAt) return { purged: false, deletedObjects: 0 };

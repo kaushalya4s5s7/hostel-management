@@ -109,7 +109,14 @@ describe("committed migrations on an empty database", () => {
     // bulk-import
     const importTables = ["import_batches", "import_rows"];
     expect(rows.map((row) => row.table_name)).toEqual(
-      [...existing, ...billingTables, ...paymentsTables, ...dashboardTables, ...checkoutTables, ...importTables].sort(),
+      [
+        ...existing,
+        ...billingTables,
+        ...paymentsTables,
+        ...dashboardTables,
+        ...checkoutTables,
+        ...importTables,
+      ].sort(),
     );
   });
 
