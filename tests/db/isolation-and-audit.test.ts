@@ -550,6 +550,8 @@ interface World {
     // communications
     announcementId: string;
     notificationId: string;
+    // communications part 2: a real scheduled announcement of org B
+    scheduledId: string;
     // subscriptions part 2
     exportId: string;
   };
@@ -1320,6 +1322,7 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     expected: "NOT_FOUND",
   },
   // communications part 2
+  // AC14: each action below is called with org B's ids (a real scheduled row for the cancel)
   scheduleAnnouncementAction: {
     // A property of org B is unknown to org A's owner.
     foreignIds: (w) =>
@@ -1342,7 +1345,7 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     foreignIds: (w) =>
       cancelScheduledAnnouncement(
         w.a.ownerCtx,
-        { scheduledAnnouncementId: randomUUID() },
+        { scheduledAnnouncementId: w.b.scheduledId },
         commsDeps,
       ),
     expected: "NOT_FOUND",
@@ -1438,6 +1441,12 @@ async function snapshotOf(w: World) {
         .from(schema.notifications)
         .where(eq(schema.notifications.orgId, orgId))
         .orderBy(asc(schema.notifications.id)),
+      // communications part 2
+      scheduledAnnouncements: await tx
+        .select()
+        .from(schema.scheduledAnnouncements)
+        .where(eq(schema.scheduledAnnouncements.orgId, orgId))
+        .orderBy(asc(schema.scheduledAnnouncements.id)),
       emailDeliveries: await tx
         .select()
         .from(schema.emailDeliveries)
@@ -1642,6 +1651,19 @@ describe("tenant isolation of every server action (AC15)", () => {
       },
       commsDeps,
     );
+    const { scheduledAnnouncementId: scheduledId } = await scheduleAnnouncement(
+      bOwner,
+      {
+        propertyIds: [propertyId],
+        roles: ["warden"],
+        title: "Beta schedule",
+        body: "Beta only, later",
+        urgent: false,
+        idempotencyKey: randomUUID(),
+        publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      commsDeps,
+    );
     const [notification] = (
       await withTenant(
         { orgId: b.orgId },
@@ -1684,6 +1706,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         stayChargeId,
         correctionId: waiting.correctionId,
         announcementId: published.announcementId,
+        scheduledId,
         notificationId: notification!.id,
         exportId,
         ownerSessionId: await newSession(b.ownerId),
@@ -1806,7 +1829,8 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(await snapshotOf(world)).toEqual(before);
   });
 
-  // communications part 2: the reads behind the reminder pages take ids too
+  // AC14 (communications part 2): the reads behind the reminder pages take ids too; the
+  // cancel case uses org B's real scheduled row, left untouched (the snapshot holds it)
   it("the reminder and schedule reads with org B's ids are NOT_FOUND and never list org B's rows", async () => {
     const before = await snapshotOf(world);
     expect(
@@ -1821,7 +1845,7 @@ describe("tenant isolation of every server action (AC15)", () => {
       await codeOf(
         cancelScheduledAnnouncement(
           world.a.ownerCtx,
-          { scheduledAnnouncementId: world.b.invoiceId },
+          { scheduledAnnouncementId: world.b.scheduledId },
           commsDeps,
         ),
       ),
@@ -1829,11 +1853,12 @@ describe("tenant isolation of every server action (AC15)", () => {
     const failures = await listReminderFailures(world.a.ownerCtx, {}, commsDeps);
     expect(failures.failures.map((f) => f.invoiceId)).not.toContain(world.b.invoiceId);
     const scheduled = await listScheduledAnnouncements(world.a.ownerCtx, {}, commsDeps);
-    expect(scheduled.scheduled.every((s) => s.id !== world.b.invoiceId)).toBe(true);
+    expect(scheduled.scheduled.every((s) => s.id !== world.b.scheduledId)).toBe(true);
     expect(await snapshotOf(world)).toEqual(before);
   });
 
-  // communications part 2: RLS, the grants of `scheduled_announcements`, and what job payloads hold
+  // AC14 (communications part 2): forced RLS and the grants of `scheduled_announcements`, and
+  // what job payloads hold
   it("scheduled_announcements has forced RLS, no delete, immutable text, and job payloads hold ids only", async () => {
     const admin = new Client({ connectionString: adminDatabaseUrl() });
     await admin.connect();
