@@ -17,29 +17,34 @@ describe("management navigation (AC16)", () => {
       "Activity",
       "Maintenance",
       "Billing",
+      "Announcements",
+      "Inbox",
       "Account security",
     ]);
   });
 
   // AC16: warden, accountant and maintenance see Overview, Properties (viewing is for every
   // staff role) and Account security; nothing else is shown, not even disabled.
-  it("warden sees Maintenance with Overview, Properties, Residents and Account security", () => {
+  it("warden sees Maintenance and Announcements with Overview, Properties, Residents and Account security", () => {
     expect(labels("warden")).toEqual([
       "Overview",
       "Properties",
       "Residents",
       "Maintenance",
+      "Announcements",
+      "Inbox",
       "Account security",
     ]);
   });
 
   // AC13: an accountant has no Maintenance section.
-  it("accountant sees Overview, Properties, Residents, Billing and Account security only", () => {
+  it("accountant sees Overview, Properties, Residents, Billing, Inbox and Account security only", () => {
     expect(labels("accountant")).toEqual([
       "Overview",
       "Properties",
       "Residents",
       "Billing",
+      "Inbox",
       "Account security",
     ]);
   });
@@ -49,6 +54,7 @@ describe("management navigation (AC16)", () => {
       "Overview",
       "Properties",
       "Maintenance",
+      "Inbox",
       "Account security",
     ]);
   });
@@ -64,6 +70,8 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/activity",
       "/o/sunrise-pg/maintenance",
       "/o/sunrise-pg/billing",
+      "/o/sunrise-pg/announcements",
+      "/o/sunrise-pg/inbox",
       "/account/security",
     ]);
   });
@@ -79,11 +87,12 @@ describe("management navigation (AC16)", () => {
 });
 
 describe("resident portal navigation (AC16)", () => {
-  it("has Home, Complaints, Invoices and Profile", () => {
+  it("has Home, Complaints, Invoices, Inbox and Profile", () => {
     expect(PORTAL_NAV.map((i) => [i.label, i.href])).toEqual([
       ["Home", "/portal"],
       ["Complaints", "/portal/complaints"],
       ["Invoices", "/portal/invoices"],
+      ["Inbox", "/portal/inbox"],
       ["Profile", "/portal/profile"],
     ]);
   });

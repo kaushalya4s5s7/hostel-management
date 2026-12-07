@@ -10,6 +10,8 @@ import {
   Wrench,
   MessageSquareWarning,
   Receipt,
+  Megaphone,
+  Inbox,
   type LucideIcon,
 } from "lucide-react";
 import type { NavIcon } from "./nav-items";
@@ -28,6 +30,9 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   complaints: MessageSquareWarning,
   // billing
   billing: Receipt,
+  // communications
+  announcements: Megaphone,
+  inbox: Inbox,
 };
 
 /** A nav item's icon: decorative, the label always carries the meaning. */

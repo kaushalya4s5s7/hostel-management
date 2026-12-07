@@ -274,6 +274,48 @@
       "when": 1796624400655,
       "tag": "0038_billing_corrections_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796624400656,
+      "tag": "0039_communications_announcements",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796624400657,
+      "tag": "0040_communications_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796624400658,
+      "tag": "0041_communications_email_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796624400659,
+      "tag": "0042_communications_deliveries_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796624400660,
+      "tag": "0043_communications_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796624400661,
+      "tag": "0044_communications_preferences_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import type { OrgRole } from "@/lib/roles";
 import { DemoBanner } from "./demo-banner";
 import { NavItemIcon } from "./nav-icon";
 import { isCurrent, type NavItem } from "./nav-items";
+import { UnreadCount } from "./unread-count";
 import { RoleSwitcher, type SwitchRole } from "./role-switcher";
 import { UserMenu } from "./user-menu";
 
@@ -26,6 +27,8 @@ interface Props {
   menuLinks?: readonly { label: string; href: string }[];
   /** A status banner (subscription, support access) shown above the page. */
   banner?: ReactNode;
+  /** The user's unread notifications, shown next to Inbox (communications). */
+  inboxUnread?: number;
   /** The user's roles in this organisation; with several, the role line is a switcher. */
   roles: {
     orgSlug: string;
@@ -52,6 +55,7 @@ export function ManagementFrame({
   user,
   menuLinks,
   banner,
+  inboxUnread = 0,
   roles,
   children,
 }: Props) {
@@ -138,6 +142,7 @@ export function ManagementFrame({
                     >
                       <NavItemIcon icon={item.icon} className="size-[18px] shrink-0" />
                       {item.label}
+                      {item.icon === "inbox" ? <UnreadCount count={inboxUnread} /> : null}
                     </Link>
                   </li>
                 );

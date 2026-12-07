@@ -82,6 +82,10 @@ export const AUDIT_ACTIONS = {
   "correction.requested": "Correction requested",
   "correction.approved": "Correction approved",
   "correction.rejected": "Correction rejected",
+  // communications
+  "announcement.published": "Announcement published",
+  "announcement.emails_retried": "Announcement emails retried",
+  "notification.preference_changed": "Notification preference changed",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

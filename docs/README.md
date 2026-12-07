@@ -6,7 +6,7 @@ this file → `PIPELINE.md` → the doc you need.
 | Folder / file | What it holds | Changes when |
 |---|---|---|
 | [`product/PRD.md`](product/PRD.md) | The PRD as given by the company | Never |
-| [`design/`](design/) | 01 requirements · 02 estimation · 03 API contract · 04 high-level design · 05 deep dives · 06 failure modes and scaling | A spec changes the design |
+| [`design/`](design/) | 01 requirements · 02 estimation · 03 API contract · 04 high-level design · 05 deep dives · 06 failure modes and scaling · `codemap-features.md` (what each feature module owns) | A spec changes the design |
 | [`research/07-research-landscape.md`](research/07-research-landscape.md) | Verified references behind the decisions | New research |
 | [`decisions/08-decisions.md`](decisions/08-decisions.md) | All ADRs (ADR-001…021), each traced to its requirement or estimate | A decision is added or superseded |
 | [`roadmap/09-implementation-plan.md`](roadmap/09-implementation-plan.md) | Feature order, source layout, test matrix, configuration | Scope or order changes |

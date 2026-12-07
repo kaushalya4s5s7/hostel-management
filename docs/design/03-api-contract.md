@@ -139,9 +139,12 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `confirmResolution`, `reopenTicket` | resident self (own ticket); `reopenTicket` also triage roles | ticketId, fromStatus, note / reason | `INVALID_TRANSITION` (reopen only within `TICKET_REOPEN_DAYS` of `resolved_at` / `closed_at`) |
 | `requestTicketPhotoUpload`, `confirmTicketPhotoUpload` | `ticket.manage` (the raiser, the linked resident, the assignee, triage roles) | ticketId, fileName, contentType, sizeBytes / documentId | `FILE_TYPE_NOT_ALLOWED` (JPEG/PNG/WebP only), `FILE_TOO_LARGE`, `TOO_MANY_PHOTOS` (409, `TICKET_MAX_PHOTOS`), `UPLOAD_MISSING`, `UPLOAD_MISMATCH`, `INVALID_TRANSITION` (closed ticket); confirm is idempotent |
 | `createTask` ✱, `updateTask` | `task.manage` (triage roles) / assignee marks `done` | propertyId, title, details?, assigneeMembershipId, dueOn, ticketId?, `idempotencyKey` / taskId, `done` / `cancel` / `edit` | `ASSIGNEE_NOT_ELIGIBLE`, `VALIDATION_FAILED` (ticket of another property), `INVALID_TRANSITION`, `FORBIDDEN` (the assignee may only mark done) |
-| `publishAnnouncement` | `announcement.publish` | propertyIds[], roles[], title, body, publishAt | — |
-| `setNotificationPreference` | self | kind, channel, enabled | `CANNOT_DISABLE_ESSENTIAL` |
-| `markNotificationsRead` | self | ids[] | — |
+| `publishAnnouncement` ✱ | `announcement.publish` | propertyIds[], roles[], title (1–120), body (1–5,000, plain text), `urgent`, `idempotencyKey` (`publishAt` arrives with part 2); the audience is resolved in the transaction (A90) and writes the announcement, one notification and one queued email delivery per recipient, and one audit row `announcement.published`; nothing is sent | `VALIDATION_FAILED` (archived property: field `propertyIds`), `NOT_FOUND` (a property outside the caller's scope or of another organisation), `AUDIENCE_EMPTY` (409), `AUDIENCE_TOO_LARGE` (409, `ANNOUNCEMENT_MAX_RECIPIENTS`), `RATE_LIMITED` (429, `ANNOUNCEMENTS_PER_DAY`; an idempotent retry is never counted), `ORG_READ_ONLY` |
+| `previewAudience` | `announcement.publish` | propertyIds[], roles[], `urgent`? | `NOT_FOUND`; returns staff, residents, total, residents without a portal account, and how many will get an email |
+| `sendAnnouncementEmails` | `announcement.publish` (scoped like the viewer) | announcementId | `NOT_FOUND`, `ORG_READ_ONLY`; claims one batch of `ANNOUNCEMENT_EMAIL_BATCH` (lease, `SKIP LOCKED`), sends it paced at `MAIL_MAX_PER_SECOND`, returns `{sent, failed, skipped, remaining}`; the announcement page calls it while `remaining > 0` (KD90); a failure is recorded as `MAIL_REJECTED`, `MAIL_UNAVAILABLE` or `NO_ADDRESS`, never the provider's message |
+| `retryFailedEmails` | `announcement.publish` | announcementId | `NOT_FOUND`, `ORG_READ_ONLY`; re-queues `failed` deliveries under `MAIL_MAX_ATTEMPTS`, one audit row `announcement.emails_retried` with the count |
+| `markNotificationsRead` | self (any member; a read-only organisation does not stop it) | `ids[]` (1–100) or `all: true` | `NOT_FOUND` (an id that isn't theirs or is in another organisation: nothing changes), `VALIDATION_FAILED` (more than 100) |
+| `setNotificationPreference` | self (per organisation; audited as the consent record) | kind, channel, enabled | `CANNOT_DISABLE_ESSENTIAL` (409; in-app for any kind, urgent email), `VALIDATION_FAILED` (unknown kind or channel, or a channel not offered); the same value again is a no-op without an audit row |
 
 ### Imports, reports, subscriptions, support (F5, F11, F16, F17)
 | Action | Perm | Input | Specific errors |
@@ -213,6 +216,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `support.open` (plan & usage, support cases; allowed while read-only) | ● | ● | — | — | — | — |
 | `ticket.view` (tickets, their photos and timeline; read) | ● | ● | ● | — | ◐ (assigned) | ◐ (own) |
 | `task.view` (read) | ● | ● | ● | — | ◐ (assigned) | — |
+| `announcement.view` (announcements and their delivery log; read) | ● | ● | ● | — | — | — |
 
 Platform roles are outside org scope: `platform_admin` → `platform.manage`, `support.case`;
 `support_operator` → `support.case`, plus org data **only** through an active, unexpired
@@ -247,7 +251,8 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `UPLOAD_MISSING`, `NO_CONTACT` | 409 | The uploaded object isn't in storage; a resident has no email to invite |
 | `UPLOAD_MISMATCH` | 422 | The file's first bytes don't match its declared type |
 | `ASSIGNEE_NOT_ELIGIBLE`, `RESIDENT_NO_PROPERTY`, `TOO_MANY_PHOTOS` | 409 | The assignee is revoked, not maintenance/warden (task: not owner/admin/warden/maintenance) or not in scope of the property; a resident's profile has no preferred property; a ticket already has `TICKET_MAX_PHOTOS` photos (maintenance) |
-| `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set |
+| `AUDIENCE_EMPTY`, `AUDIENCE_TOO_LARGE`, `CANNOT_DISABLE_ESSENTIAL` | 409 | Communications: nobody matches the chosen properties and roles; more than `ANNOUNCEMENT_MAX_RECIPIENTS` recipients; turning off a notification that is essential |
+| `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set; also more than `ANNOUNCEMENTS_PER_DAY` new announcements in an organisation in 24 hours |
 | `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |
 

@@ -43,6 +43,12 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   invoice PDFs (private, presigned), the staff Billing section and the resident's Invoices in
   the portal. Emergency email now goes through the outbox. Payments, reminders and invoice
   notifications come with their features.
+- **Communications** (communications, part 1): announcements to chosen properties and roles with
+  a live audience preview, an inbox with an unread count for staff and for residents in the
+  portal, one email per recipient sent in small batches with a delivery log (counts by status,
+  failures with a reason, retry), notification preferences with essential and optional channels
+  (announcement email on by default with opt-out, urgent ones always sent), in-app notices for
+  ticket changes, and demo announcements. Scheduled dues reminders come with part 2.
 - **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -149,6 +155,11 @@ never in the repository.
 | `BILLING_CHUNK_SIZE` | `500` | Residents billed per transaction in a cycle run, 1–2000 (billing) |
 | `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |
 | `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once; and three billing runs with deposits, a prorated first invoice, the transfer's credit, one adjustment, one correction waiting for approval and one late fee) |
+| `ANNOUNCEMENT_MAX_RECIPIENTS` | `20000` | Most recipients of one announcement; above it the publish is refused `AUDIENCE_TOO_LARGE` (communications) |
+| `ANNOUNCEMENTS_PER_DAY` | `20` | New announcements per organisation per rolling 24 hours; the next is `RATE_LIMITED` (communications) |
+| `ANNOUNCEMENT_EMAIL_BATCH` | `30` | Emails sent per send request, claimed with a lease (about 3 s at the rate below) (communications) |
+| `MAIL_MAX_PER_SECOND` | `10` | Pacing of delivery-log email (communications; doc 02 §2.7) |
+| `MAIL_MAX_ATTEMPTS` | `5` | Send attempts before a failed email delivery is given up and no longer re-queued by a retry (communications) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

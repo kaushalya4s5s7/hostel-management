@@ -20,6 +20,7 @@ import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { loadEligibleMember, TICKET_ASSIGNEE_ROLES } from "./assignees";
 import { kickEmergencyMail, routeEmergency } from "./emergency";
+import { notifyTicketChange } from "./notifications";
 import {
   clockOf,
   forbidden,
@@ -90,6 +91,14 @@ export const TRANSITIONS: Readonly<Record<StepName, Step>> = {
     event: "reopened",
     audit: "ticket.reopened",
   },
+};
+
+/** The events that notify somebody (communications): the fixed-sentence in-app notices. */
+const NOTIFIED: Partial<Record<string, "assign" | "resolve" | "close" | "reopen">> = {
+  assigned: "assign",
+  resolved: "resolve",
+  closed: "close",
+  reopened: "reopen",
 };
 
 const STATUS_EVENTS: TicketEventType[] = [
@@ -277,12 +286,23 @@ async function runStep(
         .set({ status: step.to, updatedAt: now, ...applied.set })
         .where(and(eq(tickets.id, ticket.id), eq(tickets.orgId, ctx.orgId)))
         .returning();
-      await insertEvent(tx, ctx, ticket.id, {
+      const eventId = await insertEvent(tx, ctx, ticket.id, {
         type: step.event,
         fromStatus: ticket.status,
         toStatus: step.to,
         note: applied.note,
       });
+      // communications: in-app notices in this transaction (a confirm is the resident's own act).
+      const change = step === TRANSITIONS.confirm ? undefined : NOTIFIED[step.event];
+      if (change) {
+        await notifyTicketChange(tx, ctx, {
+          change,
+          ticket: after!,
+          eventId,
+          residentUserId: loaded.residentUserId,
+          now,
+        });
+      }
       await recordAudit(tx, {
         orgId: ctx.orgId,
         actor: { userId: ctx.userId, role: ctx.role },

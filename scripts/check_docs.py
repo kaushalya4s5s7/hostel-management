@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GUIDES = [
     "AGENTS.md", "CLAUDE.md", "ARCHITECTURE.md", "README.md", "GLOSSARY.md",
-    "docs/README.md", "docs/PIPELINE.md", "docs/tech-debt.md",
+    "docs/README.md", "docs/PIPELINE.md", "docs/tech-debt.md", "docs/design/codemap-features.md",
     "docs/agents/issue-tracker.md", "docs/agents/domain.md", "docs/agents/triage-labels.md",
 ]
 GLOBS = [".claude/commands/*.md", ".claude/agents/*.md", "docs/**/*.md", "src/**/AGENTS.md",

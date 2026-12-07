@@ -4,6 +4,9 @@ import type { Database } from "../db/client";
 import { capturedMail } from "../db/schema";
 import type { Mailer } from "./message";
 
+/** The provider message id of a captured message (there is no provider). */
+export const CAPTURED = "captured";
+
 export type CapturedMail = typeof capturedMail.$inferSelect;
 
 /**
@@ -22,6 +25,7 @@ export function createCaptureMailer(database: () => Database): Mailer {
           textBody: message.text,
           htmlBody: message.html ?? null,
         });
+      return CAPTURED;
     },
   };
 }

@@ -1,6 +1,7 @@
 import { WordmarkMark } from "@/components/brand/wordmark";
 import { DemoBanner } from "@/components/shell/demo-banner";
 import { PortalNav } from "@/components/shell/portal-nav";
+import { unreadCount } from "@/server/communications";
 import { getPortalCtx } from "@/server/identity";
 
 /**
@@ -29,7 +30,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         {ctx.isDemo ? <DemoBanner className="mb-6" /> : null}
         {children}
       </main>
-      <PortalNav />
+      <PortalNav unread={await unreadCount(ctx)} />
     </div>
   );
 }
