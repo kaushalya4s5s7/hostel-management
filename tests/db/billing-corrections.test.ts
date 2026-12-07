@@ -5,6 +5,7 @@ import {
   approveCorrection,
   createAdjustment,
   getInvoice,
+  listPendingCorrections,
   rejectCorrection,
   voidInvoice,
 } from "@/server/billing";
@@ -148,6 +149,10 @@ describe("adjustments (AC16)", () => {
     expect(
       (await getInvoice(site.org.ownerCtx, { invoiceId: invoice.id }, deps())).pendingCorrections,
     ).toHaveLength(1);
+    // The approvals page reads the age of each request: requestedAt is a real Date.
+    const [pending] = await listPendingCorrections(site.org.ownerCtx, deps());
+    expect(pending).toMatchObject({ id: outcome.correctionId, amountPaise: 3_000_000 });
+    expect(pending!.requestedAt).toBeInstanceOf(Date);
 
     // Not by the one who asked.
     expect(
@@ -378,6 +383,9 @@ describe("voids (AC17)", () => {
     });
     // The time is the clock's (10 Jan 2027), not the database's.
     expect(String(row!.voided_at)).toContain("2027-01-10");
+    // The invoice page formats the void time: voidedAt is a real Date.
+    const voided = await getInvoice(site.org.ownerCtx, { invoiceId: invoice.id }, deps());
+    expect(voided.voidedAt).toBeInstanceOf(Date);
     // The resident's receivable is back to where it was, by a reversal linked to the original.
     expect(await receivableOf(site, stay.residentId)).toBe(0);
     const ledger = await ledgerOf(site.org, invoice.id);

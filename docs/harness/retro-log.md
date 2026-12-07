@@ -669,3 +669,32 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
   script right after generating; `scripts/db/check-drift.sh` stayed green.
 - **Permanent fix:** none needed for one track; the coordinator re-checks idx/tag and the `when`
   order of the merged journal at each merge.
+
+### R73: raw `tx.execute` rows return timestamps as strings, whatever the generic says
+- **Problem:** `/billing/approvals` returned 500 on the live site for every owner and accountant
+  with a pending correction. `listPendingCorrections` typed `created_at` as `Date`; Drizzle's
+  node-postgres driver returns timestamp columns of raw queries as strings, so `ageLabel` called
+  `.getTime()` on a string. The type check passed and no test read the field's type, so only the
+  live role check found it. `getInvoice().voidedAt` and the run views had the same latent bug.
+- **How it was tackled:** raw rows type timestamps as `string` and convert with `new Date(...)`;
+  tests assert `toBeInstanceOf(Date)` on `requestedAt`, `voidedAt` and the run's `createdAt`.
+- **Permanent fix:** `tests/harness/raw-timestamps.test.ts` fails on any snake_case field typed
+  `Date` under `src/`.
+
+### R74: a 10 ms runner budget in a test fails on a loaded machine
+- **Problem:** two full test runs at once (the Stop hook's and a manual one, on different
+  databases) made `billing-reruns` fail with the run still `queued`: claiming the job took more
+  than the test's 10 ms budget, so no chunk ran. Two other job tests hit the 5 s timeout too.
+- **How it was tackled:** the test's budget is 100 ms and each chunk 300 ms (still exactly one
+  chunk), the assertion unchanged; the timeouts passed when rerun alone.
+- **Permanent fix:** a timing budget in a test leaves 10× margin over the work it brackets; the
+  coordinator runs at most one full suite at a time on this machine.
+
+### R75: a search test matched every test resident and depended on page order
+- **Problem:** `billing-reads` searched for `residentName.slice(2, 8)`. Every test name is
+  `Resident <n>`, so that is always "sident", which matched all 26 invoices; the resident was
+  found only when it sorted into the first page of 20. It failed now and then in full runs.
+- **How it was tackled:** the search part runs from the third letter to the end, so it carries
+  the name's unique number; the assertion is unchanged.
+- **Permanent fix:** a search test picks a term that matches fewer rows than a page, or asserts
+  on the total count rather than on one page.

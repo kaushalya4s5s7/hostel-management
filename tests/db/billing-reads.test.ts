@@ -112,7 +112,10 @@ describe("the invoice list (AC22)", () => {
     const [row] = (
       await listInvoices(ctx, { residentId: people[0]!.residentId, kind: "cycle" }, deps())
     ).invoices;
-    const part = row!.residentName.slice(2, 8).toUpperCase();
+    // From the third letter to the end, so the part includes the name's unique number: a part
+    // every test name shares ("sident") matched more than a page and the resident could fall on
+    // page 2 (retro R75).
+    const part = row!.residentName.slice(2).toUpperCase();
     expect(
       (await listInvoices(ctx, { resident: part }, deps())).invoices.some(
         (i) => i.residentId === people[0]!.residentId,
@@ -215,6 +218,10 @@ describe("an accountant scoped to one property (AC22)", () => {
       "NOT_FOUND",
     );
     expect(await codeOf(getRun(accountant.ctx, { runId: hereRun.runId }, deps()))).toBe("ok");
+    // The run page formats its times: createdAt is a real Date.
+    const run = await getRun(accountant.ctx, { runId: hereRun.runId }, deps());
+    expect(run.createdAt).toBeInstanceOf(Date);
+    expect((await listLatestRuns(accountant.ctx, deps()))[0]!.createdAt).toBeInstanceOf(Date);
     // A filter for the other property finds nothing rather than leaking it.
     expect(
       (await listInvoices(accountant.ctx, { propertyId: annexe.propertyId }, deps())).total,

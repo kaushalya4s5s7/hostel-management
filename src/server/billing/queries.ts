@@ -236,7 +236,7 @@ export async function invoiceDetail(
     snapshot: InvoiceSnapshot;
     adjusts_invoice_id: string | null;
     adjusts_number: string | null;
-    voided_at: Date | null;
+    voided_at: string | null;
     void_reason: string | null;
     cycle_run_id: string | null;
     late_fee_paise: string;
@@ -325,7 +325,7 @@ export async function invoiceDetail(
     })),
     adjustsInvoiceId: row.adjusts_invoice_id,
     adjustsNumber: row.adjusts_number,
-    voidedAt: row.voided_at,
+    voidedAt: row.voided_at === null ? null : new Date(row.voided_at),
     voidReason: row.void_reason,
     cycleRunId: row.cycle_run_id,
     lateFeePaise: Number(row.late_fee_paise),
@@ -380,8 +380,8 @@ type RunRow = {
   credits_issued: number;
   total_paise: string;
   last_error: string | null;
-  created_at: Date;
-  finished_at: Date | null;
+  created_at: string;
+  finished_at: string | null;
 };
 
 function runView(row: RunRow): RunView {
@@ -397,8 +397,8 @@ function runView(row: RunRow): RunView {
     creditsIssued: row.credits_issued,
     totalPaise: Number(row.total_paise),
     lastError: row.last_error,
-    createdAt: row.created_at,
-    finishedAt: row.finished_at,
+    createdAt: new Date(row.created_at),
+    finishedAt: row.finished_at === null ? null : new Date(row.finished_at),
   };
 }
 
@@ -572,7 +572,7 @@ export async function listPendingCorrections(
         property_name: string;
         requested_by: string;
         requested_by_name: string;
-        created_at: Date;
+        created_at: string;
       }>(sql`
         select c.id, c.kind, c.line_kind, c.amount_paise::text, c.reason, c.invoice_id,
                i.number as invoice_number, r.full_name as resident_name,
@@ -596,7 +596,7 @@ export async function listPendingCorrections(
         propertyName: row.property_name,
         requestedBy: row.requested_by,
         requestedByName: row.requested_by_name,
-        requestedAt: row.created_at,
+        requestedAt: new Date(row.created_at),
       }));
     },
     deps.database ?? db(),

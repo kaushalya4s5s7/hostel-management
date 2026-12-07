@@ -53,7 +53,7 @@ export async function listChargeTemplates(
         name: string;
         kind: TemplateView["kind"];
         monthly_paise: string;
-        archived_at: Date | null;
+        archived_at: string | null;
       }>(sql`
         select t.id, t.property_id, p.name as property_name, t.name, t.kind,
                t.monthly_paise::text, t.archived_at

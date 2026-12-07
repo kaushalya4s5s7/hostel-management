@@ -49,7 +49,7 @@ export async function hitThrottle(
   now: Date,
 ): Promise<ThrottleResult> {
   const windowStartCutoff = new Date(now.getTime() - rule.windowSeconds * 1000);
-  const { rows } = await database.execute<{ count: number; window_start: Date | string }>(sql`
+  const { rows } = await database.execute<{ count: number; window_start: string }>(sql`
     insert into auth_throttles (key, count, window_start)
     values (${key}, 1, ${now.toISOString()})
     on conflict (key) do update set

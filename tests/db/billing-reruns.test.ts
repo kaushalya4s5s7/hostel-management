@@ -95,10 +95,12 @@ describe("starting a run that is already working (AC7)", () => {
     await residentsStays(site, 3);
     const limits = { ...LIMITS, BILLING_CHUNK_SIZE: 1 };
     const clock = clockOn("2027-01-01");
-    // Each chunk takes 40 ms, and the runner's budget is 10 ms: exactly one chunk runs.
+    // Each chunk takes 300 ms, and the runner's budget is 100 ms: exactly one chunk runs. The
+    // margin is wide so a loaded machine still claims the job inside the budget (it once took
+    // more than 10 ms and the run stayed queued).
     restore = wrapCycleHandler((real) => async (tx, job, context) => {
       const result = await real(tx, job, context);
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await new Promise((resolve) => setTimeout(resolve, 300));
       return result;
     });
     const first = await startCycleRun(
@@ -107,7 +109,7 @@ describe("starting a run that is already working (AC7)", () => {
       billDeps(clock, limits),
     );
     await runJobs({
-      budgetMs: 10,
+      budgetMs: 100,
       only: [first.jobId!],
       orgId: site.org.orgId,
       clock,
