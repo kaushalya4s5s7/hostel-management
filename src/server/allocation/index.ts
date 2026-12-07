@@ -17,3 +17,11 @@ export {
 } from "./history";
 export { listVacantBeds, vacantBedsSchema, type VacantBed } from "./vacant";
 export { transferResident, transferResidentSchema, type TransferResult } from "./transfer";
+// resident-portal
+export {
+  ownRoom,
+  ownRoomSchema,
+  ownStayHistory,
+  type OwnRoom,
+  type OwnStayHistoryEntry,
+} from "./portal";

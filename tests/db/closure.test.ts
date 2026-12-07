@@ -37,7 +37,7 @@ import { residentDeps, seedWriteFixtures, writeActions } from "../support/write-
 const state = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/server/identity", async () => {
   const { AppError } = await import("@/server/errors");
-  const { resolveCtx } = await import("@/server/identity/ctx");
+  const { resolveCtx, resolvePortalCtx } = await import("@/server/identity/ctx");
   const { database } = await import("../support/inventory");
   return {
     getCtx: async (slug: string) => {
@@ -62,6 +62,27 @@ vi.mock("@/server/identity", async () => {
         result.status === "unauthenticated" ? "UNAUTHENTICATED" : "NOT_FOUND",
         "We couldn't find that.",
       );
+    },
+    // resident-portal-03: the document route falls back to the portal context for a resident;
+    // staff without a resident membership have none.
+    getPortalRouteCtx: async () => {
+      const userId = state.userId;
+      const result = await resolvePortalCtx(
+        database,
+        userId
+          ? {
+              sessionId: `s-${userId}`,
+              userId,
+              name: userId,
+              email: `${userId}@session.example`,
+              emailVerified: true,
+              twoFactorEnabled: true,
+              activeMembershipId: null,
+            }
+          : null,
+      );
+      if (result.status === "ok") return result.ctx;
+      throw new AppError("NOT_FOUND", "We couldn't find that.");
     },
   };
 });

@@ -541,12 +541,15 @@ describe("staff and resident contexts (AC16)", () => {
         role: "resident",
         propertyScope: [],
         memberships: [{ membershipId: residentInSunrise, role: "resident" }],
+        // resident-portal-01: the access phase (no resident record is linked here).
+        portalAccess: "current",
       },
     });
     const queries = statements.filter(
       (text) => !/^\s*(begin|commit|rollback)\b/i.test(text) && !/set_config/.test(text),
     );
-    expect(queries).toHaveLength(1);
+    // The membership read, plus the one tenant read of the resident's phase (ADR-029).
+    expect(queries).toHaveLength(2);
 
     const both = await resolvePortalCtx(database, session(wardenResidentId));
     expect(both).toMatchObject({ ctx: { role: "resident", membershipId: wardenResidentResident } });

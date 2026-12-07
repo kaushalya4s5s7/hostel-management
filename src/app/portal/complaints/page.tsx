@@ -16,13 +16,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ComplaintsPage() {
   const ctx = await getPortalCtx();
   const { tickets } = await listTickets(ctx, { status: "all" });
+  const former = ctx.portalAccess === "former";
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-3xl font-semibold tracking-tight">Complaints</h1>
-        <Link href="/portal/complaints/new" className={buttonVariants({ className: "min-h-11" })}>
-          New complaint
-        </Link>
+        {former ? null : (
+          <Link href="/portal/complaints/new" className={buttonVariants({ className: "min-h-11" })}>
+            New complaint
+          </Link>
+        )}
       </div>
       {tickets.length === 0 ? (
         <div className="mt-6 rounded-lg border border-dashed bg-card p-5">

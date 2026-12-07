@@ -248,3 +248,72 @@ describe("platform roles are separate from organisation roles (doc 03 §3.5)", (
     }
   });
 });
+
+// resident-portal-01 (ADR-029)
+describe("portal access phases in authorize()", () => {
+  const resident = (
+    portalAccess: "current" | "former" | "ended",
+    subscriptionStatus?: "read_only" | "closed" | "active",
+  ): AuthzCtx => ({
+    userId: "u1",
+    orgId: "o1",
+    role: "resident",
+    membershipId: "m1",
+    propertyScope: [],
+    portalAccess,
+    ...(subscriptionStatus ? { subscriptionStatus } : {}),
+  });
+  const own: Resource = { orgId: "o1", residentUserId: "u1" };
+  const code = (call: () => unknown) => {
+    try {
+      call();
+    } catch (error) {
+      return error instanceof AppError ? error.code : "other";
+    }
+    return "none";
+  };
+
+  // AC3
+  it("a former resident reads, pays and disputes, and every other write is FORBIDDEN", () => {
+    const ctx = resident("former", "active");
+    expect(authorize(ctx, "ledger.view", own)).toBe("own");
+    expect(authorize(ctx, "resident.view", own)).toBe("own");
+    expect(authorize(ctx, "payment.record", own)).toBe("own");
+    expect(authorize(ctx, "checkout.manage", own)).toBe("own");
+    for (const permission of ["ticket.manage", "resident.manage"] as const) {
+      expect(code(() => authorize(ctx, permission, own))).toBe("FORBIDDEN");
+    }
+    expect(() => authorize(ctx, "ticket.manage")).toThrowError(
+      "Your stay has ended, so this is read-only.",
+    );
+  });
+
+  // AC4
+  it("an ended resident gets NOT_FOUND for every permission, read or write", () => {
+    const ctx = resident("ended", "active");
+    for (const permission of ["ledger.view", "ticket.manage", "payment.record"] as const) {
+      expect(code(() => authorize(ctx, permission, own))).toBe("NOT_FOUND");
+      expect(code(() => authorize(ctx, permission))).toBe("NOT_FOUND");
+    }
+  });
+
+  // AC5
+  it("a read-only or closed organisation answers ORG_READ_ONLY before the former message", () => {
+    for (const status of ["read_only", "closed"] as const) {
+      const ctx = resident("former", status);
+      expect(code(() => authorize(ctx, "ticket.manage", own))).toBe("ORG_READ_ONLY");
+      expect(code(() => authorize(ctx, "payment.record", own))).toBe("ORG_READ_ONLY");
+      expect(authorize(ctx, "ledger.view", own)).toBe("own");
+    }
+  });
+
+  it("a current resident and staff are unaffected", () => {
+    expect(authorize(resident("current", "active"), "ticket.manage", own)).toBe("own");
+    expect(
+      authorize(
+        { userId: "s", orgId: "o1", role: "owner", membershipId: "m", propertyScope: "all" },
+        "ticket.manage",
+      ),
+    ).toBe("all");
+  });
+});

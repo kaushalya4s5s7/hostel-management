@@ -43,3 +43,7 @@ export {
   type OwnResident,
 } from "./onboarding";
 export { inviteResident, inviteResidentSchema, type ResidentInvitationMail } from "./invite";
+// resident-portal
+export { lastStayProperty, type LastProperty } from "./portal-access";
+export { ownContactsSchema, ownPropertyContacts, type PropertyContacts } from "./contacts";
+export { getPortalHome, ANNOUNCEMENT_LIMIT, type PortalHome } from "./portal-home";

@@ -16,15 +16,7 @@ import {
   type PresignedUpload,
 } from "../files";
 import { authorize, type AuthzCtx } from "../identity/authorize";
-import {
-  authorizeStaff,
-  idField,
-  loadResident,
-  loadResidentOwnOrStaff,
-  notFound,
-  UUID,
-  type ResidentDeps,
-} from "./common";
+import { idField, loadResidentOwnOrStaff, notFound, UUID, type ResidentDeps } from "./common";
 
 /*
  * Documents of a resident (F4.2, spec residents): upload with a presigned POST, confirm with a
@@ -254,6 +246,14 @@ export interface DocumentSummary {
   fileName: string | null;
   sizeBytes: number | null;
   canDownload: boolean;
+  /**
+   * An ID proof's review as the resident sees it (resident-portal): the newest one carries the
+   * resident's verification status, an older one is `replaced`. Null for other kinds.
+   */
+  review: {
+    status: "pending" | "verified" | "rejected" | "replaced";
+    reason: string | null;
+  } | null;
 }
 
 export const listDocumentsSchema = z.strictObject({ residentId: idField });
@@ -285,6 +285,7 @@ export async function listDocuments(
           ),
         )
         .orderBy(desc(documents.createdAt), desc(documents.id));
+      const newestIdProof = rows.find((row) => row.kind === "id_proof")?.id;
       return rows.map((row) => {
         const canView =
           row.kind !== "id_proof" ||
@@ -296,10 +297,20 @@ export async function listDocuments(
           uploadedAt: row.uploadedAt,
           fileName: canView ? row.fileName : null,
           sizeBytes: canView ? row.sizeBytes : null,
-          canDownload:
-            canView &&
-            // A resident has no download of their own documents in Phase 1.
-            ctx.role !== "resident",
+          // A resident downloads their own documents (resident-portal, A143 [added]).
+          canDownload: canView,
+          review:
+            row.kind !== "id_proof"
+              ? null
+              : row.id === newestIdProof
+                ? {
+                    status: resident.verificationStatus,
+                    reason:
+                      resident.verificationStatus === "rejected"
+                        ? resident.verificationReason
+                        : null,
+                  }
+                : { status: "replaced" as const, reason: null },
         };
       });
     },
@@ -324,8 +335,9 @@ function canSee(
 /**
  * The authorised download of a document (AC5): a presigned GET, valid 60 seconds, served as an
  * attachment. Another organisation's document, an unknown one, or one the role may not see
- * (an ID proof without `document.identity.view`; a role without `resident.view`) is `NOT_FOUND`,
- * never `FORBIDDEN`: ids can't be probed. Viewing an ID proof is audited as `document.viewed`.
+ * (an ID proof without `document.identity.view`; a role without `resident.view`; for a resident,
+ * anyone's but their own) is `NOT_FOUND`, never `FORBIDDEN`: ids can't be probed. Viewing an ID
+ * proof is audited as `document.viewed`, a resident's own included.
  */
 export async function authorizeDownload(
   ctx: AuthzCtx,
@@ -333,8 +345,9 @@ export async function authorizeDownload(
   deps: ResidentDeps = {},
 ): Promise<{ url: string }> {
   if (!UUID.test(documentId)) throw notFound();
+  // Staff, or a resident for their own documents (ownership decides below): every refusal is a 404.
   try {
-    authorizeStaff(ctx, "resident.view");
+    authorize(ctx, "resident.view");
   } catch {
     throw notFound();
   }
@@ -349,9 +362,11 @@ export async function authorizeDownload(
       if (!row || row.ownerType !== "resident" || row.status === "pending_upload") {
         throw notFound();
       }
-      const resident = await loadResident(tx, ctx, "resident.view", row.ownerId).catch(() => {
-        throw notFound();
-      });
+      const resident = await loadResidentOwnOrStaff(tx, ctx, "resident.view", row.ownerId).catch(
+        () => {
+          throw notFound();
+        },
+      );
       if (row.kind === "id_proof") {
         try {
           authorize(ctx, "document.identity.view", {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { OnboardingWizard } from "@/components/residents/onboarding-wizard";
 import { AppError } from "@/server/errors";
+import { notFound } from "next/navigation";
 import { getPortalCtx } from "@/server/identity";
 import { getOwnResident, ownResidentId, uploadLimitBytes } from "@/server/residents";
 import {
@@ -23,6 +24,8 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function OnboardingPage() {
   const ctx = await getPortalCtx();
+  // Registration is a write: a former resident doesn't get it (F15.2).
+  if (ctx.portalAccess === "former") notFound();
   let resident;
   try {
     resident = await getOwnResident(ctx, { residentId: await ownResidentId(ctx) });

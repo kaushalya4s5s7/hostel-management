@@ -22,11 +22,13 @@ import {
  */
 
 /** What the inbox needs from the context: the organisation, the user, and the support marker. */
-export type InboxCtx = Pick<AuthzCtx, "orgId" | "userId" | "support">;
+export type InboxCtx = Pick<AuthzCtx, "orgId" | "userId" | "support" | "portalAccess">;
 
 export const listInboxSchema = z.strictObject({
   page: z.number().int().min(1).max(100000).optional(),
   unreadOnly: z.boolean().optional(),
+  /** `announcements`: only announcement and urgent announcement notifications (A144). */
+  filter: z.enum(["announcements"]).optional(),
 });
 
 export interface InboxItem {
@@ -54,13 +56,17 @@ export async function listInbox(
   rawInput: z.input<typeof listInboxSchema> = {},
   deps: CommunicationsDeps = {},
 ): Promise<InboxPage> {
-  const { page = 1, unreadOnly = false } = listInboxSchema.parse(rawInput);
+  const { page = 1, unreadOnly = false, filter: kindFilter } = listInboxSchema.parse(rawInput);
   requireSelf(ctx);
   const pageSize = pageSizeOf(deps);
   return withTenant(
     ctx,
     async (tx) => {
-      const filter = unreadOnly ? sql`and n.read_at is null` : sql``;
+      const filter = sql`${unreadOnly ? sql`and n.read_at is null` : sql``} ${
+        kindFilter === "announcements"
+          ? sql`and n.kind in ('announcement', 'announcement_urgent')`
+          : sql``
+      }`;
       const { rows: totals } = await tx.execute<{ total: number; unread: number }>(
         sql`select count(*)::int as total,
                    (select count(*)::int from notifications u

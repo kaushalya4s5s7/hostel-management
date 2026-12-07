@@ -299,7 +299,8 @@ This is fixed when:
   refund). Every retryable form carries an idempotency key.
 - **Resident page:** a "Checkout" panel: the notice status and computed exit date, "Record
   notice" (staff, reason required), a link to the stay checkout page.
-- **Portal** (`/portal/checkout`, nav item "Moving out"):
+- **Portal** (`/portal/checkout`, linked as "Moving out" from Profile; the portal keeps five
+  tabs, resident-portal AC14, coordinator decision 2026-12-07):
   - a checked-in resident without a notice: the policy ("<n> days' notice"), the computed exit
     date if submitted today, an optional intended date and reason, "Give notice";
   - with a notice: submitted at, computed and intended exit dates, "Withdraw" (own notices);

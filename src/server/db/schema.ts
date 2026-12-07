@@ -455,6 +455,11 @@ export const properties = pgTable(
     lateFeePaise: bigint("late_fee_paise", { mode: "number" }).notNull().default(0),
     holdHours: integer("hold_hours").notNull().default(48),
     checkoutRetentionDays: integer("checkout_retention_days").notNull().default(90),
+    // Office contacts the resident portal shows (resident-portal, [added] A142); all optional.
+    officePhone: text("office_phone"),
+    emergencyPhone: text("emergency_phone"),
+    officeEmail: text("office_email"),
+    officeHours: text("office_hours"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -472,6 +477,18 @@ export const properties = pgTable(
     check("properties_late_fee_valid", sql`${table.lateFeePaise} >= 0`),
     check("properties_hold_hours_valid", sql`${table.holdHours} >= 0`),
     check("properties_retention_days_valid", sql`${table.checkoutRetentionDays} >= 0`),
+    check(
+      "properties_office_phone_e164",
+      sql`${table.officePhone} is null or ${table.officePhone} ~ '^[+][1-9][0-9]{7,14}$'`,
+    ),
+    check(
+      "properties_emergency_phone_e164",
+      sql`${table.emergencyPhone} is null or ${table.emergencyPhone} ~ '^[+][1-9][0-9]{7,14}$'`,
+    ),
+    check(
+      "properties_office_hours_length",
+      sql`${table.officeHours} is null or length(${table.officeHours}) <= 120`,
+    ),
     check(
       "properties_archived_at_matches_status",
       sql`(${table.status} = 'archived') = (${table.archivedAt} is not null)`,

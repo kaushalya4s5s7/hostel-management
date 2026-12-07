@@ -15,6 +15,7 @@ export type NavIcon =
   | "complaints"
   // billing
   | "billing"
+  | "payments"
   // communications
   | "announcements"
   | "inbox"
@@ -32,6 +33,8 @@ export interface NavItem {
   icon: NavIcon;
   /** Current only on this exact path (a section's start page), not on its sub-pages. */
   exact?: boolean;
+  /** Further path prefixes on which this item is current (a section spread over several roots). */
+  also?: readonly string[];
 }
 
 interface Section {
@@ -155,23 +158,26 @@ export function managementNav(
 /** The resident portal's bottom navigation. */
 export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Home", href: "/portal", icon: "home", exact: true },
+  // resident-portal: Payments covers invoices and receipts too
+  {
+    label: "Payments",
+    href: "/portal/payments",
+    icon: "payments",
+    also: ["/portal/invoices", "/portal/receipts"],
+  },
   // feature 8 (maintenance)
   { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
-  // billing
-  { label: "Invoices", href: "/portal/invoices", icon: "billing" },
-  // payments
-  { label: "Payments", href: "/portal/payments", icon: "payments" },
   // communications
   { label: "Inbox", href: "/portal/inbox", icon: "inbox" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },
-  // checkout-and-settlement
-  { label: "Moving out", href: "/portal/checkout", icon: "checkout" },
+  // checkout-and-settlement: "Moving out" is a link on Profile, not a sixth tab (portal AC14).
 ];
 
 /** Whether a nav item is the current page (its path, or a page below it unless `exact`). */
 export function isCurrent(item: NavItem, pathname: string): boolean {
-  if (pathname === item.href) return true;
-  return !item.exact && pathname.startsWith(`${item.href}/`);
+  const roots = [item.href, ...(item.also ?? [])];
+  if (roots.includes(pathname)) return true;
+  return !item.exact && roots.some((root) => pathname.startsWith(`${root}/`));
 }
 
 /**

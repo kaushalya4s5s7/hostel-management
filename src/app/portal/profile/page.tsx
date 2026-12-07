@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Bell, ShieldCheck } from "lucide-react";
+import { Bell, BedDouble, FileText, Phone, ShieldCheck, DoorOpen } from "lucide-react";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
@@ -48,22 +48,67 @@ export default async function PortalProfilePage() {
               ? ` (${resident.verificationReason})`
               : ""}
           </p>
-          <OwnProfileForm
-            residentId={resident.id}
-            initial={{
-              phone: resident.phone,
-              emergencyName: resident.emergencyName ?? "",
-              emergencyPhone: resident.emergencyPhone ?? "",
-              emergencyRelation: resident.emergencyRelation ?? "",
-            }}
-            submit={updateOwnProfileAction}
-          />
-          <p className="mt-3 text-sm text-muted-foreground">
-            To change your email, ask the warden.
-          </p>
+          {ctx.portalAccess === "former" ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Your details can&apos;t be changed after checkout. Ask the office if something is
+              wrong.
+            </p>
+          ) : (
+            <>
+              <OwnProfileForm
+                residentId={resident.id}
+                initial={{
+                  phone: resident.phone,
+                  emergencyName: resident.emergencyName ?? "",
+                  emergencyPhone: resident.emergencyPhone ?? "",
+                  emergencyRelation: resident.emergencyRelation ?? "",
+                }}
+                submit={updateOwnProfileAction}
+              />
+              <p className="mt-3 text-sm text-muted-foreground">
+                To change your email, ask the warden.
+              </p>
+            </>
+          )}
         </section>
       ) : null}
       <ul className="mt-6 flex flex-col gap-3">
+        <li>
+          <Link
+            href="/portal/room"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
+          >
+            <BedDouble aria-hidden="true" className="size-5 text-primary" />
+            My room
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/portal/documents"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
+          >
+            <FileText aria-hidden="true" className="size-5 text-primary" />
+            Documents
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/portal/contacts"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
+          >
+            <Phone aria-hidden="true" className="size-5 text-primary" />
+            Contact the office
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/portal/checkout"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
+          >
+            <DoorOpen aria-hidden="true" className="size-5 text-primary" />
+            Moving out
+          </Link>
+        </li>
         <li>
           <Link
             href="/account/security"

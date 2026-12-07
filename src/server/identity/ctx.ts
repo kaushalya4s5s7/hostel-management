@@ -15,6 +15,7 @@ import { withTenant, withUser } from "../db/tenant";
 import type { Auth } from "./auth";
 import type { AuthzCtx } from "./authorize";
 import { mfaRequiredCondition } from "./mfa";
+import { portalAccessOf } from "@/lib/portal-access";
 
 /** What getCtx needs from the Better Auth session. */
 export interface SessionUser {
@@ -53,6 +54,15 @@ export interface Ctx extends AuthzCtx {
   support?: { until: Date; grantId: string };
   /** Every active role the user holds in this organisation, highest first (role switcher). */
   memberships: { membershipId: string; role: OrgRole }[];
+  /**
+   * The resident portal's access phase (ADR-029); set only by `resolvePortalCtx`. For a former
+   * or ended resident, the exit date and the first day without access (`YYYY-MM-DD`), and the
+   * property of their last ended stay.
+   */
+  portalAccess?: "current" | "former" | "ended";
+  portalExitDate?: string;
+  portalAccessUntil?: string;
+  portalPropertyId?: string;
 }
 
 export type CtxResult =
@@ -320,6 +330,7 @@ export async function resolvePortalCtx(
     database,
   );
   if (!row) return NOT_FOUND;
+  const phase = await loadPortalPhase(database, row.orgId, session.userId, deps);
   return {
     status: "ok",
     ctx: {
@@ -334,7 +345,67 @@ export async function resolvePortalCtx(
       role: "resident",
       propertyScope: [],
       memberships: [{ membershipId: row.membershipId, role: "resident" }],
+      ...phase,
     },
+  };
+}
+
+/**
+ * The resident's portal access phase (F15.2, ADR-029): their status and last ended stay, read in
+ * the organisation's own tenant (one query; residents and stays are tenant tables). Only a
+ * checked-out resident needs the stay; a membership without a linked record is `current`.
+ */
+async function loadPortalPhase(
+  database: Database,
+  orgId: string,
+  userId: string,
+  deps: CtxDeps,
+): Promise<{
+  portalAccess: "current" | "former" | "ended";
+  portalExitDate?: string;
+  portalAccessUntil?: string;
+  portalPropertyId?: string;
+}> {
+  const [row] = await withTenant(
+    { orgId },
+    async (tx) =>
+      (
+        await tx.execute<{
+          status: "prospect" | "active" | "notice" | "checked_out";
+          exit_date: string | null;
+          property_id: string | null;
+          retention_days: number | null;
+          timezone: string | null;
+        }>(sql`select r.status, last_stay.exit_date, last_stay.property_id,
+                      last_stay.retention_days, last_stay.timezone
+                 from residents r
+                 left join lateral (
+                   select upper(s.period)::text as exit_date, s.property_id::text as property_id,
+                          p.checkout_retention_days as retention_days, p.timezone
+                     from stays s
+                     join properties p on p.id = s.property_id and p.org_id = s.org_id
+                    where s.org_id = r.org_id and s.resident_id = r.id and s.kind = 'stay'
+                      and s.status = 'ended' and upper(s.period) is not null
+                    order by upper(s.period) desc, s.created_at desc
+                    limit 1) last_stay on r.status = 'checked_out'
+                where r.org_id = ${orgId}::uuid and r.user_id = ${userId}
+                limit 1`)
+      ).rows,
+    database,
+  );
+  if (!row) return { portalAccess: "current" };
+  const result = portalAccessOf({
+    status: row.status,
+    lastExitDate: row.exit_date,
+    retentionDays: row.retention_days,
+    timezone: row.timezone,
+    now: (deps.clock ?? systemClock).now(),
+  });
+  return {
+    portalAccess: result.access,
+    ...(result.exitDate ? { portalExitDate: result.exitDate } : {}),
+    ...(result.accessUntil ? { portalAccessUntil: result.accessUntil } : {}),
+    ...(row.property_id ? { portalPropertyId: row.property_id } : {}),
   };
 }
 

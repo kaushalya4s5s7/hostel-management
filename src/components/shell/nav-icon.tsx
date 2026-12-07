@@ -10,6 +10,7 @@ import {
   Wrench,
   MessageSquareWarning,
   Receipt,
+  Wallet,
   Megaphone,
   Inbox,
   Wallet,
@@ -33,6 +34,7 @@ const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   complaints: MessageSquareWarning,
   // billing
   billing: Receipt,
+  payments: Wallet,
   // communications
   announcements: Megaphone,
   inbox: Inbox,

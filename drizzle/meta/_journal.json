@@ -456,6 +456,13 @@
       "when": 1796624420665,
       "tag": "0068_checkout_stay_exit",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796624423665,
+      "tag": "0071_property_contacts",
+      "breakpoints": true
     }
   ]
 }

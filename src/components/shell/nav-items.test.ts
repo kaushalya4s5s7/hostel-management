@@ -121,16 +121,35 @@ describe("management navigation (AC16)", () => {
 });
 
 describe("resident portal navigation (AC16)", () => {
-  it("has Home, Complaints, Invoices, Payments, Inbox, Profile and Moving out", () => {
+  // AC14
+  it("has Home, Payments, Complaints, Inbox and Profile", () => {
     expect(PORTAL_NAV.map((i) => [i.label, i.href])).toEqual([
       ["Home", "/portal"],
-      ["Complaints", "/portal/complaints"],
-      ["Invoices", "/portal/invoices"],
       ["Payments", "/portal/payments"],
+      ["Complaints", "/portal/complaints"],
       ["Inbox", "/portal/inbox"],
       ["Profile", "/portal/profile"],
-      ["Moving out", "/portal/checkout"],
     ]);
+  });
+
+  // AC14
+  it("marks Payments current on payments, invoices and receipts, and only there", () => {
+    const payments = PORTAL_NAV.find((i) => i.label === "Payments")!;
+    for (const path of [
+      "/portal/payments",
+      "/portal/payments/return",
+      "/portal/invoices",
+      "/portal/invoices/abc",
+      "/portal/receipts",
+      "/portal/receipts/2",
+    ]) {
+      expect(isCurrent(payments, path), path).toBe(true);
+    }
+    for (const path of ["/portal", "/portal/complaints", "/portal/invoicesx"]) {
+      expect(isCurrent(payments, path), path).toBe(false);
+    }
+    const home = PORTAL_NAV[0]!;
+    expect(isCurrent(home, "/portal/payments")).toBe(false);
   });
 });
 

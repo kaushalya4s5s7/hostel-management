@@ -609,3 +609,24 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Decision:** delivery-log mail is sent with the configuration set and the message tags `org`/`delivery` (ids only). `POST /api/mail/events` verifies the SNS signature (certificate only from `sns.<region>.amazonaws.com`) and the topic ARN, then updates the delivery inside `withTenant(org)` only when the id, the provider message id and status `sent` all match. Permanent bounces and complaints set `bounced`; nothing else changes state.
 - **Alternatives:** look the message id up across organisations (needs an RLS bypass or a global index of message ids); poll SES (no per-message API); SQS subscription and a worker (more infrastructure; the next step behind the same handler).
 - **Consequences:** deploy needs a configuration set with an SNS event destination, the HTTPS subscription to `/api/mail/events`, and both env keys (human go-ahead). Without them the feature degrades to part 1's behaviour (no `bounced`).
+
+## ADR-029: Portal access phases
+
+- **Status:** Accepted (2026-12-07, resident-portal)
+- **Derived from:** doc 01 F15.2; ADR-005; subscriptions part 2 (`subscriptionStatus` in `AuthzCtx`).
+- **Context:** after checkout a resident must keep restricted access for a per-property retention
+  period and then lose it. Memberships cannot simply be revoked at checkout (that would end access
+  at once), and a stored "access until" date would go stale when staff change the retention.
+- **Decision:** the portal context computes `portalAccess` (`current` / `former` / `ended`) per
+  request from the resident's status, their last ended stay and that stay's property
+  `checkout_retention_days` (`portalAccessOf` in `src/lib/portal-access.ts`). `authorize()` enforces
+  it: `ended` is `NOT_FOUND` for everything; `former` is `FORBIDDEN` for write permissions except
+  `payment.record` and `checkout.manage`; a read-only or closed organisation still answers
+  `ORG_READ_ONLY` first. The membership stays active and nothing is stored. The shell shows a status
+  banner for `former` and the access-ended page for `ended`; self actions that need no permission
+  (preferences, mark read) keep working while `former` and are `NOT_FOUND` when `ended`.
+- **Alternatives:** revoking the membership at checkout (no retention window); a stored
+  `access_until` column (stale when retention changes; a migration); enforcing in pages only
+  (actions and routes would leak).
+- **Consequences:** one extra tenant read per portal request (the portal context); a resident given a
+  new stay is `current` again without any state change.
