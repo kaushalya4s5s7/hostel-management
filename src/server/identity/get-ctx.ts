@@ -16,6 +16,7 @@ import {
   type CtxResult,
   type SessionUser,
 } from "./ctx";
+import { resolvePlatformCtx, type PlatformCtx } from "./platform";
 import { userMemberships, type UserMembership } from "./memberships";
 
 /*
@@ -142,3 +143,46 @@ export const getPageMember = cache(
     return { session, memberships: await userMemberships(db(), session.userId) };
   },
 );
+
+/* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
+
+const platformCtx = cache(async () => resolvePlatformCtx(db(), await currentSession()));
+
+/**
+ * The context of a platform server action: failures become AppErrors. A signed-in user without
+ * a platform role gets an empty `roles`, so the service answers FORBIDDEN (AC4).
+ */
+export async function getPlatformCtx(): Promise<PlatformCtx> {
+  const result = await platformCtx();
+  switch (result.status) {
+    case "ok":
+      return result.ctx;
+    case "unauthenticated":
+      throw new AppError("UNAUTHENTICATED", UNAUTHENTICATED_MESSAGE);
+    case "unverified":
+      throw new AppError("UNAUTHENTICATED", UNVERIFIED_MESSAGE);
+    case "mfa-required":
+      throw new AppError("MFA_REQUIRED", MFA_REQUIRED_MESSAGE);
+  }
+}
+
+/**
+ * The context of a page under `/platform`: signed out → sign-in, an operator without TOTP → its
+ * set-up, anyone without a platform role → the not-found page (indistinguishable from an
+ * unknown path).
+ */
+export async function getPlatformPageCtx(): Promise<PlatformCtx> {
+  const result = await platformCtx();
+  const path = (await headers()).get(REQUEST_PATH_HEADER);
+  switch (result.status) {
+    case "ok":
+      if (result.ctx.roles.length === 0) notFound();
+      return result.ctx;
+    case "unauthenticated":
+      redirect(signInPath(path));
+    case "unverified":
+      redirect("/verify-email");
+    case "mfa-required":
+      redirect(mfaSetupPath(path));
+  }
+}

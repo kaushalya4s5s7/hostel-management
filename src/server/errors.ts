@@ -39,6 +39,7 @@ const ERROR_STATUS = {
   // subscriptions-and-support (doc 03 §3.3, §3.6)
   PLAN_LIMIT_PROPERTIES: 403,
   PLAN_LIMIT_BEDS: 403,
+  PLAN_BELOW_USAGE: 409,
   INTERNAL: 500,
 } as const;
 

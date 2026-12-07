@@ -47,6 +47,7 @@ import {
 import { boardFor } from "@/server/inventory/board";
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
+import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
@@ -242,6 +243,19 @@ interface World {
 type IsolationCase =
   { foreignIds: (w: World) => Promise<unknown>; expected: string } | { noForeignId: string };
 
+const MISSING_ORG = "00000000-0000-4000-8000-000000000000";
+const PLATFORM_ADMIN = {
+  userId: "platform-sweep-admin",
+  sessionId: "s",
+  name: "Operator",
+  email: "operator@platform.example",
+  roles: ["platform_admin" as const],
+};
+const platformDeps = () => ({
+  database,
+  limits: { GRACE_DAYS: 7, PAGE_SIZE: 20, MAX_PAGE_SIZE: 100 },
+});
+
 /**
  * Every exported server action under `src/app`, keyed by its exported name. Each either takes
  * an id that could be another organisation's (then: called with org B's id) or names why it
@@ -249,6 +263,37 @@ type IsolationCase =
  * passes `getCtx(orgSlug)`, whose answer for org B's slug is the separate case below.
  */
 const SERVER_ACTIONS: Record<string, IsolationCase> = {
+  /* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
+  // The platform actions take an organisation id: one that doesn't exist (or isn't a UUID) is
+  // NOT_FOUND for a platform admin, and an organisation owner without a platform role is
+  // FORBIDDEN before anything else.
+  changePlanAction: {
+    foreignIds: () =>
+      changePlan(PLATFORM_ADMIN, { orgId: MISSING_ORG, planCode: "free" }, platformDeps()),
+    expected: "NOT_FOUND",
+  },
+  extendTrialAction: {
+    foreignIds: () => extendTrial(PLATFORM_ADMIN, { orgId: MISSING_ORG, days: 3 }, platformDeps()),
+    expected: "NOT_FOUND",
+  },
+  recordRenewalAction: {
+    foreignIds: () =>
+      recordRenewal(
+        PLATFORM_ADMIN,
+        { orgId: MISSING_ORG, periodEnd: new Date(Date.now() + 86_400_000) },
+        platformDeps(),
+      ),
+    expected: "NOT_FOUND",
+  },
+  setSubscriptionStatusAction: {
+    foreignIds: () =>
+      setSubscriptionStatus(
+        PLATFORM_ADMIN,
+        { orgId: MISSING_ORG, status: "read_only", reason: "Sweep" },
+        platformDeps(),
+      ),
+    expected: "NOT_FOUND",
+  },
   switchActiveRoleAction: {
     foreignIds: (w) =>
       switchActiveRole(
@@ -982,6 +1027,23 @@ const AUDIT_CASES: AuditCase[] = [
     action: "session.ended",
     run: () => userLevel("session.ended"),
   },
+  /* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
+  {
+    action: "subscription.plan_changed",
+    run: () => platformChange("subscription.plan_changed"),
+  },
+  {
+    action: "subscription.trial_extended",
+    run: () => platformChange("subscription.trial_extended"),
+  },
+  {
+    action: "subscription.renewed",
+    run: () => platformChange("subscription.renewed"),
+  },
+  {
+    action: "subscription.status_set",
+    run: () => platformChange("subscription.status_set"),
+  },
 ];
 
 /** Organisations for the audit cases (one each, so rows can't mix). */
@@ -1044,6 +1106,61 @@ async function userLevel(action: "mfa.enabled" | "mfa.disabled" | "session.ended
   return [
     { orgId: home.orgId, actor: { userId: home.ownerId, role: "owner" as Role }, entity },
     { orgId: other.orgId, actor: { userId: home.ownerId, role: "warden" as Role }, entity },
+  ];
+}
+
+/** A platform operator's change to an organisation's subscription: one row, in that organisation. */
+async function platformChange(
+  action:
+    | "subscription.plan_changed"
+    | "subscription.trial_extended"
+    | "subscription.renewed"
+    | "subscription.status_set",
+) {
+  const org = await auditOrg();
+  const operator = {
+    userId: `platform-sweep-${run}`,
+    sessionId: "s",
+    name: "Operator",
+    email: "operator@platform.example",
+    roles: ["platform_admin" as const],
+  };
+  const platformDeps = { database, limits: { GRACE_DAYS: 7, PAGE_SIZE: 20, MAX_PAGE_SIZE: 100 } };
+  const [subscription] = await withTenant(
+    { orgId: org.orgId },
+    (tx) =>
+      tx
+        .select({ id: schema.subscriptions.id })
+        .from(schema.subscriptions)
+        .where(eq(schema.subscriptions.orgId, org.orgId)),
+    database,
+  );
+  let reason: string | undefined;
+  if (action === "subscription.plan_changed") {
+    await changePlan(operator, { orgId: org.orgId, planCode: "business" }, platformDeps);
+  } else if (action === "subscription.trial_extended") {
+    await extendTrial(operator, { orgId: org.orgId, days: 5 }, platformDeps);
+  } else if (action === "subscription.renewed") {
+    await recordRenewal(
+      operator,
+      { orgId: org.orgId, periodEnd: new Date(Date.now() + 30 * 86_400_000) },
+      platformDeps,
+    );
+  } else {
+    reason = "Manual correction";
+    await setSubscriptionStatus(
+      operator,
+      { orgId: org.orgId, status: "read_only", reason },
+      platformDeps,
+    );
+  }
+  return [
+    {
+      orgId: org.orgId,
+      actor: { userId: operator.userId, role: "platform_admin" as unknown as Role },
+      entity: { type: "subscription", id: subscription!.id },
+      ...(reason ? { reason } : {}),
+    },
   ];
 }
 
