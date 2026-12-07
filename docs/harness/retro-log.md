@@ -474,3 +474,15 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** none needed beyond the habit, already implied by verify's order: run
   `pnpm typecheck` (seconds) before an e2e run whenever a test file changed. Typed `process.env`
   needs `NODE_ENV` in any literal `env` passed to a child process.
+
+### R50: a test living days in the future deleted other files' rate-limit counters
+- **Problem (Stop hook after the identity-and-access merge, intermittent):** `demo.test.ts`
+  "is rate limited per client address" got `[200, 200, 200]` instead of `[200, 200, 429]` in
+  one full run, never alone. `sign-in.test.ts`/`sign-up.test.ts` move `Date` up to 19 days ahead
+  (`vi.setSystemTime`) and call Better Auth; its database limiter prunes the shared
+  `rate_limit` table by `now − window` (`deleteExpiredRows`), so a file living in the future
+  deleted every other file's fresh counters. Production uses the real clock: test-only.
+- **Permanent fix:** `vitest.config.ts` runs each file in `CLOCK_FILES` as its own project
+  after the rest (`sequence.groupOrder`); sensor `tests/harness/vitest-config.test.ts` fails if
+  any test file calls `setSystemTime` without being listed. Rule: a test that moves the clock
+  shares no live database state with tests running beside it.
