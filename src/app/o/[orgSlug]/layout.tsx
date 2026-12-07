@@ -4,6 +4,7 @@ import { SubscriptionBanner, SupportAccessBanner } from "@/components/shell/subs
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { systemClock } from "@/server/adapters/clock";
 import { getPageCtx, getPageUser, roleAllows, SUPPORT_VIEW_PERMISSIONS } from "@/server/identity";
+import { unreadCount } from "@/server/communications";
 import { recordSupportAccess } from "@/server/support";
 import { switchActiveRoleAction } from "./actions";
 
@@ -41,6 +42,7 @@ export default async function OrganizationLayout({
           ? [{ label: "Support access", href: `/o/${ctx.orgSlug}/support/access` }]
           : []),
       ]}
+      inboxUnread={await unreadCount(ctx)}
       banner={
         <>
           {ctx.support ? <SupportAccessBanner until={ctx.support.until} /> : null}

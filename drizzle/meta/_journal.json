@@ -218,6 +218,20 @@
       "when": 1796617913459,
       "tag": "0030_maintenance_tasks_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796621607227,
+      "tag": "0039_communications_announcements",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796621608227,
+      "tag": "0040_communications_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -87,6 +87,10 @@ const schema = z
     // be reopened.
     TICKET_MAX_PHOTOS: positiveInt.default(3),
     TICKET_REOPEN_DAYS: positiveInt.default(7),
+    // communications: most recipients of one announcement (above the 17,000-resident largest
+    // organisation, doc 02 §2.7) and new announcements per organisation per rolling 24 hours.
+    ANNOUNCEMENT_MAX_RECIPIENTS: positiveInt.default(20000),
+    ANNOUNCEMENTS_PER_DAY: positiveInt.default(20),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])

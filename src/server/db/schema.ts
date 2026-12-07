@@ -1285,3 +1285,138 @@ export const tasks = pgTable(
   ],
 );
 /* ===== end feature 8 (maintenance) ===== */
+
+// communications
+/* ===== feature 11: communications part 1 (appended; see docs/plans/PARALLEL.md) ===== */
+
+/*
+ * Announcements, in-app notifications, the email delivery log and notification preferences
+ * (doc 04 §4.2.8, spec communications). Tenant tables: RLS enabled + forced with
+ * `tenant_isolation` in the custom migration `communications_rls`, which also makes
+ * `announcements` and `announcement_properties` immutable, `notifications` update-only on
+ * `read_at`, and every table undeletable for `app_rw`. The value lists repeat
+ * `src/lib/notifications.ts` (`src/lib/notifications.test.ts` pins them together).
+ */
+export const NOTIFICATION_KIND_VALUES = [
+  "announcement",
+  "announcement_urgent",
+  "ticket_update",
+  // part 2 (scheduled dues reminders)
+  "dues_reminder",
+] as const;
+
+/**
+ * A published announcement (F13.1): written once, never edited or deleted. Counts are written
+ * at publish; the delivery log's email counts are computed from `email_deliveries`.
+ * `idempotency_key` makes a retried publish return the first announcement (ADR-008).
+ */
+export const announcements = pgTable(
+  "announcements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    urgent: boolean("urgent").notNull().default(false),
+    audienceRoles: text("audience_roles").array().notNull(),
+    publishedByUserId: text("published_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    publishedByRole: text("published_by_role", { enum: ORG_ROLE_VALUES }).notNull(),
+    staffCount: integer("staff_count").notNull(),
+    residentCount: integer("resident_count").notNull(),
+    recipientCount: integer("recipient_count").notNull(),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("announcements_id_org_key").on(table.id, table.orgId),
+    unique("announcements_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    index("announcements_org_created_idx").on(table.orgId, table.createdAt.desc()),
+    check("announcements_title_length", sql`length(btrim(${table.title})) between 1 and 120`),
+    check("announcements_body_length", sql`length(btrim(${table.body})) between 1 and 5000`),
+    check(
+      "announcements_roles_valid",
+      sql`cardinality(${table.audienceRoles}) > 0 and ${table.audienceRoles} <@ array[${sql.raw(
+        ORG_ROLE_VALUES.map((role) => `'${role}'`).join(", "),
+      )}]::text[]`,
+    ),
+    check(
+      "announcements_counts_valid",
+      sql`${table.staffCount} >= 0 and ${table.residentCount} >= 0 and ${table.recipientCount} = ${table.staffCount} + ${table.residentCount}`,
+    ),
+  ],
+);
+
+/** The properties an announcement was addressed to; composite keys keep it inside one organisation. */
+export const announcementProperties = pgTable(
+  "announcement_properties",
+  {
+    orgId: uuid("org_id").notNull(),
+    announcementId: uuid("announcement_id").notNull(),
+    propertyId: uuid("property_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.announcementId, table.propertyId] }),
+    foreignKey({
+      name: "announcement_properties_announcement_fk",
+      columns: [table.announcementId, table.orgId],
+      foreignColumns: [announcements.id, announcements.orgId],
+    }),
+    foreignKey({
+      name: "announcement_properties_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+  ],
+);
+
+/**
+ * One user's in-app copy of something the organisation told them (their inbox, F13.2). An
+ * announcement's body lives on the announcement, not here (`body` is null). Only `read_at` is
+ * ever updated; a retried writer is absorbed by `UNIQUE(org_id, user_id, dedup_key)`.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    kind: text("kind", { enum: NOTIFICATION_KIND_VALUES }).notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    // An in-app path only.
+    link: text("link"),
+    announcementId: uuid("announcement_id"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    dedupKey: text("dedup_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "notifications_announcement_fk",
+      columns: [table.announcementId, table.orgId],
+      foreignColumns: [announcements.id, announcements.orgId],
+    }),
+    unique("notifications_org_user_dedup_key").on(table.orgId, table.userId, table.dedupKey),
+    index("notifications_inbox_idx").on(
+      table.orgId,
+      table.userId,
+      table.readAt,
+      table.createdAt.desc(),
+    ),
+    index("notifications_announcement_idx")
+      .on(table.orgId, table.announcementId)
+      .where(sql`${table.announcementId} is not null`),
+    check("notifications_kind_valid", oneOf(table.kind, NOTIFICATION_KIND_VALUES)),
+    check("notifications_link_in_app", sql`${table.link} is null or ${table.link} like '/%'`),
+    check("notifications_title_length", sql`length(btrim(${table.title})) between 1 and 120`),
+  ],
+);
+/* ===== end feature 11 (communications) ===== */

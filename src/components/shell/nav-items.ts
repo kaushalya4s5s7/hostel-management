@@ -12,7 +12,10 @@ export type NavIcon =
   | "profile"
   // feature 8 (maintenance)
   | "maintenance"
-  | "complaints";
+  | "complaints"
+  // communications
+  | "announcements"
+  | "inbox";
 
 export interface NavItem {
   label: string;
@@ -70,6 +73,15 @@ const SECTIONS: readonly Section[] = [
     inOrg: true,
     permission: "ticket.view",
   },
+  // communications
+  {
+    label: "Announcements",
+    icon: "announcements",
+    path: "/announcements",
+    inOrg: true,
+    permission: "announcement.view",
+  },
+  { label: "Inbox", icon: "inbox", path: "/inbox", inOrg: true, permission: null },
   {
     label: "Account security",
     icon: "security",
@@ -97,6 +109,8 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Home", href: "/portal", icon: "home", exact: true },
   // feature 8 (maintenance)
   { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
+  // communications
+  { label: "Inbox", href: "/portal/inbox", icon: "inbox" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },
 ];
 
