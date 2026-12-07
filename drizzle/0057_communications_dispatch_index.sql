@@ -1,0 +1,1 @@
+CREATE INDEX "email_deliveries_failed_idx" ON "email_deliveries" USING btree ("org_id","last_attempt_at") WHERE "email_deliveries"."status" = 'failed';

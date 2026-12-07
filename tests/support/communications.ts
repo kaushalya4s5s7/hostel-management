@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { CommunicationsDeps } from "@/server/communications/common";
+import { memberships, user } from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import { database, next, run, type Org } from "./inventory";
 import { newResident, newResidentAccount } from "./maintenance";
@@ -133,3 +134,88 @@ export async function notificationsOf(
 
 /** A unique label for titles and names within one test run. */
 export const label = (prefix: string) => `${prefix} ${run} ${next()}`;
+
+/* ===== communications part 2 (appended) ===== */
+
+export type DeliveryRow = {
+  id: string;
+  user_id: string;
+  source_type: string;
+  source_id: string;
+  to_masked: string;
+  status: string;
+  kind: string;
+  attempts: number;
+  provider_message_id: string | null;
+  error_code: string | null;
+  dedup_key: string;
+  last_attempt_at: Date | string | null;
+};
+
+/** Email deliveries of an organisation (optionally of one source), as the database holds them. */
+export async function deliveriesOf(orgId: string, sourceId?: string): Promise<DeliveryRow[]> {
+  const { rows } = await withTenant(
+    { orgId },
+    (tx) =>
+      tx.execute<DeliveryRow>(sql`
+        select id, user_id, source_type, source_id, to_masked, status, kind, attempts,
+               provider_message_id, error_code, dedup_key, last_attempt_at
+          from email_deliveries
+         where org_id = ${orgId} and (${sourceId ?? null}::uuid is null or source_id = ${sourceId ?? null}::uuid)
+         order by created_at, id`),
+    database,
+  );
+  return rows;
+}
+
+export type JobRow = {
+  id: string;
+  type: string;
+  status: string;
+  attempts: number;
+  run_after: Date | string;
+  dedup_key: string | null;
+  payload: Record<string, unknown>;
+  last_error: string | null;
+};
+
+/** Jobs of an organisation, optionally of one type, oldest first. */
+export async function jobsOf(orgId: string, type?: string): Promise<JobRow[]> {
+  const { rows } = await withTenant(
+    { orgId },
+    (tx) =>
+      tx.execute<JobRow>(sql`
+        select id, type, status, attempts, run_after, dedup_key, payload, last_error
+          from jobs
+         where org_id = ${orgId} and (${type ?? null}::text is null or type = ${type ?? null})
+         order by created_at, id`),
+    database,
+  );
+  return rows;
+}
+
+/** `count` warden users on every property, one statement each (bulk, not one by one). */
+export async function addWardens(org: Org, count: number) {
+  const tag = `${run}-${next()}`;
+  const users = Array.from({ length: count }, (_, i) => ({
+    id: `mail-${tag}-${i}`,
+    name: `Mail ${i}`,
+    email: `mail-${tag}-${i}@mailtest.example`,
+    emailVerified: true,
+  }));
+  await database.insert(user).values(users);
+  await withTenant(
+    { orgId: org.orgId },
+    (tx) =>
+      tx.insert(memberships).values(
+        users.map((u) => ({
+          orgId: org.orgId,
+          userId: u.id,
+          role: "warden" as const,
+          allProperties: true,
+        })),
+      ),
+    database,
+  );
+  return users;
+}

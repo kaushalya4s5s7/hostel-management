@@ -23,6 +23,8 @@ export interface CommunicationsDeps {
     MAIL_MAX_PER_SECOND?: number;
     MAIL_MAX_ATTEMPTS?: number;
     BETTER_AUTH_URL?: string;
+    // part 2
+    JOB_MAX_ATTEMPTS?: number;
   };
   /** Email delivery (ticket 02); tests pass a fake, the app uses the configured mailer. */
   deliver?: (message: MailMessage) => Promise<MailResult>;
@@ -63,3 +65,14 @@ export function requireSelf(ctx: Pick<AuthzCtx, "support">): void {
 
 /** The scope of a membership as SQL: announcements whose properties are all inside it. */
 export type Scope = AuthzCtx["propertyScope"];
+
+/** The job type that sends queued deliveries of an organisation (`dispatch.ts`, part 2). */
+export const EMAIL_DISPATCH_JOB = "communications.email_dispatch";
+
+/**
+ * Attempts a job this module enqueues may take (`JOB_MAX_ATTEMPTS`). With test `limits` given
+ * and the key missing, the env module's default, so part 1's tests need no configuration.
+ */
+export function jobMaxAttempts(deps: CommunicationsDeps): number {
+  return deps.limits?.JOB_MAX_ATTEMPTS ?? (deps.limits ? 5 : env().JOB_MAX_ATTEMPTS);
+}

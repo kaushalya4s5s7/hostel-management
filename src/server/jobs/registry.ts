@@ -1,7 +1,7 @@
 import "server-only";
 import type { Clock } from "../adapters/clock";
 import type { Transaction } from "../db/tenant";
-import type { MailMessage } from "../mail";
+import type { MailMessage, MailResult } from "../mail";
 import type { JobPayload } from "./queue";
 
 /** The job row a handler is given. */
@@ -32,12 +32,18 @@ export interface JobLimits {
   JOB_MAX_ATTEMPTS?: number;
   JOB_BATCH_SECONDS?: number;
   JOB_KICK_SECONDS?: number;
+  // communications part 2
+  MAIL_DISPATCH_BATCH?: number;
+  MAIL_MAX_PER_SECOND?: number;
+  MAIL_MAX_ATTEMPTS?: number;
 }
 
 export interface JobServices {
   limits?: JobLimits;
   /** Mail delivery (default `sendMail`). */
   deliver?: (message: MailMessage) => Promise<boolean>;
+  /** Mail delivery that reports the outcome (default `deliverMail`): the delivery log's mail. */
+  deliverMail?: (message: MailMessage) => Promise<MailResult>;
   /** The public origin used in links (default `BETTER_AUTH_URL`). */
   baseUrl?: string;
 }

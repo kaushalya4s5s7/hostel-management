@@ -115,7 +115,7 @@ export function AnnouncementForm({
       if (result.ok) {
         setErrors({});
         toast({ title: "Announcement published." });
-        router.push(`/o/${orgSlug}/announcements/${result.data.announcementId}?send=1`);
+        router.push(`/o/${orgSlug}/announcements/${result.data.announcementId}`);
         return;
       }
       setConfirming(false);

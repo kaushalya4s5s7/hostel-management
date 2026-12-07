@@ -2074,6 +2074,10 @@ export const emailDeliveries = pgTable(
     check("email_deliveries_kind_valid", oneOf(table.kind, DELIVERY_KIND_VALUES)),
     check("email_deliveries_status_valid", oneOf(table.status, DELIVERY_STATUS_VALUES)),
     check("email_deliveries_attempts_valid", sql`${table.attempts} >= 0`),
+    // communications part 2: the dispatcher's automatic retries and the failure lists.
+    index("email_deliveries_failed_idx")
+      .on(table.orgId, table.lastAttemptAt)
+      .where(sql`${table.status} = 'failed'`),
   ],
 );
 export const NOTIFICATION_CHANNEL_VALUES = ["in_app", "email"] as const;

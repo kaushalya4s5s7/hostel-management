@@ -142,6 +142,9 @@ const schema = z
       .regex(/^(0|[1-9][0-9]{0,11})$/, { error: "must be a whole number of paise, 0 or more" })
       .transform(Number)
       .default(2_500_000),
+    // communications part 2
+    // Deliveries one email dispatch job claims and sends per run (about 3 s at 10 a second).
+    MAIL_DISPATCH_BATCH: positiveInt.default(30),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

@@ -45,7 +45,7 @@ export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   sending: "Sending",
   sent: "Sent",
   failed: "Failed",
-  skipped: "Skipped (opted out)",
+  skipped: "Skipped",
   bounced: "Bounced",
 };
 
@@ -56,6 +56,11 @@ export const DELIVERY_ERROR_LABELS: Record<string, string> = {
   NO_ADDRESS: "No email address on file",
   OPTED_OUT: "Turned announcement emails off",
   REVOKED: "No longer a member",
+  // part 2
+  NOT_DUE: "Nothing left to pay",
+  ORG_CLOSED: "The organisation is closed",
+  MAIL_BOUNCED: "The address bounced",
+  MAIL_COMPLAINT: "The recipient marked it as spam",
 };
 
 export function deliveryErrorLabel(code: string | null): string {

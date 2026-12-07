@@ -6,6 +6,7 @@ import type { OrgRole } from "@/lib/roles";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { announcementProperties, announcements } from "../db/schema";
+import { enqueue } from "../jobs/queue";
 import { queueAnnouncementEmails } from "./queue";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
@@ -16,8 +17,10 @@ import { audienceSchema, loadAudienceProperties } from "./audience";
 import { audienceSql, countAudience } from "./audience-sql";
 import {
   clockOf,
+  EMAIL_DISPATCH_JOB,
   idempotencyKeyField,
   idField,
+  jobMaxAttempts,
   notFound,
   pageSizeOf,
   type CommunicationsDeps,
@@ -174,6 +177,13 @@ export async function publishAnnouncement(
         propertyIds: input.propertyIds,
         roles: input.roles,
         now,
+      });
+      // The outbox (part 2): a job sends the email without anyone keeping the page open.
+      await enqueue(tx, {
+        orgId: ctx.orgId,
+        type: EMAIL_DISPATCH_JOB,
+        dedupKey: `email_dispatch:announcement:${announcementId}`,
+        maxAttempts: jobMaxAttempts(deps),
       });
 
       await recordAudit(tx, {
