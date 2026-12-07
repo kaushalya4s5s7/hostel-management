@@ -4,6 +4,9 @@ import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
 import {
+  confirmExit,
+  confirmExitSchema,
+  type ConfirmedExit,
   submitNotice,
   submitNoticeSchema,
   withdrawNotice,
@@ -40,4 +43,17 @@ const withdraw = action(withdrawNoticeSchema.extend({ orgSlug }), async ({ orgSl
 /** `withdrawNotice`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_TRANSITION`, `ORG_READ_ONLY`. */
 export async function withdrawNoticeAction(input: unknown): Promise<Result<WithdrawnNotice>> {
   return withdraw(input);
+}
+
+const exit = action(confirmExitSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  confirmExit(await getCtx(orgSlug), input),
+);
+
+/**
+ * `confirmExit`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_TRANSITION`,
+ * `NOTICE_REQUIRED`, `BACKDATE_NOT_ALLOWED`, `ORG_READ_ONLY`. A retry with the same
+ * `idempotencyKey` returns the first result.
+ */
+export async function confirmExitAction(input: unknown): Promise<Result<ConfirmedExit>> {
+  return exit(input);
 }

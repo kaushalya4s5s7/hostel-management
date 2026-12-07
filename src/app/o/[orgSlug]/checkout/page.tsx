@@ -89,6 +89,7 @@ export default async function CheckoutPage({
 
       <section aria-label="Overview" className="grid gap-4 sm:grid-cols-3">
         <StatTile label="Active notices" value={tiles.activeNotices} />
+        <StatTile label="Exits due in 7 days" value={tiles.exitsDue} />
       </section>
 
       <section aria-labelledby="notices">
@@ -172,7 +173,7 @@ export default async function CheckoutPage({
                   <tr key={notice.id} className={tableClasses.row}>
                     <td className={tableClasses.cell}>
                       <Link
-                        href={`/o/${ctx.orgSlug}/residents/${notice.residentId}`}
+                        href={`/o/${ctx.orgSlug}/checkout/${notice.stayId}`}
                         className={LINK_CLASS}
                       >
                         {notice.residentName}

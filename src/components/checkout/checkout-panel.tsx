@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { NOTICE_STATUS_LABELS } from "@/lib/checkout";
 import { formatInstant } from "@/lib/dates";
@@ -64,6 +65,16 @@ export function CheckoutPanel({
               : "This resident has no current stay, so there is nothing to check out."}
           </p>
         )}
+        {status.stayId ? (
+          <p className="mt-4">
+            <Link
+              href={`/o/${orgSlug}/checkout/${status.stayId}`}
+              className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Open checkout for this stay
+            </Link>
+          </p>
+        ) : null}
         {canManage && status.stayId && status.computedIfToday && !active ? (
           <div className="mt-4">
             <RecordNotice

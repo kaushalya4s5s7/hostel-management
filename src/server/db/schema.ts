@@ -1025,6 +1025,11 @@ export const stays = pgTable(
     // Retries of assign / transfer and of check-in return the first result (ADR-008).
     idempotencyKey: text("idempotency_key"),
     checkInKey: text("check_in_key"),
+    // checkout-and-settlement: the confirmed physical exit (spec F10.3).
+    exitedAt: timestamp("exited_at", { withTimezone: true }),
+    exitedBy: text("exited_by").references(() => user.id),
+    keysReturned: boolean("keys_returned"),
+    exitIdempotencyKey: text("exit_idempotency_key"),
     createdBy: text("created_by").references(() => user.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1046,6 +1051,9 @@ export const stays = pgTable(
     uniqueIndex("stays_org_check_in_key")
       .on(table.orgId, table.checkInKey)
       .where(sql`${table.checkInKey} is not null`),
+    uniqueIndex("stays_org_exit_idempotency_key")
+      .on(table.orgId, table.exitIdempotencyKey)
+      .where(sql`${table.exitIdempotencyKey} is not null`),
     index("stays_org_bed_idx").on(table.orgId, table.bedId),
     index("stays_org_property_status_kind_idx").on(
       table.orgId,

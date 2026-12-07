@@ -545,6 +545,8 @@ export async function listNotices(
 
 export interface CheckoutTiles {
   activeNotices: number;
+  /** Active notices whose intended (or else computed) exit date falls in the next 7 days. */
+  exitsDue: number;
 }
 
 /** The Checkout page's tiles (`checkout.view`, staff in scope). */
@@ -562,7 +564,22 @@ export async function checkoutTiles(
         .where(
           and(eq(notices.orgId, ctx.orgId), scopeCondition(ctx), eq(notices.status, "active")),
         );
-      return { activeNotices: active?.total ?? 0 };
+      const now = (deps.clock ?? systemClock).now();
+      const [due] = await tx
+        .select({ total: count() })
+        .from(notices)
+        .innerJoin(properties, eq(properties.id, notices.propertyId))
+        .where(
+          and(
+            eq(notices.orgId, ctx.orgId),
+            scopeCondition(ctx),
+            eq(notices.status, "active"),
+            sql`coalesce(${notices.intendedExitDate}, ${notices.computedExitDate})
+                  between (${now.toISOString()}::timestamptz at time zone ${properties.timezone})::date
+                      and (${now.toISOString()}::timestamptz at time zone ${properties.timezone})::date + 7`,
+          ),
+        );
+      return { activeNotices: active?.total ?? 0, exitsDue: due?.total ?? 0 };
     },
     deps.database ?? db(),
   );

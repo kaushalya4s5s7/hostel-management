@@ -97,6 +97,7 @@ export const AUDIT_ACTIONS = {
   // checkout-and-settlement
   "notice.submitted": "Notice given",
   "notice.withdrawn": "Notice withdrawn",
+  "stay.exited": "Resident moved out",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

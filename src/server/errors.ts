@@ -74,6 +74,7 @@ const ERROR_STATUS = {
   TOO_MANY_ROWS: 409,
   // checkout-and-settlement
   NOTICE_EXISTS: 409,
+  NOTICE_REQUIRED: 409,
   INTERNAL: 500,
 } as const;
 

@@ -121,7 +121,7 @@ import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
 import { purgeOrganisation } from "@/server/platform";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 // checkout-and-settlement
-import { submitNotice, withdrawNotice } from "@/server/settlement";
+import { confirmExit, submitNotice, withdrawNotice } from "@/server/settlement";
 // billing
 import {
   addStayCharge,
@@ -1328,6 +1328,16 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   giveNoticeAction: {
     noForeignId:
       "takes no id: the stay is the signed-in resident's own current stay (getPortalCtx)",
+  },
+  confirmExitAction: {
+    // Org B's stay under org A's owner.
+    foreignIds: async (w) =>
+      confirmExit(
+        w.a.ownerCtx,
+        { stayId: await foreignStayOf(w.b), keysReturned: true, idempotencyKey: randomUUID() },
+        { database },
+      ),
+    expected: "NOT_FOUND",
   },
   withdrawOwnNoticeAction: {
     // Org A's own resident, signed in, pointing at org B's notice.
@@ -3456,6 +3466,46 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await withdrawNotice(f.owner, { noticeId, reason: "Plans changed" }, allocationDeps);
       return [{ ...ownerRow(f.org, "notice", noticeId), reason: "Plans changed" }];
+    },
+  },
+  {
+    action: "stay.exited",
+    run: async () => {
+      const f = await allocationFixture();
+      // No rent and no deposit, so the exit's billing writes no audit row of its own.
+      const { stayId } = await assignBed(
+        f.owner,
+        { ...assignInput(f), monthlyRatePaise: 0, depositPaise: 0 },
+        allocationDeps,
+      );
+      await checkIn(
+        f.owner,
+        {
+          stayId,
+          rulesAck: true,
+          keysIssued: true,
+          arrivalDate: "2026-01-01",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      await submitNotice(
+        f.owner,
+        { stayId, reason: "Told me at the desk", idempotencyKey: `audit-${run}-${next()}` },
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      await confirmExit(
+        f.owner,
+        {
+          stayId,
+          note: "Keys at the desk",
+          keysReturned: true,
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      return [{ ...ownerRow(f.org, "stay", stayId), reason: "Keys at the desk" }];
     },
   },
 ];
