@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { eq, like, or } from "drizzle-orm";
 import { z } from "zod";
-import { throttleAddress } from "@/lib/client-ip";
+
 import { recordAudit } from "../audit/record";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
@@ -15,7 +15,7 @@ import { auth as defaultAuth, type Auth } from "./auth";
 import { normalizeEmail } from "./email";
 import { checkPassword } from "./password";
 import { nextFreeSlug, slugFromName } from "./slug";
-import { hitThrottle, throttleKey } from "./throttle";
+import { addressThrottleKey, hitThrottle } from "./throttle";
 
 const NAME_MAX = 100;
 
@@ -73,7 +73,7 @@ async function limitSignUps(
 ): Promise<void> {
   const result = await hitThrottle(
     database,
-    throttleKey("sign-up", clientIp === null ? null : throttleAddress(clientIp)),
+    addressThrottleKey("sign-up", clientIp),
     { max, windowSeconds: 3600 },
     now,
   );

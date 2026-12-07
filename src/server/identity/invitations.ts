@@ -13,7 +13,7 @@ import { AppError } from "../errors";
 import { sendMail, staffInvitationMail } from "../mail";
 import { auth as defaultAuth, type Auth } from "./auth";
 import { authorize, type AuthzCtx } from "./authorize";
-import { hitThrottle, throttleKey } from "./throttle";
+import { addressThrottleKey, hitThrottle } from "./throttle";
 import { normalizeEmail } from "./email";
 import { checkPassword, minimumPasswordLength } from "./password";
 import { assignableRoles } from "./permissions";
@@ -595,7 +595,8 @@ export async function acceptInvitation(
   const now = clock.now();
   const verdict = await hitThrottle(
     database,
-    throttleKey("invite-accept", who.client),
+    // One client holds a whole IPv6 /64; an IPv4-mapped address is its IPv4 (as sign-up, B1).
+    addressThrottleKey("invite-accept", who.client),
     {
       max: limits.INVITE_ACCEPT_MAX_ATTEMPTS,
       windowSeconds: limits.INVITE_ACCEPT_WINDOW_MINUTES * 60,

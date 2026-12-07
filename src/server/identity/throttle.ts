@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { throttleAddress } from "@/lib/client-ip";
 import type { Database } from "../db/client";
 
 /**
@@ -21,6 +22,19 @@ export function throttleKey(scope: string, ...parts: (string | null | undefined)
     .update(parts.map((part) => part ?? "").join("\u0000"))
     .digest("hex");
   return `${scope}:${digest}`;
+}
+
+/**
+ * A per-client key: the address is normalised first (an IPv6 /64 is one client; an IPv4-mapped
+ * address is its IPv4 address), so no limit can be keyed on a raw address (retro R48). `null`
+ * (address not resolved) is one shared bucket.
+ */
+export function addressThrottleKey(
+  scope: string,
+  address: string | null,
+  ...parts: (string | null | undefined)[]
+): string {
+  return throttleKey(scope, address === null ? null : throttleAddress(address), ...parts);
 }
 
 /**

@@ -455,3 +455,15 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   (`owners OR id IN (caller, target)`), and the result is read from that statement; the race
   test runs on an 8-connection pool and was mutation-checked (without the lock it fails). Rule:
   a guard that locks several rows locks them in a single ordered statement.
+
+### R48: a review fix in one ticket didn't reach a sibling ticket built at the same time
+- **Problem (spec review of identity-and-access-07, blocker):** invitation acceptance was
+  rate-limited on the raw client address, so each address of an IPv6 /64 (and an IPv4-mapped
+  form) had its own bucket. Ticket 03's review had found and fixed exactly this (B1), but at the
+  sign-up call site, while 07 was being built in parallel from an older base.
+- **Permanent fix:** the normalisation moved into the key: `addressThrottleKey(scope, address)`
+  in `src/server/identity/throttle.ts`; sign-up and acceptance use it. Sensor:
+  `src/server/identity/throttle.test.ts` fails if any service outside `throttle.ts`/`auth.ts`
+  (where Better Auth's `getIP` already normalises) calls the raw `throttleKey`, plus a DB test of
+  one /64 sharing a bucket at acceptance. Rule: a security fix found in review goes into the
+  shared helper, not the call site, so siblings inherit it.

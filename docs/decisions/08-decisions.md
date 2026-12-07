@@ -433,3 +433,23 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   membership; attempts are counted per client address in `auth_throttles`. An existing account
   that accepts owner or admin gets its sessions capped at `PRIVILEGED_SESSION_HOURS` after their
   creation (never extending an earlier cap), like a privileged sign-in.
+
+## ADR-022: `forbidden()` for a role without a page's permission (experimental `authInterrupts`)
+- **Status:** Accepted (2026-12-07, spec review of `identity-and-access-09`)
+- **Derived from:** ADR-019 (no unverified framework features without a record), doc 03 §3.4
+  (`FORBIDDEN` = 403 for a visible resource and a missing permission; 404 for foreign or unseen
+  records), spec `identity-and-access` AC14
+- **Context:** a warden opening `/o/<slug>/activity` must get 403, not 404. In Next.js 16.5 the
+  App Router's only way to send a real 403 from a page is `forbidden()` with `forbidden.tsx`,
+  which needs `experimental.authInterrupts` (the docs mark it experimental/canary). The
+  alternatives fail: `notFound()` contradicts doc 03, a rendered view with status 200 lies
+  about the status, and `proxy.ts` can't know the role without a database read.
+- **Decision:** enable `experimental.authInterrupts` and call `forbidden()` in pages after
+  `getPageCtx` (non-members still get `notFound()`). Rules: the check runs before any streaming
+  (no `loading.tsx` or Suspense above it); never inside a `try/catch`; server actions and
+  routes keep throwing `FORBIDDEN` through `action()`/`route()`.
+- **Consequences:** sensors in `tests/harness/rendering.test.ts` (the only experimental flag is
+  this one; no `loading.tsx` under `src/app/o`) and `e2e/activity.spec.ts` (status 403 for
+  warden, accountant and maintenance). The post-deploy smoke checks the 403 on Amplify. If
+  the API changes, the fallback is a swap at the call sites (`grep -rn "forbidden()" src/app`)
+  to a rendered "Not available" view, with the status trade-off recorded here.

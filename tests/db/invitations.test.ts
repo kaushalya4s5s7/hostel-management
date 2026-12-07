@@ -806,6 +806,40 @@ describe("acceptInvitation (AC11)", () => {
       "INVITE_INVALID",
     );
   });
+
+  // Review of ticket 07 (as ticket 03's B1): one client holds a whole IPv6 /64, and an
+  // IPv4-mapped address is its IPv4 address, so neither buys extra attempts.
+  it("counts every address of one IPv6 /64, and an IPv4-mapped address, as one client", async () => {
+    const tight = {
+      ...deps,
+      limits: { ...limits, INVITE_ACCEPT_MAX_ATTEMPTS: 2, INVITE_ACCEPT_WINDOW_MINUTES: 15 },
+    };
+    const bad = `${randomUUID()}.${"D".repeat(43)}`;
+    const hex = run.slice(0, 4);
+    const prefix = `2001:db8:${hex}:1`;
+    const v6 = [`${prefix}::1`, `${prefix}::2`, `${prefix}:ffff:0:0:3`];
+    for (const client of v6.slice(0, 2)) {
+      expect(await codeOf(acceptInvitation({ token: bad }, { userId: null, client }, tight))).toBe(
+        "INVITE_INVALID",
+      );
+    }
+    expect(
+      await codeOf(acceptInvitation({ token: bad }, { userId: null, client: v6[2]! }, tight)),
+    ).toBe("RATE_LIMITED");
+
+    const octet = Number.parseInt(hex.slice(0, 2), 16);
+    const v4 = `198.51.${octet}.7`;
+    for (const client of [v4, `::ffff:${v4}`]) {
+      expect(await codeOf(acceptInvitation({ token: bad }, { userId: null, client }, tight))).toBe(
+        "INVITE_INVALID",
+      );
+    }
+    expect(
+      await codeOf(
+        acceptInvitation({ token: bad }, { userId: null, client: `::FFFF:${v4}` }, tight),
+      ),
+    ).toBe("RATE_LIMITED");
+  });
 });
 
 describe("password policy at acceptance (AC2)", () => {

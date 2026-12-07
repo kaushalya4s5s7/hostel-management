@@ -20,6 +20,21 @@ describe("rendering configuration (ADR-019)", () => {
     expect(offenders).toEqual([]);
   });
 
+  // ADR-022: an experimental Next.js flag is adopted only through an ADR, so this list is the
+  // record; adding a flag here without one is the mistake this test exists to catch.
+  it("enables only the experimental flags an ADR records", () => {
+    expect(Object.keys(nextConfig.experimental ?? {}).sort()).toEqual(["authInterrupts"]);
+  });
+
+  // ADR-022: forbidden() sets 403 only before streaming starts; a loading.tsx above the check
+  // would turn the status into 200 while the 403 page still renders.
+  it("has no loading.tsx in the management shell, where pages call forbidden()", () => {
+    const loading = readdirSync("src/app/o", { recursive: true, encoding: "utf8" }).filter((f) =>
+      /(^|\/)loading\.(tsx|ts|jsx|js)$/.test(f),
+    );
+    expect(loading).toEqual([]);
+  });
+
   // AC14: the scan itself recognises the declarations it is looking for.
   it("the Edge check recognises every declaration form", () => {
     expect(EDGE_RUNTIME.test('export const runtime = "edge";')).toBe(true);
