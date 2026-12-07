@@ -12,13 +12,27 @@ export type SesClient = Pick<SESv2Client, "send">;
  * Sends through Amazon SES v2 `SendEmail` from `MAIL_FROM` (ADR-015, AC17). Credentials come
  * from the runtime's role (the Amplify compute role in production); none are configured here.
  */
-export function createSesMailer(options: { from: string; client?: SesClient }): Mailer {
+export function createSesMailer(options: {
+  from: string;
+  client?: SesClient;
+  /** `SES_CONFIGURATION_SET`: events of tagged mail go to SNS (ADR-027). */
+  configurationSet?: string;
+}): Mailer {
   const client = options.client ?? new SESv2Client({ region: SES_REGION });
   return {
     async send(message) {
       const result = await client.send(
         new SendEmailCommand({
           FromEmailAddress: options.from,
+          ...(options.configurationSet && message.tags
+            ? {
+                ConfigurationSetName: options.configurationSet,
+                EmailTags: [
+                  { Name: "org", Value: message.tags.org },
+                  { Name: "delivery", Value: message.tags.delivery },
+                ],
+              }
+            : {}),
           Destination: { ToAddresses: [message.to] },
           Content: {
             Simple: {

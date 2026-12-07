@@ -128,11 +128,11 @@ export function createMailDeliverer(options: {
  * already rejects `ses` without `MAIL_FROM` (AC17).
  */
 export function createConfiguredMailer(
-  config: Pick<Env, "MAIL_BACKEND" | "MAIL_FROM">,
+  config: Pick<Env, "MAIL_BACKEND" | "MAIL_FROM"> & { SES_CONFIGURATION_SET?: string },
   database: () => Database,
 ): Mailer {
   return config.MAIL_BACKEND === "ses" && config.MAIL_FROM
-    ? createSesMailer({ from: config.MAIL_FROM })
+    ? createSesMailer({ from: config.MAIL_FROM, configurationSet: config.SES_CONFIGURATION_SET })
     : createCaptureMailer(database);
 }
 

@@ -76,4 +76,26 @@ describe("communications part 2 configuration", () => {
       );
     }
   });
+
+  // AC13
+  it("reads SES_CONFIGURATION_SET and SES_EVENTS_TOPIC_ARN, both optional", () => {
+    const defaults = parseEnv(valid);
+    expect(defaults.SES_CONFIGURATION_SET).toBeUndefined();
+    expect(defaults.SES_EVENTS_TOPIC_ARN).toBeUndefined();
+    const topic = "arn:aws:sns:ap-south-1:123456789012:hostel-mail-events";
+    const set = parseEnv({
+      ...valid,
+      SES_CONFIGURATION_SET: "hostel-events",
+      SES_EVENTS_TOPIC_ARN: topic,
+    });
+    expect([set.SES_CONFIGURATION_SET, set.SES_EVENTS_TOPIC_ARN]).toEqual(["hostel-events", topic]);
+    expect(() => parseEnv({ ...valid, SES_CONFIGURATION_SET: "has space" })).toThrow(
+      /SES_CONFIGURATION_SET/,
+    );
+    for (const bad of ["not-an-arn", "arn:aws:sns:ap-south-1:123:topic", "arn:aws:s3:::bucket"]) {
+      expect(() => parseEnv({ ...valid, SES_EVENTS_TOPIC_ARN: bad })).toThrow(
+        /SES_EVENTS_TOPIC_ARN/,
+      );
+    }
+  });
 });

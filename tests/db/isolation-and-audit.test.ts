@@ -100,9 +100,14 @@ import {
   unreadCount,
 } from "@/server/communications/inbox";
 import { setNotificationPreference } from "@/server/communications/preferences";
-import { retryReminderEmails } from "@/server/communications/reminder-log";
+import {
+  listReminderFailures,
+  reminderLog,
+  retryReminderEmails,
+} from "@/server/communications/reminder-log";
 import {
   cancelScheduledAnnouncement,
+  listScheduledAnnouncements,
   scheduleAnnouncement,
 } from "@/server/communications/scheduled";
 import { setBedCondition } from "@/server/inventory/conditions";
@@ -1795,6 +1800,114 @@ describe("tenant isolation of every server action (AC15)", () => {
     const found = await listInvoices(world.a.ownerCtx, {}, billingDeps);
     expect(found.invoices.map((i) => i.id)).not.toContain(world.b.invoiceId);
     expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // communications part 2: the reads behind the reminder pages take ids too
+  it("the reminder and schedule reads with org B's ids are NOT_FOUND and never list org B's rows", async () => {
+    const before = await snapshotOf(world);
+    expect(
+      await codeOf(reminderLog(world.a.ownerCtx, { invoiceId: world.b.invoiceId }, commsDeps)),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(
+        retryReminderEmails(world.a.ownerCtx, { invoiceId: world.b.invoiceId }, commsDeps),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(
+        cancelScheduledAnnouncement(
+          world.a.ownerCtx,
+          { scheduledAnnouncementId: world.b.invoiceId },
+          commsDeps,
+        ),
+      ),
+    ).toBe("NOT_FOUND");
+    const failures = await listReminderFailures(world.a.ownerCtx, {}, commsDeps);
+    expect(failures.failures.map((f) => f.invoiceId)).not.toContain(world.b.invoiceId);
+    const scheduled = await listScheduledAnnouncements(world.a.ownerCtx, {}, commsDeps);
+    expect(scheduled.scheduled.every((s) => s.id !== world.b.invoiceId)).toBe(true);
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // communications part 2: RLS, the grants of `scheduled_announcements`, and what job payloads hold
+  it("scheduled_announcements has forced RLS, no delete, immutable text, and job payloads hold ids only", async () => {
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const rls = await admin.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+        `select relrowsecurity, relforcerowsecurity from pg_class where relname = 'scheduled_announcements'`,
+      );
+      expect(rls.rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+      const policy = await admin.query<{ policyname: string }>(
+        `select policyname from pg_policies where tablename = 'scheduled_announcements'`,
+      );
+      expect(policy.rows.map((r) => r.policyname)).toEqual(["tenant_isolation"]);
+    } finally {
+      await admin.end();
+    }
+    const site = await propertyOf();
+    const owner = await ctxOf(site.org.ownerId, site.org.slug);
+    const { scheduledAnnouncementId: id } = await scheduleAnnouncement(
+      owner,
+      {
+        propertyIds: [site.propertyId],
+        roles: ["warden"],
+        title: "Immutable",
+        body: "Immutable body",
+        urgent: false,
+        idempotencyKey: randomUUID(),
+        publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      commsDeps,
+    );
+    const attempt = (statement: ReturnType<typeof sql>) =>
+      withTenant({ orgId: site.org.orgId }, (tx) => tx.execute(statement), database).then(
+        () => "ok",
+        (error: Error) => String((error.cause as Error | undefined)?.message ?? error.message),
+      );
+    expect(await attempt(sql`delete from scheduled_announcements where id = ${id}::uuid`)).toMatch(
+      /permission denied/,
+    );
+    for (const column of [
+      "property_ids = array[]::uuid[]",
+      "audience_roles = array['owner']",
+      "urgent = true",
+      "publish_at = now()",
+    ]) {
+      expect(
+        await attempt(
+          sql`update scheduled_announcements set ${sql.raw(column)} where id = ${id}::uuid`,
+        ),
+      ).toMatch(/permission denied/);
+    }
+    expect(
+      await attempt(
+        sql`update scheduled_announcements set title = 'Changed' where id = ${id}::uuid`,
+      ),
+    ).toMatch(/never changes/);
+    expect(
+      await attempt(
+        sql`update scheduled_announcements set title = 'Removed', body = 'Removed' where id = ${id}::uuid`,
+      ),
+    ).toBe("ok");
+
+    // Job payloads of the three new types: ids and dates only.
+    const { rows } = await withTenant(
+      { orgId: site.org.orgId },
+      (tx) =>
+        tx.execute<{ type: string; payload: Record<string, unknown> }>(
+          sql`select type, payload from jobs where type in
+               ('communications.email_dispatch', 'communications.dues_reminders', 'communications.publish_scheduled')`,
+        ),
+      database,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      for (const [name, value] of Object.entries(row.payload)) {
+        expect(["date", "scheduledAnnouncementId", "afterId"]).toContain(name);
+        expect(String(value)).toMatch(/^[0-9a-f-]{36}$|^\d{4}-\d{2}-\d{2}$/);
+      }
+    }
   });
 
   // billing: GET /api/invoices/:id/pdf and the portal reads are not server actions either

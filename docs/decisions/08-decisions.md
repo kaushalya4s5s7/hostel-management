@@ -552,3 +552,21 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   background job for the export (the job runner is another track's, TD100).
 - **Consequences:** a feature that adds a tenant table adds one entry file and one line; purge needs
   no change for it. Free text in retained tables may still name a person (KD100).
+
+## ADR-026: Daily jobs in the runner (amends ADR-023)
+
+- **Status:** Accepted (2026-12-07, communications part 2)
+- **Derived from:** doc 01 F13.2, A150; ADR-023.
+- **Context:** reminders (and TD60, TD80, TD102, TD103) need work once a day per organisation. The runner only claims jobs someone enqueued; nothing enqueues "today" for every organisation, and a self-enqueuing chain needs a bootstrap in another module and breaks when a job dies.
+- **Decision:** `registerJob(type, handler, { daily: { hourUtc } })`. On each runner call (not a kick, and not a call that names jobs with `only`), for each organisation visited, the runner inserts the type's job for the current UTC date once the hour has passed: dedup key `<type>:<YYYY-MM-DD>`, `run_after` at that hour, payload `{date}`, `ON CONFLICT DO NOTHING`, in that organisation's claim transaction. Missed days are not back-filled; the handler owns catch-up.
+- **Alternatives:** per-event jobs at the source (51,000 rows a month for the largest organisation, edits in billing, back-fill for old invoices); a chain started at organisation creation (fragile); a global schedule table (a global table with organisation ids, the same objection as ADR-023's global queue).
+- **Consequences:** one extra `INSERT … ON CONFLICT` per organisation per daily type per runner call (TD82's trigger unchanged); a daily job runs at the first runner call after its hour.
+
+## ADR-027: SES events through SNS, routed by id tags
+
+- **Status:** Accepted (2026-12-07, communications part 2)
+- **Derived from:** doc 01 F13.2, A155; ADR-005, ADR-015.
+- **Context:** a hard bounce shows as `sent` (TD92). SES publishes events to SNS through a configuration set. The route receiving them has no session and no organisation, and RLS must never be bypassed at runtime (ADR-005).
+- **Decision:** delivery-log mail is sent with the configuration set and the message tags `org`/`delivery` (ids only). `POST /api/mail/events` verifies the SNS signature (certificate only from `sns.<region>.amazonaws.com`) and the topic ARN, then updates the delivery inside `withTenant(org)` only when the id, the provider message id and status `sent` all match. Permanent bounces and complaints set `bounced`; nothing else changes state.
+- **Alternatives:** look the message id up across organisations (needs an RLS bypass or a global index of message ids); poll SES (no per-message API); SQS subscription and a worker (more infrastructure; the next step behind the same handler).
+- **Consequences:** deploy needs a configuration set with an SNS event destination, the HTTPS subscription to `/api/mail/events`, and both env keys (human go-ahead). Without them the feature degrades to part 1's behaviour (no `bounced`).

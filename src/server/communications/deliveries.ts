@@ -239,6 +239,7 @@ export function renderDelivery(
       to: row.email,
       orgId: org.id,
       demo: org.isDemo,
+      tags: { org: org.id, delivery: row.id },
     };
   }
   if (row.kind === "dues_reminder") {
@@ -257,6 +258,7 @@ export function renderDelivery(
       to: row.email,
       orgId: org.id,
       demo: org.isDemo,
+      tags: { org: org.id, delivery: row.id },
     };
   }
   return null;

@@ -138,6 +138,14 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `ANNOUNCEMENTS_PER_DAY` | `20` | New announcements per organisation per rolling 24 hours (counted in the database) | 11 |
 | `ANNOUNCEMENT_EMAIL_BATCH` | `30` | Emails sent per send request (about 3 s at `MAIL_MAX_PER_SECOND`) | 11 |
 | `MAIL_MAX_ATTEMPTS` | `5` | Send attempts before a delivery is given up (doc 05 §5.6) | 11 |
+| `MAIL_DISPATCH_BATCH` | `30` | Deliveries one email dispatch job claims and sends (about 3 s at `MAIL_MAX_PER_SECOND`) | 11 |
+| `DUES_REMINDER_OFFSETS` | `-3,0,3` | Reminder stages, days relative to the due date (1 to 5 distinct integers in -30..30) | 11 |
+| `DUES_REMINDER_HOUR_UTC` | `4` | UTC hour from which the daily reminder job is created (09:30 in India) | 11 |
+| `DUES_REMINDER_CATCH_UP_DAYS` | `2` | How many days late a missed stage may still be sent | 11 |
+| `DUES_REMINDER_CHUNK` | `500` | Invoices per reminder sweep transaction | 11 |
+| `ANNOUNCEMENT_SCHEDULE_MAX_DAYS` | `30` | How far ahead an announcement may be scheduled | 11 |
+| `SES_CONFIGURATION_SET` | unset | SES configuration set for delivery-log mail (events go to SNS) | 11 |
+| `SES_EVENTS_TOPIC_ARN` | unset | The SNS topic `/api/mail/events` accepts; unset: the route is 404 | 11 |
 | ~~`HOLD_HOURS`~~ | — | No environment variable: the default bed-hold expiry is the per-property `hold_hours` policy (default 48, feature 2, doc 02 §2.8), overridable per hold (1–720 h) (allocation-and-check-in) | 4 |
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |
 | `IMPORT_MAX_ROWS` / `IMPORT_CHUNK_SIZE` | `25000` / `1000` | Import cap / rows per commit transaction (doc 02 §2.9) | 12 |

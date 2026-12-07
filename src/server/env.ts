@@ -172,6 +172,18 @@ const schema = z
     DUES_REMINDER_CHUNK: boundedInt(1, 5000).default(500),
     // How far ahead an announcement may be scheduled (days).
     ANNOUNCEMENT_SCHEDULE_MAX_DAYS: boundedInt(1, 365).default(30),
+    // SES events (ADR-027): the configuration set delivery-log mail is sent with, and the one SNS
+    // topic `/api/mail/events` accepts (unset: the route is 404).
+    SES_CONFIGURATION_SET: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/, { error: "must be an SES configuration set name" })
+      .optional(),
+    SES_EVENTS_TOPIC_ARN: z
+      .string()
+      .regex(/^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$/, {
+        error: "must be an SNS topic ARN",
+      })
+      .optional(),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
