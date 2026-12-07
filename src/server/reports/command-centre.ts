@@ -83,11 +83,26 @@ export async function commandCentre(
     async (tx) => {
       const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
       const metrics: CommandCentre["metrics"] = {};
-      if (wants.occupancy) metrics.occupancy = await occupancyMetric(tx, counted);
-      if (wants.vacancy) metrics.vacancy = await vacancyMetric(tx, counted, now);
-      if (wants.arrivals) metrics.arrivals = await arrivalsMetric(tx, counted, now, windowDays);
-      if (wants.overdue) metrics.overdue = overdueMetric(await overdueAll(tx, counted, now));
-      if (wants.tickets) metrics.tickets = await ticketsMetric(tx, counted);
+      if (wants.occupancy) {
+        metrics.occupancy = await occupancyMetric(tx, counted);
+        await deps.afterMetric?.("occupancy");
+      }
+      if (wants.vacancy) {
+        metrics.vacancy = await vacancyMetric(tx, counted, now);
+        await deps.afterMetric?.("vacancy");
+      }
+      if (wants.arrivals) {
+        metrics.arrivals = await arrivalsMetric(tx, counted, now, windowDays);
+        await deps.afterMetric?.("arrivals");
+      }
+      if (wants.overdue) {
+        metrics.overdue = overdueMetric(await overdueAll(tx, counted, now));
+        await deps.afterMetric?.("overdue");
+      }
+      if (wants.tickets) {
+        metrics.tickets = await ticketsMetric(tx, counted);
+        await deps.afterMetric?.("tickets");
+      }
       const all = input.propertyId === undefined ? counted : await scopedActiveProperties(tx, ctx);
       return { ...empty, properties: all, metrics };
     },

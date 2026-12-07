@@ -7,6 +7,9 @@ import {
   listTickets,
   listVacancy,
 } from "@/server/reports";
+import { randomUUID } from "node:crypto";
+import { Client } from "pg";
+import { adminDatabaseUrl } from "../support/database";
 import { fieldErrorsOf, pool, type Org } from "../support/inventory";
 import {
   addInvoice,
@@ -411,10 +414,87 @@ describe("tile = list total = rows over every page (AC6)", () => {
     },
   );
 
-  it("reads all five metrics of one view from one snapshot (one transaction)", async () => {
-    // The five metrics share one read-only REPEATABLE READ transaction: see command-centre.ts.
-    const centre = await commandCentre(org.ownerCtx, {}, rd());
-    expect(Object.keys(centre.metrics).sort()).toEqual([
+  it("reads all five metrics of one view from one snapshot, whatever is written between the reads", async () => {
+    const before = await commandCentre(org.ownerCtx, {}, rd());
+    const b = before.metrics;
+    // Between the metrics, another session commits a check-in, an overdue invoice, a ticket and
+    // an arrival. A plain administrator connection does the writing: a tenant transaction can't
+    // be opened inside the one being read (R69).
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    const [r1, r2] = [await newResident(org), await newResident(org)];
+    const stay = (
+      property: string,
+      resident: string,
+      bed: string,
+      from: string,
+      arrived: boolean,
+    ) =>
+      admin.query(
+        `insert into stays (org_id, property_id, resident_id, bed_id, kind, status, period,
+                            monthly_rate_paise, deposit_paise, billing_cycle, billing_start,
+                            checked_in_at)
+         values ($1, $2, $3, $4, 'stay', 'active', daterange($5::date, null), 1000, 0, 'monthly',
+                 $6, $7)`,
+        [
+          org.orgId,
+          property,
+          resident,
+          bed,
+          from,
+          arrived ? from : null,
+          arrived ? `${from}T05:00:00Z` : null,
+        ],
+      );
+    const writes: Record<string, () => Promise<unknown>> = {
+      occupancy: async () => {
+        await stay(p1.propertyId, r1, p1.bedIds[7]!, "2026-12-01", true);
+        // An invoice and its lines are checked together at commit.
+        await admin.query("begin");
+        const { rows } = await admin.query<{ id: string }>(
+          `insert into invoices (org_id, property_id, resident_id, number, kind, issue_date,
+                                 due_date, total_paise, snapshot, period_start)
+           values ($1, $2, $3, $4, 'cycle', '2026-12-01', '2027-01-01', 777000, '{}'::jsonb,
+                   '2027-01-01') returning id`,
+          [org.orgId, p1.propertyId, r1, `INV-SNAP-${randomUUID().slice(0, 8)}`],
+        );
+        await admin.query(
+          `insert into invoice_lines (org_id, invoice_id, kind, description, amount_paise, position)
+           values ($1, $2, 'fee', 'Line', 777000, 0)`,
+          [org.orgId, rows[0]!.id],
+        );
+        await admin.query("commit");
+      },
+      vacancy: () =>
+        admin.query(
+          `insert into tickets (org_id, property_id, raised_by_user_id, raised_by_role, category,
+                                priority, title, description, idempotency_key)
+           values ($1, $2, $3, 'owner', 'plumbing', 'emergency', 'Snap', 'Snap', $4)`,
+          [org.orgId, p1.propertyId, org.ownerId, randomUUID()],
+        ),
+      arrivals: () => stay(p2.propertyId, r2, p2.bedIds[7]!, "2027-01-11", false),
+    };
+    const during = await commandCentre(
+      org.ownerCtx,
+      {},
+      {
+        ...rd(),
+        afterMetric: async (name) => {
+          await writes[name]?.();
+        },
+      },
+    );
+    // The snapshot holds: every metric is the state before any of the writes.
+    expect(during.metrics).toEqual(b);
+    // And the writes did commit: the next view sees them in every metric they touch.
+    await admin.end();
+    const after = await commandCentre(org.ownerCtx, {}, rd());
+    expect(after.metrics.occupancy!.occupied).toBe(b.occupancy!.occupied + 1);
+    expect(after.metrics.vacancy!.vacant).toBe(b.vacancy!.vacant - 2);
+    expect(after.metrics.arrivals!.count).toBe(b.arrivals!.count + 1);
+    expect(after.metrics.overdue!.invoices).toBe(b.overdue!.invoices + 1);
+    expect(after.metrics.tickets!.emergency).toBe(b.tickets!.emergency + 1);
+    expect(Object.keys(after.metrics).sort()).toEqual([
       "arrivals",
       "occupancy",
       "overdue",

@@ -21,6 +21,8 @@ export interface ReportsDeps {
   database?: Database;
   /** The only source of "now": the as-of instant and every property's "today". */
   clock?: Clock;
+  /** For tests: runs after each metric of the command centre is read (to write between reads). */
+  afterMetric?: (name: string) => Promise<void>;
   limits?: { PAGE_SIZE: number; MAX_PAGE_SIZE: number; DASHBOARD_WINDOW_DAYS?: number };
 }
 
