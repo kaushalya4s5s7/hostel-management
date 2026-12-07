@@ -3,6 +3,8 @@
 import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import {
+  cancelImport,
+  cancelImportSchema,
   commitImport,
   commitImportSchema,
   confirmImportUpload,
@@ -16,12 +18,15 @@ import {
   runDryRunSchema,
   setImportMapping,
   setImportMappingSchema,
+  setRowResolutions,
+  setRowResolutionsSchema,
   type BatchView,
   type CommitStarted,
   type ConfirmedUpload,
   type DryRunStarted,
   type ImportUploadTicket,
   type MappedBatch,
+  type ReviewedBatch,
 } from "@/server/imports";
 import { getCtx } from "@/server/identity";
 import { kickJobs } from "@/server/jobs";
@@ -123,4 +128,32 @@ const cont = action(importIdSchema.extend({ orgSlug }), async ({ orgSlug, ...inp
  */
 export async function continueImportAction(input: unknown): Promise<Result<BatchView>> {
   return cont(input);
+}
+
+// The resolutions schema is a union (a list of rows, or `all`): the slug is checked here and the
+// service applies the real schema, whose errors come back as field errors.
+const resolve = action(z.looseObject({ orgSlug }), async ({ orgSlug, ...input }) =>
+  setRowResolutions(await getCtx(orgSlug), setRowResolutionsSchema.parse(input)),
+);
+
+/**
+ * `setRowResolutions` (`import.manage`): `skip` or `create` per duplicate row, or `{ all }`.
+ * Errors `VALIDATION_FAILED` (a row that is not a duplicate), `INVALID_TRANSITION` (not
+ * validated), `NOT_FOUND`, `ORG_READ_ONLY`.
+ */
+export async function setRowResolutionsAction(input: unknown): Promise<Result<ReviewedBatch>> {
+  return resolve(input);
+}
+
+const cancel = action(cancelImportSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  cancelImport(await getCtx(orgSlug), input),
+);
+
+/**
+ * `cancelImport` (`import.manage`): errors `INVALID_TRANSITION` (committing, committed, already
+ * cancelled), `NOT_FOUND`, `ORG_READ_ONLY`. The file is deleted; the same file can be uploaded
+ * again.
+ */
+export async function cancelImportAction(input: unknown): Promise<Result<{ batchId: string }>> {
+  return cancel(input);
 }

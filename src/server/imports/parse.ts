@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { importBatches, importRows } from "../db/schema";
 import { getStorage } from "../files";
 import type { JobHandler } from "../jobs/registry";
-import { isIdNumberHeader, maskIdNumber, proposeMapping } from "@/lib/imports/fields";
+import { isExampleRow, isIdNumberHeader, maskIdNumber, proposeMapping } from "@/lib/imports/fields";
 import { chunkRowsOf, maxBytesOf, maxRowsOf } from "./common";
 import { fileFormatOf } from "./upload";
 import { readSheet } from "./read-file";
@@ -49,6 +49,8 @@ export const handleImportParse: JobHandler = async (tx, job, context) => {
     if (error instanceof SheetError) return fail(error.code);
     throw error;
   }
+  // The template's example row, returned unchanged, is not data.
+  sheet.rows = sheet.rows.filter((row) => !isExampleRow(batch.kind, sheet.headers, row.cells));
   if (sheet.rows.length > maxRowsOf(context.services.limits)) return fail("TOO_MANY_ROWS");
 
   const masked = sheet.headers.map((header) => isIdNumberHeader(header));

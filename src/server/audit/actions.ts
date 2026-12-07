@@ -97,6 +97,8 @@ export const AUDIT_ACTIONS = {
   // bulk-import
   "import_batch.created": "Import started",
   "import_batch.mapped": "Import columns mapped",
+  "import_batch.reviewed": "Import duplicates reviewed",
+  "import_batch.cancelled": "Import cancelled",
   "import_batch.commit_started": "Import commit started",
   "import_batch.committed": "Import committed",
   "import_batch.failed": "Import failed",

@@ -10,6 +10,7 @@ import { AppError } from "../errors";
 import { getStorage, newStorageKey, type PresignedUpload } from "../files";
 import type { AuthzCtx } from "../identity/authorize";
 import { enqueue } from "../jobs/queue";
+import { declaredUncompressedBytes } from "./xlsx";
 import {
   authorizeImportWrite,
   clockOf,
@@ -17,6 +18,7 @@ import {
   kindField,
   loadBatch,
   maxBytesOf,
+  maxUncompressedOf,
   notFound,
   uniqueViolation,
   UUID,
@@ -232,6 +234,19 @@ export async function confirmImportUpload(
   if (!bytesMatchFormat(format, object.body)) {
     await storage.deleteObjects([key]);
     throw mismatch();
+  }
+  if (format === "xlsx") {
+    // A zip bomb is refused from its central directory, before anything is inflated.
+    let declared: number;
+    try {
+      declared = declaredUncompressedBytes(object.body);
+    } catch {
+      declared = Number.POSITIVE_INFINITY;
+    }
+    if (declared > maxUncompressedOf(deps)) {
+      await storage.deleteObjects([key]);
+      throw mismatch();
+    }
   }
   const sha256 = createHash("sha256").update(object.body).digest("hex");
 

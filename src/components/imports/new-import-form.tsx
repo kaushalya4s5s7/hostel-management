@@ -133,6 +133,23 @@ export function NewImportForm({
           ))}
         </select>
       </div>
+      <p className="text-sm text-muted-foreground">
+        Start from the template:{" "}
+        <a
+          className="font-medium text-primary underline-offset-4 hover:underline"
+          href={`/api/import-templates/${kind}?format=csv&org=${orgSlug}`}
+        >
+          CSV
+        </a>{" "}
+        or{" "}
+        <a
+          className="font-medium text-primary underline-offset-4 hover:underline"
+          href={`/api/import-templates/${kind}?format=xlsx&org=${orgSlug}`}
+        >
+          Excel
+        </a>
+        .
+      </p>
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-file`}>File (.csv or .xlsx)</Label>
         <input

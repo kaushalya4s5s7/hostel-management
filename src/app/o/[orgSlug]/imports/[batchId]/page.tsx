@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { BatchPanel } from "@/components/imports/batch-panel";
+import { BatchActions, RowResolution } from "@/components/imports/review-controls";
 import { PageHeader } from "@/components/layout/page-header";
 import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +12,12 @@ import { getPageCtx, roleAllows } from "@/server/identity";
 import { getImport, listImportRows } from "@/server/imports";
 import { orNotFound } from "../../properties/page-guard";
 import {
+  cancelImportAction,
   commitImportAction,
   continueImportAction,
   runDryRunAction,
   setImportMappingAction,
+  setRowResolutionsAction,
 } from "../actions";
 
 async function load(orgSlug: string, batchId: string) {
@@ -96,6 +99,19 @@ export default async function BatchPage({
           commit: commitImportAction,
         }}
       />
+      <BatchActions
+        orgSlug={ctx.orgSlug}
+        batchId={batch.id}
+        canResolve={
+          batch.canWrite && batch.status === "validated" && Number(batch.counts?.duplicate ?? 0) > 0
+        }
+        canCancel={
+          batch.canWrite && !["committing", "committed", "cancelled"].includes(batch.status)
+        }
+        hasReport={showRows}
+        skipAll={setRowResolutionsAction}
+        cancel={cancelImportAction}
+      />
       {rows ? (
         <section aria-labelledby="rows">
           <h2 id="rows" className="font-heading text-xl font-semibold">
@@ -128,7 +144,7 @@ export default async function BatchPage({
                 <caption className="sr-only">Rows of the file</caption>
                 <thead className={tableClasses.head}>
                   <tr>
-                    {["Row", "Outcome", "What to know", "Values"].map((heading) => (
+                    {["Row", "Outcome", "What to know", "Values", "Decision"].map((heading) => (
                       <th key={heading} scope="col" className={tableClasses.th}>
                         {heading}
                       </th>
@@ -171,6 +187,23 @@ export default async function BatchPage({
                           })
                           .filter(Boolean)
                           .join(" · ")}
+                      </td>
+                      <td className={tableClasses.cell}>
+                        {row.outcome === "duplicate" &&
+                        batch.canWrite &&
+                        batch.status === "validated" ? (
+                          <RowResolution
+                            orgSlug={ctx.orgSlug}
+                            batchId={batch.id}
+                            rowNumber={row.rowNumber}
+                            value={row.resolution ?? "skip"}
+                            action={setRowResolutionsAction}
+                          />
+                        ) : row.outcome === "duplicate" ? (
+                          <span className="text-muted-foreground">
+                            {row.resolution === "create" ? "Created anyway" : "Skipped"}
+                          </span>
+                        ) : null}
                       </td>
                     </tr>
                   ))}

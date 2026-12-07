@@ -183,3 +183,33 @@ export function looksLikeAadhaar(masked: string): boolean {
 export function idLast4Of(masked: string): string {
   return masked.startsWith(AADHAAR_MARK) ? masked.slice(AADHAAR_MARK.length) : masked;
 }
+
+/** The first cell of a template's example row starts with this, so it can't be mistaken for data. */
+export const EXAMPLE_PREFIX = "Example: ";
+
+/** The example row of a kind's template, in column order. */
+export function exampleRow(kind: ImportKind): string[] {
+  return fieldsOf(kind).map((field, index) =>
+    index === 0 ? `${EXAMPLE_PREFIX}${field.example}` : field.example,
+  );
+}
+
+/**
+ * Whether a file's row is the template's example row, returned unchanged: every template column
+ * holds its example value. Such a row is skipped at parse.
+ */
+export function isExampleRow(
+  kind: ImportKind,
+  headers: readonly string[],
+  cells: readonly string[],
+): boolean {
+  const fields = fieldsOf(kind);
+  if (fields.length === 0) return false;
+  const example = exampleRow(kind);
+  return fields.every((field, index) => {
+    const column = headers.findIndex(
+      (header) => normalizeHeader(header) === normalizeHeader(field.header),
+    );
+    return column >= 0 && (cells[column] ?? "").trim() === example[index];
+  });
+}

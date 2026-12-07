@@ -2,7 +2,7 @@
 type: ticket
 id: bulk-import-02
 feature: bulk-import
-status: ready-for-agent
+status: resolved
 spec: docs/specs/bulk-import.md
 depends_on: [bulk-import-01]
 acs: [AC1, AC3, AC5, AC6, AC7]

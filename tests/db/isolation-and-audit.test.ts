@@ -155,8 +155,10 @@ import { newStaff, setSubscription } from "../support/inventory";
 import {
   commitImport,
   confirmImportUpload,
+  cancelImport,
   continueImport,
   requestImportUpload,
+  setRowResolutions,
   runDryRun,
   setImportMapping,
 } from "@/server/imports";
@@ -1361,6 +1363,15 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   },
   continueImportAction: {
     foreignIds: (w) => continueImport(w.a.ownerCtx, { batchId: w.b.importBatchId }, { database }),
+    expected: "NOT_FOUND",
+  },
+  setRowResolutionsAction: {
+    foreignIds: (w) =>
+      setRowResolutions(w.a.ownerCtx, { batchId: w.b.importBatchId, all: "skip" }, { database }),
+    expected: "NOT_FOUND",
+  },
+  cancelImportAction: {
+    foreignIds: (w) => cancelImport(w.a.ownerCtx, { batchId: w.b.importBatchId }, importSweepDeps),
     expected: "NOT_FOUND",
   },
 };
@@ -3485,6 +3496,40 @@ const AUDIT_CASES: AuditCase[] = [
         { batchId: up.batchId, mapping: { "Full name": "fullName", Phone: "phone" } },
         deps,
       );
+      return [ownerRow(org, "import_batch", up.batchId)];
+    },
+  },
+  {
+    action: "import_batch.reviewed",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("reviewed");
+      const phone = String(9_400_000_000 + next());
+      const batchId = await validatedBatch(org.ownerCtx, deps, {
+        kind: "residents",
+        propertyId,
+        bytes: importCsv(RESIDENT_HEADER, [
+          ["Review One", phone, "", "", ""],
+          ["Review Two", phone, "", "", ""],
+        ]),
+      });
+      request.id = nextRequestId();
+      await setRowResolutions(org.ownerCtx, { batchId, all: "create" }, deps);
+      return [ownerRow(org, "import_batch", batchId)];
+    },
+  },
+  {
+    action: "import_batch.cancelled",
+    run: async () => {
+      const { org, propertyId, deps } = await importSite("cancelled");
+      const up = await importUpload(org.ownerCtx, deps, {
+        kind: "residents",
+        propertyId,
+        bytes: importCsv(RESIDENT_HEADER, [
+          ["Cancel Person", String(9_400_000_000 + next()), "", "", ""],
+        ]),
+      });
+      request.id = nextRequestId();
+      await cancelImport(org.ownerCtx, { batchId: up.batchId }, deps);
       return [ownerRow(org, "import_batch", up.batchId)];
     },
   },
