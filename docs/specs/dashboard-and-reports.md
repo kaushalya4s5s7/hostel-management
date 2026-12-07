@@ -452,6 +452,43 @@ names, descriptions or file names.
   command centre shows non-zero occupancy, vacancy, arrivals, overdue dues and open tickets.
   Seeding twice changes nothing.
 
+- AC19: (F16.1 departures, unit on real Postgres) With a fixed clock, `DASHBOARD_WINDOW_DAYS = 7`
+  and today = 10 Jan: a checked-in active `stay` whose active notice has a computed exit date
+  of 10 Jan, 16 Jan or 3 Jan (late) counts; 17 Jan, a withdrawn or completed notice, a stay with
+  no notice, a stay not checked in, an ended stay and a stay of an archived property do not; a
+  transfer (kind other than `stay`) never counts. The tile shows the count and "N late". The
+  drill-down lists exactly that many rows (property, bed, resident, exit date, late flag; exit
+  date, resident) with and without a property filter.
+- AC20: (departures roles, export) Departures follow arrivals' rules: `report.operations` +
+  `resident.view` (a warden scoped to P1 sees only P1; an accountant sees no departures tile);
+  the Reports page `/reports/departures` and the export (`departures` in the catalogue, CSV,
+  Excel, PDF) hold exactly the drill-down's rows.
+- AC21: (F11 finance report, accrual, cash, expenses; F11.3) For a range and property filter,
+  with fixed postings: *accrual income* is − Σ entries on `revenue_rent`, `revenue_fees`,
+  `revenue_deductions` of transactions posted in the range (property date), split by account,
+  a void's reversal reducing the period it is posted in; transactions of type `opening_balance`
+  and every deposit posting are never income. *Cash received* is Σ succeeded (and later
+  reversed) payments received in the range minus reversals posted in the range, split into
+  rent and fees, deposits and advance credit by allocation; refunds paid in the range
+  (ledger type `refund`) are shown apart. *Expenses* are Σ non-void expenses in the range by
+  category plus the range's provider fees (`provider_fees` account), shown as their own line.
+  *Net* per view is income minus expenses (cash income is the rent and fees line).
+- AC22: (reconciliation, invariant 2) *Dues* at `to` = Σ `receivable` posted up to the end of
+  `to`; *deposit held* at `to` = − Σ `deposit_liability` up to then; *deposits collected* is the
+  cash view's deposits line. Every figure equals the sum of its own drill-down's rows (income
+  rows, payment rows, refund rows, provider fee rows, balance rows, expenses) and Σ of every
+  transaction's entries is 0.
+- AC23: (finance rules) `report.finance` is needed (a warden or maintenance role →
+  `FORBIDDEN`); property scope limits every figure; a property outside the scope or of another
+  organisation → `NOT_FOUND`; `from > to`, a missing date or a range over 366 days →
+  `VALIDATION_FAILED`; a range with no postings gives zeros; the property attribution of a
+  ledger transaction is its source's (invoice, payment, matched provider settlement), else the
+  resident's latest stay's property; works in a `read_only` organisation.
+- AC24: (finance export, F11 AC "export with filters") `finance` is in the export catalogue: the
+  file (CSV, Excel, PDF) holds one row per figure (section, line, amount) equal to the report
+  page's figures for the same filters and instant; requested only with `report.finance` +
+  `report.export`; support context → `FORBIDDEN`.
+
 ## Edge cases and failure modes
 - **Double click / retry:** `recordExpense` and `requestExport` carry idempotency keys; void
   twice → `INVALID_TRANSITION`; confirm twice returns the first result; the export job is
