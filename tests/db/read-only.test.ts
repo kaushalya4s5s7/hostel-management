@@ -8,6 +8,15 @@ import { createLocalStorage } from "@/server/files/local";
 import { confirmUpload, requestUpload } from "@/server/residents/documents";
 import { inviteResident } from "@/server/residents/invite";
 import { createResident, updateResident } from "@/server/residents/residents";
+// feature 4 (allocation)
+import {
+  assignBed,
+  cancelAllocation,
+  checkIn,
+  holdBed,
+  transferResident,
+} from "@/server/allocation";
+// --- end feature 4 (allocation) ---
 import { setVerificationStatus } from "@/server/residents/verification";
 import { setBedCondition } from "@/server/inventory/conditions";
 import {
@@ -69,6 +78,7 @@ async function counts(org: Org) {
           (select count(*)::int from invitations) as invitations,
           (select count(*)::int from residents) as residents,
           (select count(*)::int from documents) as documents,
+          (select count(*)::int from stays) as stays,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,
@@ -83,6 +93,9 @@ describe("a read-only organisation (AC5)", () => {
   let bedId: string;
   let wardenMembershipId: string;
   let residentId: string;
+  // feature 4 (allocation)
+  let stayId: string;
+  let spareBeds: string[];
 
   beforeAll(async () => {
     org = await newOrg("lapse");
@@ -104,6 +117,21 @@ describe("a read-only organisation (AC5)", () => {
       org.ownerCtx,
       { fullName: "Lapse Resident", phone: "9876500001", email: "lapse.resident@example.com" },
       residentDeps,
+    ));
+    // feature 4 (allocation): an expected arrival and spare beds, made while writes still work
+    spareBeds = (await listBeds()).slice(1);
+    ({ stayId } = await assignBed(
+      org.ownerCtx,
+      {
+        residentId,
+        bedId: bedId,
+        startDate: "2099-01-01",
+        monthlyRatePaise: 1000,
+        depositPaise: 1000,
+        billingCycle: "monthly",
+        idempotencyKey: "lapse-key-0001",
+      },
+      deps,
     ));
   });
 
@@ -203,6 +231,36 @@ describe("a read-only organisation (AC5)", () => {
       inviteResident: () => inviteResident(ctx, { residentId }, residentDeps),
       revokeMember: () =>
         revokeMember(ctx, { membershipId: wardenMembershipId, reason: "Left" }, {}),
+      // feature 4 (allocation)
+      holdBed: () =>
+        holdBed(ctx, { residentId, bedId: spareBeds[0]!, startDate: "2099-01-01" }, deps),
+      assignBed: () =>
+        assignBed(
+          ctx,
+          {
+            residentId,
+            bedId: spareBeds[1]!,
+            startDate: "2099-01-01",
+            monthlyRatePaise: 1000,
+            depositPaise: 1000,
+            billingCycle: "monthly",
+            idempotencyKey: "lapse-key-0002",
+          },
+          deps,
+        ),
+      cancelAllocation: () => cancelAllocation(ctx, { stayId, reason: "Late" }, deps),
+      checkIn: () =>
+        checkIn(
+          ctx,
+          { stayId, rulesAck: true, keysIssued: true, idempotencyKey: "lapse-key-0003" },
+          deps,
+        ),
+      transferResident: () =>
+        transferResident(
+          ctx,
+          { stayId, toBedId: spareBeds[2]!, reason: "Late", idempotencyKey: "lapse-key-0004" },
+          deps,
+        ),
     };
     for (const [name, write] of Object.entries(writes)) {
       expect(await codeOf(write()), name).toBe("ORG_READ_ONLY");

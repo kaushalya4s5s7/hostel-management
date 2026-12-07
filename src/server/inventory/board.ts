@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { BED_STATES, bedState, type BedCondition, type BedState } from "@/lib/bed-state";
+import { systemClock } from "../adapters/clock";
 import { db } from "../db/client";
 import { beds, blocks, floors, roomTypes, rooms } from "../db/schema";
 import { withTenant } from "../db/tenant";
@@ -140,6 +141,7 @@ export async function boardFor(
       const stays = await staysByBed(
         tx,
         rows.map((row) => row.bedId),
+        (deps.clock ?? systemClock).now(),
       );
 
       const listed = rows

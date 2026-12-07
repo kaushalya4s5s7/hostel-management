@@ -1,18 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BedPanel } from "@/components/allocation/bed-panel";
+import { StayHistory } from "@/components/allocation/stay-history";
 import { InviteResident } from "@/components/residents/invite-resident";
 import { DocumentsPanel } from "@/components/residents/documents-panel";
 import { ResidentForm } from "@/components/residents/resident-form";
 import { Badge } from "@/components/ui/badge";
-import { formatInstant } from "@/lib/dates";
+import { DEFAULT_TIME_ZONE, formatInstant, propertyDate } from "@/lib/dates";
 import { ONBOARDING_LABELS, RESIDENT_STATUS_LABELS, VERIFICATION_LABELS } from "@/lib/residents";
 import { getPageCtx, roleAllows } from "@/server/identity";
+import { listStays, listVacantBeds, residentRulesAcceptedAt } from "@/server/allocation";
 import { listProperties } from "@/server/inventory";
 import { listDocuments } from "@/server/residents";
 import { getResident } from "@/server/residents";
 import { uploadLimitBytes } from "@/server/residents";
 import { orNotFound } from "../../properties/page-guard";
+import {
+  assignBedAction,
+  cancelAllocationAction,
+  checkInAction,
+  holdBedAction,
+  transferResidentAction,
+} from "./allocation-actions";
 import {
   confirmUploadAction,
   inviteResidentAction,
@@ -42,12 +52,29 @@ const LINK_CLASS =
 /** A resident: profile (editable with `resident.manage`) and the timeline of what happened. */
 export default async function ResidentPage({
   params,
+  searchParams,
 }: PageProps<"/o/[orgSlug]/residents/[residentId]">) {
   const { orgSlug, residentId } = await params;
+  const query = await searchParams;
   const { ctx, resident } = await load(orgSlug, residentId);
   const canManage = roleAllows(ctx.role, "resident.manage");
   const { properties } = await listProperties(ctx);
   const documents = await orNotFound(listDocuments(ctx, { residentId }));
+  const canAllocate = roleAllows(ctx.role, "allocation.manage");
+  const bedProperty =
+    canAllocate &&
+    typeof query.bedProperty === "string" &&
+    properties.some((p) => p.id === query.bedProperty)
+      ? query.bedProperty
+      : null;
+  const vacantBeds = bedProperty
+    ? await orNotFound(listVacantBeds(ctx, { propertyId: bedProperty }))
+    : [];
+  const stays = await orNotFound(listStays(ctx, { residentId }));
+  const current = canAllocate ? stays.filter((stay) => stay.status === "active") : [];
+  const rulesAccepted = canAllocate
+    ? await orNotFound(residentRulesAcceptedAt(ctx, { residentId }))
+    : null;
 
   return (
     <div className="max-w-3xl">
@@ -85,6 +112,31 @@ export default async function ResidentPage({
           </div>
         </section>
       ) : null}
+
+      {canAllocate ? (
+        <BedPanel
+          orgSlug={ctx.orgSlug}
+          residentId={resident.id}
+          properties={properties.map((p) => ({ id: p.id, name: p.name }))}
+          propertyId={bedProperty}
+          vacantBeds={vacantBeds}
+          today={propertyDate(new Date(), DEFAULT_TIME_ZONE)}
+          current={current}
+          canCheckIn={roleAllows(ctx.role, "allocation.checkin")}
+          canBackdate={roleAllows(ctx.role, "stay.backdate")}
+          idVerified={resident.verificationStatus === "verified"}
+          rulesAcceptedOn={rulesAccepted ? formatInstant(rulesAccepted) : null}
+          actions={{
+            hold: holdBedAction,
+            assign: assignBedAction,
+            cancel: cancelAllocationAction,
+            checkIn: checkInAction,
+            transfer: transferResidentAction,
+          }}
+        />
+      ) : null}
+
+      <StayHistory stays={stays} />
 
       <section aria-labelledby="profile" className="mt-8">
         <h2 id="profile" className="sr-only">

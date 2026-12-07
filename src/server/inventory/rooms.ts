@@ -621,7 +621,7 @@ export async function archiveBed(
       const bed = await loadBed(tx, ctx, "inventory.manage", input.bedId, "update");
       await assertPropertyWritable(tx, ctx, "inventory.manage", bed.propertyId);
       if (bed.archivedAt) throw new AppError("INVALID_TRANSITION", "This bed is already archived.");
-      if ((await staysByBed(tx, [bed.id])).has(bed.id)) {
+      if ((await staysByBed(tx, [bed.id], (deps.clock ?? systemClock).now())).has(bed.id)) {
         throw new AppError("BED_OCCUPIED", "This bed has a resident or a hold. End that first.");
       }
       await tx.update(beds).set({ archivedAt: new Date() }).where(eq(beds.id, bed.id));
@@ -696,6 +696,7 @@ export async function listRooms(
       const stays = await staysByBed(
         tx,
         bedRows.map((bed) => bed.id),
+        (deps.clock ?? systemClock).now(),
       );
       return roomRows.map((room) => ({
         ...room,

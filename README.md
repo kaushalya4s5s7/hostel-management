@@ -23,6 +23,12 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (S3 in production) with ID verification by owner and admin, a resumable invitation and
   three-step self-onboarding in the resident portal, and demo data (a property, 30 beds, 8
   residents) for the demo organisation.
+- **Allocation and check-in** (allocation-and-check-in): bed holds that expire by themselves
+  (lazy, per-property `hold_hours`), assigning a bed with an agreed rate, deposit and billing
+  cycle, cancel, check-in (house rules, keys, billing start date, once) and transfer with an
+  effective date, reason and rate. Two exclusion constraints in Postgres give one winner under
+  any race; the board shows Reserved and Occupied; the resident's page lists every stay and
+  hold, and the portal home shows their own bed.
 - **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -120,7 +126,7 @@ never in the repository.
 | `GRACE_DAYS` | `7` | Days after a trial or paid period ends before the organisation becomes read-only |
 | `SUPPORT_ACCESS_MAX_HOURS` | `72` | Longest a support access grant may last |
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
-| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds and 8 residents, once) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals and four checked-in stays, once) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

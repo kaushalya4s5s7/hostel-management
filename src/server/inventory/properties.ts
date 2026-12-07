@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { paiseToRupees, rupeesToPaise } from "@/lib/money";
+import { systemClock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { properties } from "../db/schema";
@@ -379,7 +380,7 @@ export async function archiveProperty(
       if (before.status === "archived") {
         throw new AppError("INVALID_TRANSITION", "This property is already archived.");
       }
-      if (await propertyHasActiveStays(tx, propertyId)) {
+      if (await propertyHasActiveStays(tx, propertyId, (deps.clock ?? systemClock).now())) {
         throw new AppError(
           "HAS_ACTIVE_STAYS",
           "A bed in this property has a resident or a hold. End those first.",

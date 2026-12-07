@@ -54,6 +54,15 @@ import { setVerificationStatus } from "@/server/residents/verification";
 import { inviteResident, type ResidentInvitationMail } from "@/server/residents/invite";
 import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
 // --- end track A ---
+// feature 4 (allocation)
+import {
+  assignBed,
+  cancelAllocation,
+  checkIn,
+  holdBed,
+  transferResident,
+} from "@/server/allocation";
+// --- end feature 4 (allocation) ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
@@ -731,6 +740,73 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     expected: "NOT_FOUND",
   },
   // --- end track A ---
+  // feature 4 (allocation)
+  holdBedAction: {
+    // Org B's resident and bed are unknown to org A's owner.
+    foreignIds: (w) =>
+      holdBed(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, bedId: w.b.bedId, startDate: "2099-01-01" },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  assignBedAction: {
+    foreignIds: (w) =>
+      assignBed(
+        w.a.ownerCtx,
+        {
+          residentId: w.b.residentId,
+          bedId: w.b.bedId,
+          startDate: "2099-01-01",
+          monthlyRatePaise: 1000,
+          depositPaise: 1000,
+          billingCycle: "monthly",
+          idempotencyKey: `sweep-${run}-assign`,
+        },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  cancelAllocationAction: {
+    // A real stay of org B: org A's owner can't see it.
+    foreignIds: async (w) =>
+      cancelAllocation(
+        w.a.ownerCtx,
+        { stayId: await foreignStayOf(w.b), reason: "Sweep" },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  checkInAction: {
+    foreignIds: async (w) =>
+      checkIn(
+        w.a.ownerCtx,
+        {
+          stayId: await foreignStayOf(w.b),
+          rulesAck: true,
+          keysIssued: true,
+          idempotencyKey: `sweep-${run}-checkin`,
+        },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  transferResidentAction: {
+    foreignIds: async (w) =>
+      transferResident(
+        w.a.ownerCtx,
+        {
+          stayId: await foreignStayOf(w.b),
+          toBedId: w.b.bedId,
+          reason: "Sweep",
+          idempotencyKey: `sweep-${run}-transfer`,
+        },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  // --- end feature 4 (allocation) ---
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -880,6 +956,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         ownerSessionId: await newSession(b.ownerId),
       },
     };
+    // feature 4 (allocation): an expected arrival in org B, the target of the stay actions
+    await foreignStayOf(world.b);
   });
 
   // AC15: the list below is complete, so a new action can't skip the sweep.
@@ -1621,6 +1699,82 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   // --- end track A ---
+  // feature 4 (allocation)
+  {
+    action: "stay.held",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await holdBed(
+        f.owner,
+        { residentId: f.residentId, bedId: f.bedIds[0]!, startDate: "2099-01-01", hours: 2 },
+        allocationDeps,
+      );
+      return [ownerRow(f.org, "stay", stayId)];
+    },
+  },
+  {
+    action: "stay.assigned",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      return [ownerRow(f.org, "stay", stayId)];
+    },
+  },
+  {
+    action: "stay.cancelled",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      request.id = nextRequestId();
+      await cancelAllocation(f.owner, { stayId, reason: "No-show" }, allocationDeps);
+      return [{ ...ownerRow(f.org, "stay", stayId), reason: "No-show" }];
+    },
+  },
+  {
+    action: "stay.checked_in",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      request.id = nextRequestId();
+      await checkIn(
+        f.owner,
+        { stayId, rulesAck: true, keysIssued: false, idempotencyKey: `audit-${run}-${next()}` },
+        allocationDeps,
+      );
+      return [ownerRow(f.org, "stay", stayId)];
+    },
+  },
+  {
+    action: "stay.transferred",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      await checkIn(
+        f.owner,
+        {
+          stayId,
+          rulesAck: true,
+          keysIssued: true,
+          arrivalDate: "2026-01-01",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      request.id = nextRequestId();
+      const moved = await transferResident(
+        f.owner,
+        {
+          stayId,
+          toBedId: f.bedIds[1]!,
+          reason: "Quieter room",
+          idempotencyKey: `audit-${run}-${next()}`,
+        },
+        allocationDeps,
+      );
+      return [{ ...ownerRow(f.org, "stay", moved.stayId), reason: "Quieter room" }];
+    },
+  },
+  // --- end feature 4 (allocation) ---
 ];
 
 /** Organisations for the audit cases (one each, so rows can't mix). */
@@ -1763,6 +1917,69 @@ async function platformChange(
     },
   ];
 }
+
+// feature 4 (allocation)
+const allocationDeps = { database };
+
+/** An organisation with a property of two ready beds and a resident; a fresh request id. */
+async function allocationFixture() {
+  const org = await auditOrg();
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+  const { roomTypeId } = await upsertRoomType(
+    owner,
+    { propertyId, name: "Dorm", capacity: 2 },
+    inventoryDeps,
+  );
+  const { bedIds } = await createRoom(
+    owner,
+    { propertyId, number: "A1", roomTypeId },
+    inventoryDeps,
+  );
+  const { residentId } = await createResident(
+    owner,
+    { fullName: "Audit Stay", phone: `9${String(next()).padStart(9, "6")}` },
+    residentDeps,
+  );
+  request.id = nextRequestId();
+  return { org, owner, propertyId, bedIds, residentId };
+}
+
+/** A valid `assignBed` input for the fixture's first bed and resident. */
+function assignInput(f: Awaited<ReturnType<typeof allocationFixture>>) {
+  return {
+    residentId: f.residentId,
+    bedId: f.bedIds[0]!,
+    startDate: "2099-01-01",
+    monthlyRatePaise: 900_000,
+    depositPaise: 1_800_000,
+    billingCycle: "monthly" as const,
+    idempotencyKey: `audit-${run}-${next()}`,
+  };
+}
+
+/** An expected arrival in org B (its first resident on its bed), made once: the sweep's target. */
+let foreignStayId: string | undefined;
+async function foreignStayOf(b: World["b"]): Promise<string> {
+  if (foreignStayId) return foreignStayId;
+  const owner = await ctxOf(b.ownerId, b.slug);
+  const { stayId } = await assignBed(
+    owner,
+    {
+      residentId: b.residentId,
+      bedId: b.bedId,
+      startDate: "2099-01-01",
+      monthlyRatePaise: 1000,
+      depositPaise: 1000,
+      billingCycle: "monthly",
+      idempotencyKey: `sweep-${run}-foreign`,
+    },
+    allocationDeps,
+  );
+  foreignStayId = stayId;
+  return stayId;
+}
+// --- end feature 4 (allocation) ---
 
 const nextRequestId = () => `req-sweep-${run}-${next()}`;
 

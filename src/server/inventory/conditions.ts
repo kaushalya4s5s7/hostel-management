@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { BED_CONDITIONS } from "@/lib/bed-state";
+import { systemClock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { beds, properties } from "../db/schema";
@@ -52,7 +53,10 @@ export async function setBedCondition(
       if (bed.condition === input.condition) {
         return { bedId: bed.id, condition: bed.condition, changed: false };
       }
-      if (input.condition === "blocked" && (await staysByBed(tx, [bed.id])).has(bed.id)) {
+      if (
+        input.condition === "blocked" &&
+        (await staysByBed(tx, [bed.id], (deps.clock ?? systemClock).now())).has(bed.id)
+      ) {
         throw new AppError(
           "BED_OCCUPIED",
           "This bed has a resident or a hold, so it can't be blocked.",

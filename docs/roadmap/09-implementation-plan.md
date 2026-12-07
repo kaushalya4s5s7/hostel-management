@@ -130,7 +130,7 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `DB_POOL_MAX` | `3` | Connections per compute instance (doc 02 §2.5) | 0 |
 | `DB_STATEMENT_TIMEOUT_MS` | `10000` | Statement timeout; client abandons a hung query 1 s later, freeing the pool slot (doc 06 §6.3) | 0 |
 | `MAIL_MAX_PER_SECOND` | `10` | Outbox email dispatch rate (doc 02 §2.7) | 11 |
-| `HOLD_HOURS` | `48` | Default bed-hold expiry, per-property override (doc 02 §2.8) | 4 |
+| ~~`HOLD_HOURS`~~ | — | No environment variable: the default bed-hold expiry is the per-property `hold_hours` policy (default 48, feature 2, doc 02 §2.8), overridable per hold (1–720 h) (allocation-and-check-in) | 4 |
 | `EXPORT_MAX_ROWS` | `250000` | Export cap (doc 02 §2.9) | 10 |
 | `IMPORT_MAX_ROWS` / `IMPORT_CHUNK_SIZE` | `25000` / `1000` | Import cap / rows per commit transaction (doc 02 §2.9) | 12 |
 | `PAGE_SIZE` / `MAX_PAGE_SIZE` | `20` / `100` | List pagination | 0 |

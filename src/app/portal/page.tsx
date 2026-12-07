@@ -3,6 +3,9 @@ import { House } from "lucide-react";
 import Link from "next/link";
 import { AppError } from "@/server/errors";
 import { getPortalCtx } from "@/server/identity";
+import { formatPaise } from "@/lib/money";
+import { BILLING_CYCLE_LABELS, formatDay } from "@/lib/stays";
+import { ownStay } from "@/server/allocation";
 import { getOwnResident, ownResidentId } from "@/server/residents";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,8 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * The resident portal's home. A placeholder until resident onboarding (feature 3) gives the
- * resident a stay: then their room, dues and requests appear here.
+ * The resident portal's home: the resident's own expected arrival or bed (FR-15 room details),
+ * and a placeholder until they have one. Dues and requests join it with later features.
  */
 export default async function PortalHomePage() {
   const ctx = await getPortalCtx();
@@ -22,6 +25,7 @@ export default async function PortalHomePage() {
       throw error;
     },
   );
+  const stay = resident ? await ownStay(ctx, { residentId: resident.id }) : null;
   return (
     <>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">Home</h1>
@@ -39,16 +43,40 @@ export default async function PortalHomePage() {
           </Link>
         </div>
       ) : null}
-      <div className="mt-6 flex gap-4 rounded-lg border border-dashed bg-card p-5">
-        <House aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
-        <div>
-          <p className="font-medium">Your hostel will appear here.</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Once {ctx.orgName} adds you to a bed, you will see your room, your dues and your
-            requests on this page.
-          </p>
+      {stay ? (
+        <section
+          aria-labelledby="your-bed"
+          className="mt-6 flex gap-4 rounded-lg border bg-card p-5"
+        >
+          <House aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
+          <div>
+            <h2 id="your-bed" className="font-medium">
+              {stay.phase === "expected"
+                ? `Your bed from ${formatDay(stay.startDate)}`
+                : "Your bed"}
+            </h2>
+            <p className="mt-1 text-sm">
+              {stay.propertyName}, room {stay.roomNumber}, bed {stay.bedCode}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {stay.phase === "checked_in" ? `Since ${formatDay(stay.startDate)}. ` : ""}
+              {formatPaise(stay.monthlyRatePaise)} a month,{" "}
+              {BILLING_CYCLE_LABELS[stay.billingCycle].toLowerCase()} billing.
+            </p>
+          </div>
+        </section>
+      ) : (
+        <div className="mt-6 flex gap-4 rounded-lg border border-dashed bg-card p-5">
+          <House aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
+          <div>
+            <p className="font-medium">Your hostel will appear here.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Once {ctx.orgName} adds you to a bed, you will see your room, your dues and your
+              requests on this page.
+            </p>
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

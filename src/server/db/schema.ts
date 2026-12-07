@@ -4,6 +4,7 @@ import {
   bigserial,
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -932,5 +933,112 @@ export const supportAccessGrants = pgTable(
       .on(table.orgId, table.operatorUserId)
       .where(sql`${table.revokedAt} is null`),
     index("support_access_grants_operator_idx").on(table.operatorUserId),
+  ],
+);
+
+/* ===== feature 4 (allocation): stays (appended; see docs/plans/PARALLEL.md) ===== */
+
+export const STAY_KIND_VALUES = ["hold", "stay"] as const;
+export const STAY_STATUS_VALUES = ["active", "ended", "cancelled", "expired"] as const;
+export const BILLING_CYCLE_VALUES = ["monthly", "quarterly", "semester", "annual"] as const;
+
+/**
+ * A Postgres `daterange`, kept as its text form (`[2026-12-10,)`; the upper bound is exclusive
+ * and an open end means "until further notice"). Calendar dates in the property's time zone.
+ */
+const dateRange = (name: string) =>
+  customType<{ data: string; driverData: string }>({ dataType: () => "daterange" })(name);
+
+/**
+ * Holds, expected arrivals and occupancy (doc 04 §4.2.4, ADR-007). `kind = 'hold'` reserves a
+ * bed until `hold_expires_at`; `kind = 'stay'` with `checked_in_at` null is an expected arrival;
+ * with it set, occupancy. Rows are never deleted. The two exclusion constraints (a bed has at
+ * most one active row for overlapping dates; a resident at most one active stay), the composite
+ * foreign key to the bed's property, and RLS (`tenant_isolation`) live in the custom migration
+ * `allocation_stays_constraints`: Drizzle can't express them.
+ */
+export const stays = pgTable(
+  "stays",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    residentId: uuid("resident_id").notNull(),
+    bedId: uuid("bed_id").notNull(),
+    kind: text("kind", { enum: STAY_KIND_VALUES }).notNull(),
+    status: text("status", { enum: STAY_STATUS_VALUES }).notNull().default("active"),
+    // `[start, end)`; end is null while the stay or hold is open-ended.
+    period: dateRange("period").notNull(),
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+    // The agreed terms, a snapshot (P34); a hold has none.
+    monthlyRatePaise: bigint("monthly_rate_paise", { mode: "number" }),
+    depositPaise: bigint("deposit_paise", { mode: "number" }),
+    billingCycle: text("billing_cycle", { enum: BILLING_CYCLE_VALUES }),
+    // What billing (feature 5) reads: the arrival date, set at check-in and never changed.
+    billingStart: date("billing_start", { mode: "string" }),
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    rulesAckAt: timestamp("rules_ack_at", { withTimezone: true }),
+    keysIssued: boolean("keys_issued"),
+    backdated: boolean("backdated").notNull().default(false),
+    // A transfer's new stay points at the stay it continues; an assignment or transfer at the
+    // hold it consumed.
+    previousStayId: uuid("previous_stay_id").references((): AnyPgColumn => stays.id),
+    fromHoldId: uuid("from_hold_id").references((): AnyPgColumn => stays.id),
+    transferReason: text("transfer_reason"),
+    cancelReason: text("cancel_reason"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by").references(() => user.id),
+    // Retries of assign / transfer and of check-in return the first result (ADR-008).
+    idempotencyKey: text("idempotency_key"),
+    checkInKey: text("check_in_key"),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "stays_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "stays_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    uniqueIndex("stays_org_idempotency_key")
+      .on(table.orgId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    uniqueIndex("stays_org_check_in_key")
+      .on(table.orgId, table.checkInKey)
+      .where(sql`${table.checkInKey} is not null`),
+    index("stays_org_bed_idx").on(table.orgId, table.bedId),
+    index("stays_org_property_status_kind_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.status,
+      table.kind,
+    ),
+    index("stays_org_resident_idx").on(table.orgId, table.residentId),
+    check("stays_kind_valid", oneOf(table.kind, STAY_KIND_VALUES)),
+    check("stays_status_valid", oneOf(table.status, STAY_STATUS_VALUES)),
+    check(
+      "stays_billing_cycle_valid",
+      sql`${table.billingCycle} is null or ${oneOf(table.billingCycle, BILLING_CYCLE_VALUES)}`,
+    ),
+    check(
+      "stays_hold_has_expiry",
+      sql`${table.kind} <> 'hold' or ${table.holdExpiresAt} is not null`,
+    ),
+    check(
+      "stays_amounts_valid",
+      sql`(${table.monthlyRatePaise} is null or ${table.monthlyRatePaise} >= 0) and (${table.depositPaise} is null or ${table.depositPaise} >= 0)`,
+    ),
+    check(
+      "stays_stay_has_terms",
+      sql`${table.kind} <> 'stay' or (${table.monthlyRatePaise} is not null and ${table.depositPaise} is not null and ${table.billingCycle} is not null)`,
+    ),
   ],
 );
