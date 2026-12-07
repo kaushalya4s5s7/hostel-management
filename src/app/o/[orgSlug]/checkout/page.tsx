@@ -13,7 +13,14 @@ import { formatInstant } from "@/lib/dates";
 import { formatDay } from "@/lib/stays";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
-import { checkoutTiles, listNotices } from "@/server/settlement";
+import {
+  checkoutTiles,
+  listNotices,
+  listSettlements,
+  waitingForApproval,
+} from "@/server/settlement";
+import { SETTLEMENT_STATUSES, SETTLEMENT_STATUS_LABELS } from "@/lib/settlement";
+import { formatPaise } from "@/lib/money";
 import { orNotFound } from "../properties/page-guard";
 
 async function sectionCtx(orgSlug: string) {
@@ -36,7 +43,7 @@ const SELECT_CLASS =
 
 type SearchParams = Record<string, string | string[] | undefined>;
 const text = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
-const FILTER_KEYS = ["property", "status", "resident"];
+const FILTER_KEYS = ["property", "status", "resident", "settlementStatus"];
 
 function pageHref(base: string, params: SearchParams, page: number): string {
   const next = new URLSearchParams();
@@ -65,8 +72,18 @@ export default async function CheckoutPage({
   const statusValue = text(query.status);
   const status =
     statusValue === "all" ? "all" : NOTICE_STATUSES.find((value) => value === statusValue);
-  const [tiles, list] = await Promise.all([
+  const settlementStatus = SETTLEMENT_STATUSES.find(
+    (value) => value === text(query.settlementStatus),
+  );
+  const [tiles, waiting, settlementList, list] = await Promise.all([
     orNotFound(checkoutTiles(ctx)),
+    orNotFound(waitingForApproval(ctx)),
+    orNotFound(
+      listSettlements(ctx, {
+        propertyId: properties.find((p) => p.id === text(query.property))?.id,
+        status: settlementStatus,
+      }),
+    ),
     orNotFound(
       listNotices(ctx, {
         propertyId: properties.find((p) => p.id === text(query.property))?.id,
@@ -90,6 +107,7 @@ export default async function CheckoutPage({
       <section aria-label="Overview" className="grid gap-4 sm:grid-cols-3">
         <StatTile label="Active notices" value={tiles.activeNotices} />
         <StatTile label="Exits due in 7 days" value={tiles.exitsDue} />
+        <StatTile label="Waiting for approval" value={waiting} />
       </section>
 
       <section aria-labelledby="notices">
@@ -221,6 +239,73 @@ export default async function CheckoutPage({
             ) : null}
           </nav>
         ) : null}
+      </section>
+
+      <section aria-labelledby="settlements">
+        <h2 id="settlements" className="font-heading text-xl font-semibold">
+          Settlements
+        </h2>
+        <form method="get" className="mt-4 flex flex-wrap items-end gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="settlementStatus">Status</Label>
+            <select
+              id="settlementStatus"
+              name="settlementStatus"
+              defaultValue={text(query.settlementStatus)}
+              className={SELECT_CLASS}
+            >
+              <option value="">All except cancelled</option>
+              {SETTLEMENT_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {SETTLEMENT_STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className={buttonVariants({ variant: "secondary" })}>
+            Apply
+          </button>
+        </form>
+        {settlementList.settlements.length === 0 ? (
+          <EmptyState title="No settlements yet" className="mt-6">
+            Prepare a settlement from a resident&apos;s checkout page once they have given notice.
+          </EmptyState>
+        ) : (
+          <div className={`${tableClasses.panel} mt-6`}>
+            <table className={tableClasses.table}>
+              <thead className={tableClasses.head}>
+                <tr>
+                  {["Resident", "Property", "Status", "Refundable"].map((heading) => (
+                    <th key={heading} scope="col" className={tableClasses.th}>
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {settlementList.settlements.map((row) => (
+                  <tr key={row.id} className={tableClasses.row}>
+                    <td className={tableClasses.cell}>
+                      <Link
+                        href={`/o/${ctx.orgSlug}/checkout/${row.stayId}`}
+                        className={LINK_CLASS}
+                      >
+                        {row.residentName}
+                      </Link>
+                    </td>
+                    <td className={tableClasses.cell}>{row.propertyName}</td>
+                    <td className={tableClasses.cell}>
+                      <Badge variant="secondary">{SETTLEMENT_STATUS_LABELS[row.status]}</Badge>
+                    </td>
+                    <td className={tableClasses.cell}>
+                      {row.refundablePaise === null ? "—" : formatPaise(row.refundablePaise)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

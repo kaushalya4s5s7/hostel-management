@@ -120,6 +120,13 @@ export const AUDIT_ACTIONS = {
   "notice.submitted": "Notice given",
   "notice.withdrawn": "Notice withdrawn",
   "stay.exited": "Resident moved out",
+  "settlement.prepared": "Settlement prepared",
+  "settlement.evidence_added": "Settlement evidence added",
+  "settlement.submitted": "Settlement submitted for approval",
+  "settlement.disputed": "Settlement disputed",
+  "settlement.returned": "Settlement returned",
+  "settlement.approved": "Settlement approved",
+  "refund.recorded": "Refund recorded",
   // bulk-import
   "import_batch.created": "Import started",
   "import_batch.mapped": "Import columns mapped",

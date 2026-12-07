@@ -110,9 +110,9 @@ Double-entry postings (debit +, credit −):
 | Deposit charge | receivable +D; deposit_liability −D |
 | Payment received | cash_clearing +P; receivable −P |
 | Provider fee (on settlement) | provider_fees +F; cash_clearing −F |
-| Deduction at checkout | deposit_liability +Q; revenue_deductions −Q |
+| Deduction at checkout (posted at approval, with the dues offset: one `settlement` transaction) | deposit_liability +Q; revenue_deductions −Q |
 | Dues offset from deposit | deposit_liability +O; receivable −O |
-| Refund paid | deposit_liability +R; cash_clearing −R |
+| Refund paid (its own `refund` transaction, after approval) | deposit_liability +(H − Q − O); receivable +C; cash_clearing −R |
 | Opening balance (import) | receivable +B; revenue_rent −B (memo = provenance) |
 
 Derived: dues = Σ receivable; deposit held = −Σ deposit_liability. **Invariant:** a
@@ -316,16 +316,24 @@ succeeded (F8.3). A settlement matched by an accountant is also a provider confi
 ### Checkout and settlement (F10)
 ```
 notice: INSERT notices(submitted_at=now, computed_exit_date = submitted_at + notice_days (property policy), original snapshot)
-prepare: settlement(draft) → inspection + deductions → refundable = deposit_held − deductions − dues_offset (≥ 0)
-submit → pending_approval; approve: approver ≠ preparer when refundable ≥ threshold (A6), else may be the same
-BEGIN (refund)
+prepare: settlement(draft) → inspection + deductions; figures are live from the ledger:
+         H = −Σ deposit_liability, D = Σ receivable, Q = Σ deductions, O = min(max(D,0), H − Q),
+         C = max(−D,0), R = H − Q − O + C (≥ 0)
+exit: confirm physical exit → stay.status='ended', period end = exit date → bed.condition='cleaning'
+      (final billing: credits for days billed after the exit, invoice for the days never billed)
+submit (only after the exit, D4) → pending_approval; approve: approver ≠ submitter when R ≥ threshold (A6)
+BEGIN (approve; lock resident, then settlement)
+  recompute H, D, Q, O, C, R; R ≠ what the approver saw → 409 SETTLEMENT_CHANGED
+  store the figures (set once); ONE `settlement` ledger transaction (D8): deductions
+  (deposit_liability +Q / revenue_deductions −Q) and the dues offset (deposit_liability +O /
+  receivable −O); status approved, or closed when R = 0
+COMMIT
+BEGIN (refund, ticket 05; lock resident, then settlement)
   SELECT settlement … FOR UPDATE (must be approved)
-  INSERT refunds(settlement_id UNIQUE, amount ≤ refundable)  ── duplicate → 409 ALREADY_REFUNDED
-  ledger transactions: deductions (deposit_liability + / revenue_deductions −), dues offset
-  (deposit_liability + / receivable −), refund (deposit_liability + / cash_clearing −);
+  INSERT refunds(settlement_id UNIQUE, amount = R)  ── duplicate → 409 ALREADY_REFUNDED
+  ONE `refund` ledger transaction: deposit_liability +(H − Q − O), receivable +C, cash_clearing −R;
   deposit_liability balance ≤ 0 checked before commit
 COMMIT
-exit: confirm physical exit → stay.status='ended', period end = exit date → bed.condition='cleaning'
 ```
 
 ### File upload (F4.2, F11.1, F12.1)

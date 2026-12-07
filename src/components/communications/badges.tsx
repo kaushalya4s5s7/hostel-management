@@ -1,4 +1,4 @@
-import { Mail, ShieldAlert, Wrench, Megaphone, Wallet } from "lucide-react";
+import { DoorOpen, Mail, ShieldAlert, Wrench, Megaphone, Wallet } from "lucide-react";
 import { NOTIFICATION_KIND_LABELS, type NotificationKind } from "@/lib/notifications";
 import { Badge } from "@/components/ui/badge";
 
@@ -9,6 +9,7 @@ const KIND_ICON = {
   dues_reminder: Mail,
   // payments
   payment: Wallet,
+  checkout_update: DoorOpen,
 } as const;
 
 /** What a notification is, as an icon and a text label (never colour alone). */

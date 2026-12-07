@@ -1,11 +1,11 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { propertyDate } from "@/lib/dates";
 import { systemClock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
-import { beds, notices, properties, residents, rooms, stays } from "../db/schema";
+import { beds, notices, properties, residents, rooms, settlements, stays } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
@@ -348,9 +348,25 @@ export async function withdrawNotice(
         throw forbidden();
       }
 
-      // A draft or returned settlement of the stay is cancelled here, and a submitted one
-      // refuses the withdrawal (`INVALID_TRANSITION`): ticket 03 adds the settlement table and
-      // that rule.
+      // A draft or returned settlement of the stay is cancelled with the notice; a submitted
+      // one (waiting for approval, disputed) refuses the withdrawal.
+      const [draft] = await tx
+        .select()
+        .from(settlements)
+        .where(and(eq(settlements.stayId, notice.stayId), ne(settlements.status, "cancelled")))
+        .for("update");
+      if (draft && draft.status !== "draft" && draft.status !== "returned") {
+        throw new AppError(
+          "INVALID_TRANSITION",
+          "Ask the office to return the settlement first, then withdraw the notice.",
+        );
+      }
+      if (draft) {
+        await tx
+          .update(settlements)
+          .set({ status: "cancelled", updatedAt: now })
+          .where(eq(settlements.id, draft.id));
+      }
       await tx
         .update(notices)
         .set({
@@ -372,7 +388,12 @@ export async function withdrawNotice(
         propertyId: notice.propertyId,
         reason: input.reason,
         before: { status: "active", computedExitDate: notice.computedExitDate },
-        after: { status: "withdrawn", stayId: notice.stayId, residentId: resident.id },
+        after: {
+          status: "withdrawn",
+          stayId: notice.stayId,
+          residentId: resident.id,
+          ...(draft ? { cancelledSettlementId: draft.id } : {}),
+        },
       });
       return { noticeId: notice.id, stayId: notice.stayId, status: "withdrawn" };
     },
