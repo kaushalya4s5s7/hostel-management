@@ -70,6 +70,8 @@ const ERROR_STATUS = {
   AUDIENCE_EMPTY: 409,
   AUDIENCE_TOO_LARGE: 409,
   CANNOT_DISABLE_ESSENTIAL: 409,
+  // subscriptions part 2: an organisation export above ORG_EXPORT_MAX_ROWS
+  TOO_MANY_ROWS: 409,
   INTERNAL: 500,
 } as const;
 

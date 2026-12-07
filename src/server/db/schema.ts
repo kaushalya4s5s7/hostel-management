@@ -68,6 +68,8 @@ export const DOCUMENT_STATUS_VALUES = [
   "uploaded",
   "verified",
   "rejected",
+  // subscriptions part 2: the file was deleted from storage when the organisation was purged
+  "purged",
 ] as const;
 export const DOCUMENT_CONTENT_TYPE_VALUES = [
   "application/pdf",
@@ -793,6 +795,8 @@ export const documents = pgTable(
 /* ===== track B: subscriptions-and-support (appended; see docs/plans/PARALLEL.md) ===== */
 
 export const SUBSCRIPTION_STATUS_VALUES = ["trialing", "active", "read_only", "closed"] as const;
+// subscriptions part 2: what a closed subscription goes back to on reopening
+export const STATUS_BEFORE_CLOSURE_VALUES = ["trialing", "active", "read_only"] as const;
 
 /**
  * The seeded plans (PRD §12; doc 04 §4.2.9, F17.1). Global, like `platform_roles`: no `org_id`,
@@ -836,6 +840,16 @@ export const subscriptions = pgTable(
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    // subscriptions part 2: account closure (F17.2). All four are set together by
+    // `requestClosure` and cleared together by `reopenOrganisation`; `purge_after` is
+    // `closed_at` plus `CLOSURE_RETENTION_DAYS`.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by").references(() => user.id),
+    purgeAfter: timestamp("purge_after", { withTimezone: true }),
+    statusBeforeClosure: text("status_before_closure", { enum: STATUS_BEFORE_CLOSURE_VALUES }),
+    // Set once by the purge (platform console), after the retention window: files deleted,
+    // personal data anonymised (ADR-024).
+    purgedAt: timestamp("purged_at", { withTimezone: true }),
   },
   (table) => [
     unique("subscriptions_org_key").on(table.orgId),
@@ -843,6 +857,23 @@ export const subscriptions = pgTable(
     check(
       "subscriptions_trial_has_end",
       sql`${table.status} <> 'trialing' or ${table.trialEndsAt} is not null`,
+    ),
+    // subscriptions part 2: `closed` if and only if the closure is recorded.
+    check(
+      "subscriptions_closure_matches_status",
+      sql`(${table.status} = 'closed') = (${table.closedAt} is not null and ${table.purgeAfter} is not null and ${table.statusBeforeClosure} is not null)`,
+    ),
+    check(
+      "subscriptions_closure_all_or_none",
+      sql`(${table.closedAt} is null) = (${table.purgeAfter} is null) and (${table.closedAt} is null) = (${table.statusBeforeClosure} is null)`,
+    ),
+    check(
+      "subscriptions_purged_only_when_closed",
+      sql`${table.purgedAt} is null or ${table.status} = 'closed'`,
+    ),
+    check(
+      "subscriptions_status_before_closure_valid",
+      sql`${table.statusBeforeClosure} is null or ${oneOf(table.statusBeforeClosure, STATUS_BEFORE_CLOSURE_VALUES)}`,
     ),
   ],
 );
@@ -1292,7 +1323,7 @@ export const tasks = pgTable(
 export const JOB_STATUS_VALUES = ["queued", "running", "succeeded", "failed", "dead"] as const;
 
 /**
- * The outbox and background work (ADR-010, ADR-B5): a tenant row written in the caller's
+ * The outbox and background work (ADR-010, ADR-023): a tenant row written in the caller's
  * transaction by `enqueue()` and run by the job runner. The payload holds ids only. The type is
  * a format check, not a list, so a feature adds a job type without a migration. RLS (forced)
  * lives in the custom migration `billing_jobs_rls`.
@@ -2079,3 +2110,49 @@ export const notificationPreferences = pgTable(
   ],
 );
 /* ===== end feature 11 (communications) ===== */
+
+/* ===== subscriptions part 2: organisation export (appended; see docs/plans/PARALLEL.md) ===== */
+// subscriptions part 2
+
+export const ORG_EXPORT_STATUS_VALUES = ["running", "ready", "failed", "purged"] as const;
+
+/**
+ * The bookkeeping of an organisation export (F17.2): who asked, how it went, and where the zip
+ * is. `storage_key` is internal (`org/<orgId>/<uuid>`) and never exported. At most one `running`
+ * row per organisation (the partial unique index): a second request returns the first.
+ * `purged` marks an export whose object purge deleted. RLS (`tenant_isolation`) and the grants
+ * live in the custom migration `subs2_org_exports_rls`.
+ */
+export const orgExports = pgTable(
+  "org_exports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    status: text("status", { enum: ORG_EXPORT_STATUS_VALUES }).notNull().default("running"),
+    // A reason code (`timeout`, `storage`, `internal`, `stale`), never a message with data.
+    failureReason: text("failure_reason"),
+    storageKey: text("storage_key"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    sha256: text("sha256"),
+    rowCounts: jsonb("row_counts"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("org_exports_one_running")
+      .on(table.orgId)
+      .where(sql`${table.status} = 'running'`),
+    index("org_exports_org_started_idx").on(table.orgId, table.startedAt.desc(), table.id),
+    check("org_exports_status_valid", oneOf(table.status, ORG_EXPORT_STATUS_VALUES)),
+    check(
+      "org_exports_ready_has_object",
+      sql`${table.status} <> 'ready' or (${table.storageKey} is not null and ${table.sizeBytes} is not null and ${table.sha256} is not null and ${table.readyAt} is not null)`,
+    ),
+  ],
+);
+/* ===== end subscriptions part 2 ===== */

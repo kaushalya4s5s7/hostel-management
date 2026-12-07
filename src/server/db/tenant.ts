@@ -22,6 +22,13 @@ const USER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 const NESTED = "withTenant/withUser cannot be nested: one transaction serves one organisation";
 
+/** Optional transaction settings (the organisation export reads one consistent snapshot). */
+export interface TenantOptions {
+  /** `read only`: the transaction can't write, and never blocks a writer. */
+  readOnly?: boolean;
+  isolation?: "read committed" | "repeatable read" | "serializable";
+}
+
 /**
  * Run `fn` in one transaction scoped to an organisation (ADR-005, layer 2). The first statement
  * sets `app.org_id` transaction-locally, so RLS policies see only that organisation's rows and
@@ -33,12 +40,14 @@ const NESTED = "withTenant/withUser cannot be nested: one transaction serves one
  * work, and a pool-exhaustion deadlock under load. Both are refused: in-process by an
  * AsyncLocalStorage marker, and in the database by the statement that sets the organisation
  * (which also refuses while a user is set by withUser). One request, one organisation.
- * `database` is for tests; pass a pool, never a transaction.
+ * `database` is for tests; pass a pool, never a transaction. `options` sets read-only mode
+ * and the isolation level, which the database applies before the first statement.
  */
 export async function withTenant<T>(
   scope: TenantScope,
   fn: (tx: Transaction) => Promise<T>,
   database: Database = db(),
+  options: TenantOptions = {},
 ): Promise<T> {
   if (!UUID.test(scope.orgId)) throw new Error("withTenant: invalid organisation id");
   if (activeScope.getStore() !== undefined) throw new Error(NESTED);
@@ -51,7 +60,14 @@ export async function withTenant<T>(
     );
     if (rows[0]?.org !== scope.orgId) throw new Error(NESTED);
     return activeScope.run(`org:${scope.orgId}`, () => fn(tx));
-  });
+  }, transactionConfig(options));
+}
+
+function transactionConfig(options: TenantOptions) {
+  return {
+    ...(options.readOnly ? { accessMode: "read only" as const } : {}),
+    ...(options.isolation ? { isolationLevel: options.isolation } : {}),
+  };
 }
 
 /**

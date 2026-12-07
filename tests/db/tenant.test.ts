@@ -179,3 +179,56 @@ describe("withTenant + RLS", () => {
     ).rejects.toThrow(/cannot be nested/);
   });
 });
+
+// subscriptions part 2: the options the organisation export reads its snapshot with.
+describe("withTenant options", () => {
+  it("runs read only at repeatable read, so a write is refused and the snapshot is stable", async () => {
+    const seen = await withTenant(
+      { orgId: orgA },
+      async (tx) => {
+        const { rows } = await tx.execute<{ level: string; ro: string }>(
+          sql`select current_setting('transaction_isolation') as level,
+                     current_setting('transaction_read_only') as ro`,
+        );
+        const before = await auditRows(tx);
+        // A concurrent commit on another connection must stay invisible to this snapshot.
+        const other = new Pool({ connectionString: appDatabaseUrl(), max: 1 });
+        try {
+          // A plain client, outside the tenant call tree: the org is set for its session.
+          await other.query("select set_config('app.org_id', $1, false)", [orgA]);
+          await other.query(
+            `insert into audit_log (org_id, action, entity_type, entity_id)
+             values ($1, 'concurrent.write', 'test', 'concurrent')`,
+            [orgA],
+          );
+        } finally {
+          await other.end();
+        }
+        const after = await auditRows(tx);
+        return { settings: rows[0], same: before.length === after.length };
+      },
+      database,
+      { readOnly: true, isolation: "repeatable read" },
+    );
+    expect(seen.settings).toEqual({ level: "repeatable read", ro: "on" });
+    expect(seen.same).toBe(true);
+    await expect(
+      withTenant({ orgId: orgA }, (tx) => insertAudit(tx, orgA, "refused"), database, {
+        readOnly: true,
+      }),
+    ).rejects.toMatchObject({ cause: { code: "25006" } });
+  });
+
+  it("defaults to a normal read committed transaction", async () => {
+    const { rows } = await withTenant(
+      { orgId: orgA },
+      (tx) =>
+        tx.execute<{ level: string; ro: string }>(
+          sql`select current_setting('transaction_isolation') as level,
+                     current_setting('transaction_read_only') as ro`,
+        ),
+      database,
+    );
+    expect(rows[0]).toEqual({ level: "read committed", ro: "off" });
+  });
+});

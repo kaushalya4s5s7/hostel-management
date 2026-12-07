@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { ORG_ROLES, type OrgRole } from "@/lib/roles";
 import type { Database } from "../db/client";
-import { memberships, organizations, session } from "../db/schema";
+import { memberships, organizations, session, subscriptions } from "../db/schema";
 import { withUser } from "../db/tenant";
 import { AppError } from "../errors";
 
@@ -14,6 +14,8 @@ export interface UserMembership {
   orgName: string;
   isDemo: boolean;
   role: OrgRole;
+  /** The organisation is closed (subscriptions part 2): only its owners can still enter it. */
+  orgClosed?: boolean;
 }
 
 /**
@@ -35,9 +37,11 @@ export async function userMemberships(
           orgName: organizations.name,
           isDemo: organizations.isDemo,
           role: memberships.role,
+          orgClosed: sql<boolean>`coalesce(${subscriptions.status} = 'closed', false)`,
         })
         .from(memberships)
         .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+        .leftJoin(subscriptions, eq(subscriptions.orgId, memberships.orgId))
         .where(and(eq(memberships.userId, userId), eq(memberships.status, "active"))),
     database,
   );
@@ -73,8 +77,12 @@ export async function highestRolePerOrg(
  * picker (several organisations, or none).
  */
 export function landingPath(list: readonly UserMembership[]): string {
-  const staffOrgs = new Set(list.filter((m) => m.role !== "resident").map((m) => m.orgSlug));
-  if (staffOrgs.size === 1) return `/o/${[...staffOrgs][0]}`;
+  const staff = list.filter((m) => m.role !== "resident");
+  const staffOrgs = new Set(staff.map((m) => m.orgSlug));
+  // A closed organisation admits only its owners: to anyone else the picker says "Closed".
+  if (staffOrgs.size === 1 && staff.some((m) => !m.orgClosed || m.role === "owner")) {
+    return `/o/${[...staffOrgs][0]}`;
+  }
   if (staffOrgs.size === 0 && list.some((m) => m.role === "resident")) return "/portal";
   return "/orgs";
 }

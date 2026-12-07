@@ -1,0 +1,396 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { recordAudit } from "@/server/audit/record";
+import {
+  addStayCharge,
+  createAdjustment,
+  setBillingSettings,
+  upsertChargeTemplate,
+} from "@/server/billing";
+import { publishAnnouncement } from "@/server/communications/announcements";
+import { sendAnnouncementEmails } from "@/server/communications/deliveries";
+import { setNotificationPreference } from "@/server/communications/preferences";
+import * as schema from "@/server/db/schema";
+import { withTenant } from "@/server/db/tenant";
+import { billDeps, clockOn, runCycle } from "./billing";
+import { commsDeps } from "./communications";
+import { database, newOrg, newStaff, next, setSubscription, type Org } from "./inventory";
+
+/**
+ * A full organisation for the export and purge tests (subscriptions part 2): a row in every
+ * registered table, with letter-only canary values in every personal column (R51), so a test
+ * can search the whole database for them. Rows go in through `app_rw` and RLS, like the app's
+ * own writes. Storage objects are created by the test (it owns the storage backend).
+ */
+
+/** Letters only (R51: a digit or hyphen could collide with ids and dates). */
+export function letters(length = 10): string {
+  return Array.from(randomBytes(length), (byte) => String.fromCharCode(97 + (byte % 26))).join("");
+}
+
+export interface Canaries {
+  /** The shared stem every text canary starts with. */
+  stem: string;
+  /** Digits only, valid E.164: a phone number can't hold letters. */
+  phone: string;
+  emergencyPhone: string;
+  /** Every text canary, for scanning. */
+  words: string[];
+}
+
+/** Values of columns that are never exported (keys, hashes); not personal, so not canaries. */
+export interface OmittedValues {
+  idempotencyKey: string;
+  checkInKey: string;
+  tokenHash: string;
+}
+
+export interface OrgData {
+  org: Org;
+  canaries: Canaries;
+  omitted: OmittedValues;
+  propertyId: string;
+  residentId: string;
+  ticketId: string;
+  documentId: string;
+  documentKey: string;
+  invitationEmail: string;
+  staff: { userId: string; membershipId: string };
+  operatorUserId: string;
+}
+
+function digits(length: number): string {
+  return Array.from(randomBytes(length), (byte) => String(byte % 10)).join("");
+}
+
+/**
+ * Seeds `label`'s organisation. `formula` becomes the resident's name when given (AC2's
+ * `=HYPERLINK(...)` cell); otherwise a non-ASCII name.
+ */
+export async function seedOrgData(
+  label: string,
+  options: { formula?: boolean } = {},
+): Promise<OrgData> {
+  const org = await newOrg(label);
+  const stem = letters(12);
+  const omitted: OmittedValues = {
+    idempotencyKey: `idem-${letters(14)}`,
+    checkInKey: `checkin-${letters(14)}`,
+    tokenHash: `hash-${letters(14)}-${randomUUID()}`,
+  };
+  const w = (field: string) => `${stem}${field}`;
+  const canaries: Canaries = {
+    stem,
+    phone: `+9199${digits(8)}`,
+    emergencyPhone: `+9188${digits(8)}`,
+    words: [],
+  };
+  const text = (field: string) => {
+    const value = w(field);
+    canaries.words.push(value);
+    return value;
+  };
+  const staff = await newStaff(org, "warden");
+  const operatorUserId = `operator-${letters(8)}-${next()}`;
+  await database.insert(schema.user).values({
+    id: operatorUserId,
+    name: operatorUserId,
+    email: `${operatorUserId}@operators.example`,
+    emailVerified: true,
+  });
+  const documentKey = `org/${org.orgId}/${randomUUID()}`;
+  const invitationEmail = `${text("invite")}@canary.example`;
+  const residentName = options.formula
+    ? `=HYPERLINK("https://evil.example","${text("resident")}")`
+    : `Zoë Ñandú ${text("resident")}`;
+
+  const ids = await withTenant(
+    org,
+    async (tx) => {
+      const [property] = await tx
+        .insert(schema.properties)
+        .values({
+          orgId: org.orgId,
+          code: `P${next()}`,
+          name: text("propertyname"),
+          address: text("propertyaddress"),
+          mode: "pg",
+        })
+        .returning({ id: schema.properties.id });
+      const propertyId = property!.id;
+      const [block] = await tx
+        .insert(schema.blocks)
+        .values({ orgId: org.orgId, propertyId, name: "North" })
+        .returning({ id: schema.blocks.id });
+      const [floor] = await tx
+        .insert(schema.floors)
+        .values({ orgId: org.orgId, propertyId, label: "Ground", level: 0 })
+        .returning({ id: schema.floors.id });
+      const [roomType] = await tx
+        .insert(schema.roomTypes)
+        .values({ orgId: org.orgId, propertyId, name: "Double", capacity: 2, amenities: ["fan"] })
+        .returning({ id: schema.roomTypes.id });
+      await tx.insert(schema.rateCards).values({
+        orgId: org.orgId,
+        roomTypeId: roomType!.id,
+        monthlyPaise: 650_000,
+        depositPaise: 1_300_000,
+        effectiveFrom: "2026-01-01",
+      });
+      const [room] = await tx
+        .insert(schema.rooms)
+        .values({
+          orgId: org.orgId,
+          propertyId,
+          blockId: block!.id,
+          floorId: floor!.id,
+          roomTypeId: roomType!.id,
+          number: "101",
+        })
+        .returning({ id: schema.rooms.id });
+      const [bed] = await tx
+        .insert(schema.beds)
+        .values({ orgId: org.orgId, propertyId, roomId: room!.id, code: "A" })
+        .returning({ id: schema.beds.id });
+      await tx.insert(schema.membershipProperties).values({
+        orgId: org.orgId,
+        membershipId: staff.membershipId,
+        propertyId,
+      });
+
+      const [resident] = await tx
+        .insert(schema.residents)
+        .values({
+          orgId: org.orgId,
+          fullName: residentName,
+          nameNormalized: w("resident"),
+          email: `${text("email")}@canary.example`,
+          phoneE164: canaries.phone,
+          emergencyName: text("emergencyname"),
+          emergencyPhoneE164: canaries.emergencyPhone,
+          emergencyRelation: text("emergencyrelation"),
+          idDocType: "passport",
+          idDocLast4: "wxyz",
+          preferredPropertyId: propertyId,
+          notes: text("notes"),
+          verificationReason: text("verificationreason"),
+        })
+        .returning({ id: schema.residents.id });
+      canaries.words.push(w("resident"));
+      const residentId = resident!.id;
+      const [document] = await tx
+        .insert(schema.documents)
+        .values({
+          orgId: org.orgId,
+          ownerType: "resident",
+          ownerId: residentId,
+          kind: "id_proof",
+          storageKey: documentKey,
+          fileName: `${text("file")}.pdf`,
+          contentType: "application/pdf",
+          sizeBytes: 1234,
+          status: "uploaded",
+          uploadedBy: org.ownerId,
+          uploadedAt: new Date(),
+        })
+        .returning({ id: schema.documents.id });
+      await tx.insert(schema.stays).values({
+        orgId: org.orgId,
+        propertyId,
+        residentId,
+        bedId: bed!.id,
+        kind: "stay",
+        status: "active",
+        period: "[2026-12-07,)",
+        monthlyRatePaise: 650_000,
+        depositPaise: 1_300_000,
+        billingCycle: "monthly",
+        billingStart: "2026-12-07",
+        checkedInAt: new Date(),
+        transferReason: text("transferreason"),
+        cancelReason: text("cancelreason"),
+        idempotencyKey: omitted.idempotencyKey,
+        checkInKey: omitted.checkInKey,
+        createdBy: org.ownerId,
+      });
+      const [ticket] = await tx
+        .insert(schema.tickets)
+        .values({
+          orgId: org.orgId,
+          propertyId,
+          roomId: room!.id,
+          bedId: bed!.id,
+          residentId,
+          raisedByUserId: org.ownerId,
+          raisedByRole: "owner",
+          category: "plumbing",
+          title: text("tickettitle"),
+          description: text("ticketdescription"),
+          locationNote: text("ticketlocation"),
+          idempotencyKey: randomUUID(),
+        })
+        .returning({ id: schema.tickets.id });
+      await tx.execute(
+        sql`insert into ticket_events (org_id, ticket_id, type, note, actor_user_id, actor_role)
+            values (${org.orgId}, ${ticket!.id}, 'created', ${text("eventnote")}, ${org.ownerId}, 'owner')`,
+      );
+      await tx.insert(schema.tasks).values({
+        orgId: org.orgId,
+        propertyId,
+        title: text("tasktitle"),
+        details: text("taskdetails"),
+        assigneeMembershipId: staff.membershipId,
+        dueOn: "2026-12-20",
+        createdByUserId: org.ownerId,
+        idempotencyKey: randomUUID(),
+      });
+      const [supportCase] = await tx
+        .insert(schema.supportCases)
+        .values({ orgId: org.orgId, subject: text("casesubject"), openedBy: org.ownerId })
+        .returning({ id: schema.supportCases.id });
+      await tx.insert(schema.supportMessages).values({
+        orgId: org.orgId,
+        caseId: supportCase!.id,
+        authorUserId: org.ownerId,
+        authorKind: "customer",
+        body: text("messagebody"),
+      });
+      await tx.insert(schema.supportAccessGrants).values({
+        orgId: org.orgId,
+        operatorUserId,
+        grantedBy: org.ownerId,
+        reason: text("grantreason"),
+        expiresAt: new Date(Date.now() + 3_600_000),
+      });
+      await tx.insert(schema.invitations).values({
+        orgId: org.orgId,
+        email: invitationEmail,
+        role: "warden",
+        tokenHash: omitted.tokenHash,
+        invitedBy: org.ownerId,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+      await recordAudit(tx, {
+        orgId: org.orgId,
+        actor: { userId: org.ownerId, role: "owner" },
+        action: "test.seeded",
+        entity: { type: "organization", id: org.orgId },
+        reason: text("auditreason"),
+      });
+      return { propertyId, residentId, ticketId: ticket!.id, documentId: document!.id };
+    },
+    database,
+  );
+  canaries.words.push(canaries.stem);
+
+  await seedBillingAndCommunications(org, ids, text);
+
+  return {
+    org,
+    canaries,
+    omitted,
+    ...ids,
+    documentKey,
+    invitationEmail,
+    staff: { userId: staff.userId, membershipId: staff.membershipId },
+    operatorUserId,
+  };
+}
+
+/**
+ * Rows in the billing, ledger and communications tables, through the real services (the
+ * resident's stay is already in place). Canaries go only into personal columns of tables the
+ * registry anonymises (`invoice_corrections.reason`, `stay_charges.description`). The retained
+ * tables (invoices, announcements, notifications ...) get no canary of their own; the invoice
+ * snapshot copies the resident's name, which is the recorded limit (KD102).
+ */
+async function seedBillingAndCommunications(
+  org: Org,
+  ids: { propertyId: string; residentId: string },
+  text: (field: string) => string,
+): Promise<void> {
+  const ctx = org.ownerCtx;
+  const deps = billDeps(clockOn("2026-12-07"));
+  await setSubscription(org, { status: "active", currentPeriodEnd: null });
+
+  // billing_settings, charge_templates
+  await setBillingSettings(ctx, { propertyId: ids.propertyId, cycleStartMonth: 4 }, deps);
+  await upsertChargeTemplate(
+    ctx,
+    { propertyId: ids.propertyId, name: "Laundry", kind: "extra", monthlyPaise: 50_000 },
+    deps,
+  );
+
+  // cycle_runs, invoices, invoice_lines, ledger_transactions, ledger_entries, invoice_sequences, jobs
+  await runCycle(org, ctx, ids.propertyId, "2026-12-01", deps.clock);
+  const invoice = await firstId(org, "invoices where kind = 'cycle'");
+  // Above the approval threshold, so the correction stays pending: invoice_corrections.
+  await createAdjustment(
+    ctx,
+    {
+      invoiceId: invoice,
+      lineKind: "rent",
+      amountPaise: 3_000_000,
+      reason: text("correctionreason"),
+      idempotencyKey: randomUUID(),
+    },
+    deps,
+  );
+
+  // stay_charges (added after the cycle, so no invoice line copies its description)
+  const stay = await firstId(org, "stays");
+  await addStayCharge(
+    ctx,
+    {
+      stayId: stay,
+      kind: "extra",
+      description: text("staychargedescription"),
+      monthlyPaise: 20_000,
+      effectiveFrom: "2027-01-01",
+      idempotencyKey: randomUUID(),
+    },
+    deps,
+  );
+
+  // announcements, announcement_properties, notifications, email_deliveries (the warden is the
+  // audience; the address is masked and holds no canary)
+  const published = await publishAnnouncement(
+    ctx,
+    {
+      propertyIds: [ids.propertyId],
+      roles: ["warden"],
+      title: "Water is off",
+      body: "Water is off from 10 to 2.",
+      urgent: false,
+      idempotencyKey: randomUUID(),
+    } as Parameters<typeof publishAnnouncement>[1],
+    commsDeps,
+  );
+  await sendAnnouncementEmails(
+    ctx,
+    { announcementId: published.announcementId },
+    { ...commsDeps, deliver: async () => ({ ok: true, providerMessageId: "seed" }) },
+  );
+
+  // notification_preferences
+  await setNotificationPreference(
+    ctx,
+    { kind: "announcement", channel: "email", enabled: false },
+    commsDeps,
+  );
+}
+
+/** The id of the organisation's first row of `from` (a table and an optional where clause). */
+async function firstId(org: Org, from: string): Promise<string> {
+  return withTenant(
+    org,
+    async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(
+        sql.raw(`select id from ${from} order by id limit 1`),
+      );
+      if (!rows[0]) throw new Error(`seed: no row in ${from}`);
+      return rows[0].id;
+    },
+    database,
+  );
+}

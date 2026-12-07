@@ -47,7 +47,7 @@ export interface JobServices {
  * is queued again at once without counting an attempt (a chunked job), or not before `runAfter`
  * when it gives one (deferred work). A throw rolls the
  * transaction back and counts an attempt. Handlers must be idempotent: delivery is at least
- * once (ADR-B5).
+ * once (ADR-023).
  */
 export type JobHandler = (
   tx: Transaction,

@@ -115,6 +115,10 @@ import {
 } from "@/server/support";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
+// subscriptions part 2
+import { exportDownload, requestOrgExport } from "@/server/export/service";
+import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
+import { purgeOrganisation } from "@/server/platform";
 import { adminDatabaseUrl, appDatabaseUrl } from "../support/database";
 // billing
 import {
@@ -226,6 +230,30 @@ const residentDeps = {
   limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100, MAX_UPLOAD_BYTES: 5_242_880 },
 };
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+// subscriptions part 2: the organisation export. `storage` is wrapped so a test can change the
+// request id between the export's first transaction and the later ones (each audit case then
+// sees the one row it is about).
+const closureDeps = { database, clock, limits: { CLOSURE_RETENTION_DAYS: 30 } };
+const exportRequestIds = { first: "" };
+const exportDeps = {
+  database,
+  clock,
+  logger: silent,
+  limits: {
+    ORG_EXPORT_MAX_ROWS: 500_000,
+    ORG_EXPORT_BUDGET_SECONDS: 40,
+    ORG_EXPORT_MAX_PER_DAY: 1000,
+    ORG_EXPORT_KEEP_DAYS: 7,
+  },
+  storage: {
+    ...storage,
+    writeObject: async (key: string, contentType: string) => {
+      exportRequestIds.first = request.id;
+      request.id = `req-sweep-${run}-export-${next()}`;
+      return storage.writeObject(key, contentType);
+    },
+  },
+};
 
 const residentMails: ResidentInvitationMail[] = [];
 const inviteDeps = {
@@ -505,6 +533,8 @@ interface World {
     // communications
     announcementId: string;
     notificationId: string;
+    // subscriptions part 2
+    exportId: string;
   };
 }
 
@@ -1247,6 +1277,31 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   setPortalNotificationPreferenceAction: {
     noForeignId: "takes a kind, a channel and a flag; the user and organisation are the caller's",
   },
+  // subscriptions part 2
+  requestOrgExportAction: {
+    noForeignId:
+      "takes no id: the organisation is the caller's (getCtx); org B's export is the next test",
+  },
+  requestClosureAction: {
+    noForeignId:
+      "takes the caller's own slug as confirmation: it closes the caller's organisation only (getCtx); another organisation's slug is a 404 before the service runs",
+  },
+  reopenOrganisationAction: {
+    noForeignId: "takes no id: it reopens the caller's own organisation (getCtx)",
+  },
+  // A platform admin names the organisation: one that doesn't exist is NOT_FOUND.
+  purgeOrganisationAction: {
+    foreignIds: () =>
+      purgeOrganisation(
+        PLATFORM_ADMIN,
+        { orgId: MISSING_ORG, confirmSlug: "missing" },
+        {
+          database,
+          storage,
+        },
+      ),
+    expected: "NOT_FOUND",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1395,6 +1450,16 @@ async function snapshotOf(w: World) {
         .from(schema.jobs)
         .where(eq(schema.jobs.orgId, orgId))
         .orderBy(asc(schema.jobs.id)),
+      // subscriptions part 2
+      subscription: await tx
+        .select()
+        .from(schema.subscriptions)
+        .where(eq(schema.subscriptions.orgId, orgId)),
+      orgExports: await tx
+        .select()
+        .from(schema.orgExports)
+        .where(eq(schema.orgExports.orgId, orgId))
+        .orderBy(asc(schema.orgExports.id)),
       audit: (
         await tx.execute<{ n: number }>(
           sql`select count(*)::int as n from audit_log where org_id = ${orgId}`,
@@ -1538,6 +1603,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         database,
       )
     ).rows;
+    // subscriptions part 2: a ready organisation export in org B
+    const { exportId } = await requestOrgExport(bOwner, exportDeps);
     world = {
       a: {
         ...a,
@@ -1569,6 +1636,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         correctionId: waiting.correctionId,
         announcementId: published.announcementId,
         notificationId: notification!.id,
+        exportId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -1620,6 +1688,31 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(await snapshotOf(world)).toEqual(before);
   });
   // --- end track A ---
+
+  // subscriptions part 2: GET /api/org-exports/:id is not a server action either
+  it("GET /api/org-exports/:id (exportDownload) with org B's export is NOT_FOUND, even for org A's owner", async () => {
+    const before = await snapshotOf(world);
+    expect(await codeOf(exportDownload(world.a.ownerCtx, world.b.exportId, exportDeps))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // subscriptions part 2: closing an organisation touches that organisation only
+  it("closing and reopening org C leaves org B byte-for-byte unchanged", async () => {
+    const c = await newOrg("closed-neighbour");
+    const before = await snapshotOf(world);
+    const cOwner = await ctxOf(c.ownerId, c.slug);
+    await requestClosure(cOwner, { confirmSlug: c.slug }, closureDeps);
+    expect(await snapshotOf(world)).toEqual(before);
+    await reopenOrganisation(await ctxOf(c.ownerId, c.slug), closureDeps);
+    expect(await snapshotOf(world)).toEqual(before);
+    // The slug of another organisation never closes the caller's own.
+    expect(await codeOf(requestClosure(cOwner, { confirmSlug: world.b.slug }, closureDeps))).toBe(
+      "VALIDATION_FAILED",
+    );
+    expect(await snapshotOf(world)).toEqual(before);
+  });
 
   // feature 8 (maintenance): GET /api/ticket-photos/:id is not a server action either
   it("GET /api/ticket-photos/:id (authorizeTicketPhotoDownload) with org B's photo is NOT_FOUND", async () => {
@@ -3180,6 +3273,99 @@ const AUDIT_CASES: AuditCase[] = [
       return [ownerRow(org, "notification_preference", org.ownerId)];
     },
   },
+  // subscriptions part 2
+  {
+    action: "org_export.requested",
+    run: async () => {
+      const { org, exportId } = await exportOf();
+      // The export's first transaction ran under the id taken before its storage was opened.
+      request.id = exportRequestIds.first;
+      return [ownerRow(org, "org_export", exportId)];
+    },
+  },
+  {
+    action: "org_export.ready",
+    run: async () => {
+      const { org, exportId } = await exportOf();
+      return [ownerRow(org, "org_export", exportId)];
+    },
+  },
+  {
+    action: "org_export.failed",
+    run: async () => {
+      const { org, exportId, status } = await exportOf({ failing: true });
+      expect(status).toBe("failed");
+      return [ownerRow(org, "org_export", exportId)];
+    },
+  },
+  {
+    action: "org_export.downloaded",
+    run: async () => {
+      const { org, exportId, owner } = await exportOf();
+      request.id = nextRequestId();
+      await exportDownload(owner, exportId, exportDeps);
+      return [ownerRow(org, "org_export", exportId)];
+    },
+  },
+  {
+    action: "org.closed",
+    run: async () => {
+      const org = await auditOrg();
+      await requestClosure(
+        await ctxOf(org.ownerId, org.slug),
+        { confirmSlug: org.slug, reason: "Closing for the audit test" },
+        closureDeps,
+      );
+      return [
+        { ...ownerRow(org, "organization", org.orgId), reason: "Closing for the audit test" },
+      ];
+    },
+  },
+  {
+    action: "org.reopened",
+    run: async () => {
+      const org = await auditOrg();
+      await requestClosure(
+        await ctxOf(org.ownerId, org.slug),
+        { confirmSlug: org.slug },
+        closureDeps,
+      );
+      request.id = nextRequestId();
+      await reopenOrganisation(await ctxOf(org.ownerId, org.slug), closureDeps);
+      return [ownerRow(org, "organization", org.orgId)];
+    },
+  },
+  {
+    action: "org.purged",
+    run: async () => {
+      const org = await auditOrg();
+      const closedAt = fakeClock("2026-01-01T00:00:00Z");
+      await requestClosure(
+        await ctxOf(org.ownerId, org.slug),
+        { confirmSlug: org.slug },
+        { ...closureDeps, clock: closedAt },
+      );
+      request.id = nextRequestId();
+      await purgeOrganisation(
+        {
+          userId: `platform-sweep-${run}`,
+          sessionId: "s",
+          name: "Operator",
+          email: "operator@platform.example",
+          roles: ["platform_admin"],
+        },
+        { orgId: org.orgId, confirmSlug: org.slug },
+        { database, storage, clock: fakeClock("2026-06-01T00:00:00Z") },
+      );
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: `platform-sweep-${run}`, role: "platform_admin" as unknown as Role },
+          entity: { type: "organization", id: org.orgId },
+        },
+      ];
+    },
+  },
 ];
 
 // billing
@@ -3195,6 +3381,34 @@ async function invoicedSite(label: string) {
   const accountant = await newStaff(site.org, "accountant", "all");
   const invoice = (await invoicesOf(site.org, stay.residentId))[0]!;
   return { site, accountant, invoice };
+}
+
+/**
+ * An organisation whose owner has requested an export (`failing`: its storage refuses the
+ * bytes). The request id is the one the later transactions ran under: see `exportDeps`.
+ */
+async function exportOf(options: { failing?: boolean } = {}) {
+  const org = await auditOrg();
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const deps = options.failing
+    ? {
+        ...exportDeps,
+        storage: {
+          ...exportDeps.storage,
+          writeObject: async (key: string, contentType: string) => {
+            const writer = await exportDeps.storage.writeObject(key, contentType);
+            return {
+              ...writer,
+              write: async () => {
+                throw new Error("disk full");
+              },
+            };
+          },
+        },
+      }
+    : exportDeps;
+  const { exportId, status } = await requestOrgExport(owner, deps);
+  return { org, owner, exportId, status };
 }
 
 /** Organisations for the audit cases (one each, so rows can't mix). */

@@ -258,6 +258,8 @@ describe("resolveCtx (AC8)", () => {
         subscriptionStatus: "trialing",
         subscriptionEndsAt: expect.any(Date),
         subscriptionReadOnlyFrom: expect.any(Date),
+        closedAt: null,
+        purgeAfter: null,
         membershipId: ashaInSunrise,
         role: "owner",
         propertyScope: "all",
@@ -330,6 +332,49 @@ describe("resolveCtx (AC8)", () => {
       );
       expect(ignored).toMatchObject({ ctx: { role: "warden", membershipId: multiWarden } });
     }
+  });
+});
+
+// subscriptions part 2 (AC6): a closed organisation admits only its owners, in the same queries.
+describe("resolveCtx in a closed organisation (subscriptions part 2, AC6)", () => {
+  it("admits the owner with the closure dates, hides the organisation from every other member, and keeps the query count", async () => {
+    const owner = await verifiedOwner("closedco");
+    const closedOrg = { orgId: owner.orgId, slug: owner.slug };
+    const wardenUser = `closed-warden-${run}`;
+    await addUser(wardenUser);
+    await addMembership(closedOrg.orgId, wardenUser, "warden");
+    const queriesOf = async (userId: string, slug: string) => {
+      statements.length = 0;
+      const result = await resolveCtx(database, session(userId), slug);
+      return { result, count: statements.length };
+    };
+    const open = await queriesOf(owner.userId, closedOrg.slug);
+    expect((await queriesOf(wardenUser, closedOrg.slug)).result.status).toBe("ok");
+
+    const closedAt = new Date("2026-12-07T10:00:00Z");
+    const purgeAfter = new Date("2027-01-06T10:00:00Z");
+    await withTenant(
+      closedOrg,
+      (tx) =>
+        tx
+          .update(schema.subscriptions)
+          .set({ status: "closed", closedAt, purgeAfter, statusBeforeClosure: "trialing" })
+          .where(eq(schema.subscriptions.orgId, closedOrg.orgId)),
+      database,
+    );
+    const closed = await queriesOf(owner.userId, closedOrg.slug);
+    expect(closed.result).toMatchObject({
+      status: "ok",
+      ctx: { role: "owner", subscriptionStatus: "closed", closedAt, purgeAfter },
+    });
+    expect(closed.count).toBe(open.count);
+    expect(await resolveCtx(database, session(wardenUser), closedOrg.slug)).toEqual({
+      status: "not-found",
+    });
+    // An outsider's answer is the same.
+    expect(await resolveCtx(database, session(bobId), closedOrg.slug)).toEqual({
+      status: "not-found",
+    });
   });
 });
 
@@ -490,6 +535,8 @@ describe("staff and resident contexts (AC16)", () => {
         subscriptionStatus: "trialing",
         subscriptionEndsAt: expect.any(Date),
         subscriptionReadOnlyFrom: expect.any(Date),
+        closedAt: null,
+        purgeAfter: null,
         membershipId: residentInSunrise,
         role: "resident",
         propertyScope: [],

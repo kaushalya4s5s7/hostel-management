@@ -2,7 +2,7 @@
 type: ticket
 id: subscriptions-part-2-04
 feature: subscriptions-part-2
-status: ready-for-agent
+status: resolved
 spec: docs/specs/subscriptions-part-2.md
 depends_on: [subscriptions-part-2-03]
 acs: [AC8, AC9]
@@ -62,7 +62,7 @@ acs: [AC8, AC9]
     wipe);
   - doc 01 §1.6 rows A100–A105;
   - `docs/tech-debt.md` TD100–TD103 and KD100–KD101;
-  - ADR draft `ADR-S1` and the ADR-016 amendment, in progress.md for the coordinator to
+  - ADR draft `ADR-024` and the ADR-016 amendment, in progress.md for the coordinator to
     number.
 
 ## Notes

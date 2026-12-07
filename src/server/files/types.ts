@@ -14,6 +14,17 @@ export interface PresignedUpload {
 /** What a stored object looks like from the outside: its size and its first bytes. */
 export type ObjectHead = { exists: false } | { exists: true; sizeBytes: number; head: Uint8Array };
 
+/**
+ * A streamed write (the organisation export): `write` chunks in order, then `finish` to make
+ * the object appear, or `abort` to leave nothing behind. After `finish` or `abort` the writer
+ * is spent.
+ */
+export interface ObjectWriter {
+  write(chunk: Uint8Array): Promise<void>;
+  finish(): Promise<{ sizeBytes: number }>;
+  abort(): Promise<void>;
+}
+
 export interface FileStorage {
   /** A POST limited to exactly `key`, `contentType` and 1 to `maxBytes` bytes. */
   presignUpload(input: {
@@ -36,4 +47,11 @@ export interface FileStorage {
    * PDF), replacing what is there. The bytes of a person's upload never come this way.
    */
   putObject(input: { key: string; body: Uint8Array; contentType: string }): Promise<void>;
+  /**
+   * Starts a streamed write of `key` (spec subscriptions-part-2). S3 uses a multipart upload in
+   * 8 MB parts, so memory stays bounded; the object does not exist until `finish`.
+   */
+  writeObject(key: string, contentType: string): Promise<ObjectWriter>;
+  /** Deletes a batch of keys. A key that doesn't exist is not an error. */
+  deleteObjects(keys: readonly string[]): Promise<void>;
 }

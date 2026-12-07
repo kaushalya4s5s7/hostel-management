@@ -2,6 +2,7 @@ import { WordmarkMark } from "@/components/brand/wordmark";
 import { DemoBanner } from "@/components/shell/demo-banner";
 import { PortalNav } from "@/components/shell/portal-nav";
 import { unreadCount } from "@/server/communications";
+import { ClosedNotice } from "@/components/subscriptions/closed-notice";
 import { getPortalCtx } from "@/server/identity";
 
 /**
@@ -28,6 +29,15 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         className="mx-auto w-full max-w-xl flex-1 px-4 py-8 outline-none sm:px-6"
       >
         {ctx.isDemo ? <DemoBanner className="mb-6" /> : null}
+        {ctx.subscriptionStatus === "closed" ? (
+          <div className="mb-6">
+            <ClosedNotice
+              orgName={ctx.orgName}
+              closedAt={ctx.closedAt}
+              purgeAfter={ctx.purgeAfter}
+            />
+          </div>
+        ) : null}
         {children}
       </main>
       <PortalNav unread={await unreadCount(ctx)} />

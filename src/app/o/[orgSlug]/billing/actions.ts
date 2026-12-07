@@ -42,7 +42,7 @@ import { kickJobs } from "@/server/jobs";
 /*
  * Billing actions (doc 03 §3.3). Each resolves the context from the organisation slug first; the
  * service authorises, scopes and audits. A write that enqueued work kicks its jobs after commit,
- * for at most JOB_KICK_SECONDS: correctness never depends on it (ADR-B5).
+ * for at most JOB_KICK_SECONDS: correctness never depends on it (ADR-023).
  */
 
 const orgSlug = z.string().max(64);

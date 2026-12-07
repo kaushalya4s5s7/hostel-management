@@ -1,7 +1,7 @@
 /**
  * `pnpm jobs:run [--loop]`: runs due jobs once as the app (DATABASE_URL, app_rw: RLS applies)
  * with the app's validated configuration, the same call the scheduler makes through
- * POST /api/jobs/run (ADR-B5). `--loop` repeats it every 5 seconds until Ctrl-C.
+ * POST /api/jobs/run (ADR-023). `--loop` repeats it every 5 seconds until Ctrl-C.
  */
 import { pool } from "../src/server/db/client.ts";
 import { env } from "../src/server/env.ts";

@@ -13,6 +13,8 @@ const productionExtras = {
   BETTER_AUTH_URL: "https://hostel.example",
   STORAGE_BACKEND: "s3",
   S3_BUCKET: "hostel-docs-test",
+  // billing: the scheduler's bearer secret is required in production (ADR-023).
+  JOB_RUNNER_SECRET: "test-only-job-runner-secret-0123456789abcdef",
 };
 const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
@@ -95,6 +97,24 @@ describe("parseEnv", () => {
       MAX_UPLOAD_BYTES: 5242880,
       TICKET_MAX_PHOTOS: 3,
       TICKET_REOPEN_DAYS: 7,
+      // billing
+      JOB_BATCH_SECONDS: 40,
+      JOB_KICK_SECONDS: 10,
+      JOB_MAX_ATTEMPTS: 5,
+      BILLING_CHUNK_SIZE: 500,
+      APPROVAL_THRESHOLD_PAISE: 2500000,
+      // communications
+      ANNOUNCEMENT_MAX_RECIPIENTS: 20000,
+      ANNOUNCEMENTS_PER_DAY: 20,
+      ANNOUNCEMENT_EMAIL_BATCH: 30,
+      MAIL_MAX_PER_SECOND: 10,
+      MAIL_MAX_ATTEMPTS: 5,
+      // subscriptions part 2
+      ORG_EXPORT_MAX_ROWS: 500000,
+      ORG_EXPORT_BUDGET_SECONDS: 40,
+      ORG_EXPORT_MAX_PER_DAY: 5,
+      ORG_EXPORT_KEEP_DAYS: 7,
+      CLOSURE_RETENTION_DAYS: 30,
     });
   });
 

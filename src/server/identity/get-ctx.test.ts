@@ -13,6 +13,8 @@ const ctx: Ctx = {
   subscriptionStatus: "active",
   subscriptionEndsAt: null,
   subscriptionReadOnlyFrom: null,
+  closedAt: null,
+  purgeAfter: null,
   membershipId: "22222222-2222-4222-8222-222222222222",
   role: "owner",
   propertyScope: "all",

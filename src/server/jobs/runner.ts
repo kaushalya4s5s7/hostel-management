@@ -158,7 +158,7 @@ async function recordFailure(
 }
 
 /**
- * Runs due jobs within a time budget (ADR-B5). It walks the organisations from the global
+ * Runs due jobs within a time budget (ADR-023). It walks the organisations from the global
  * `organizations` table, starting at a rotating place; in each, one transaction claims a job
  * (`FOR UPDATE SKIP LOCKED`, leased for `2 × JOB_BATCH_SECONDS`) and a second runs its handler
  * and records the outcome with it, so a handler's writes and its `succeeded` commit together.

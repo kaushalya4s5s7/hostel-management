@@ -2,7 +2,7 @@ import "server-only";
 import { env } from "../env";
 import { runJobs, type RunOptions, type RunResult } from "./runner";
 
-/** What features use from the job module (ADR-B5, ARCHITECTURE.md). */
+/** What features use from the job module (ADR-023, ARCHITECTURE.md). */
 export { enqueue, type JobPayload, type NewJob } from "./queue";
 export {
   registerJob,

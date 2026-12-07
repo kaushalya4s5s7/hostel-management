@@ -1,9 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isStorageKey } from "./keys";
 import { attachment } from "./s3";
-import type { FileStorage, ObjectHead } from "./types";
+import type { FileStorage, ObjectHead, ObjectWriter } from "./types";
 
 /*
  * The development and test backend (spec residents "Storage backends"). Files live in a
@@ -118,6 +118,42 @@ export function createLocalStorage(config: {
       const temporary = `${pathOf(key)}.${randomUUID()}.tmp`;
       await writeFile(temporary, body);
       await rename(temporary, pathOf(key));
+    },
+
+    async writeObject(key): Promise<ObjectWriter> {
+      if (!isStorageKey(key)) throw new Error("writeObject: not a storage key");
+      await mkdir(dirname(pathOf(key)), { recursive: true });
+      // Written beside the key and renamed at `finish`, so the object never exists half-written.
+      const partial = `${pathOf(key)}.partial`;
+      const file = await open(partial, "w");
+      let size = 0;
+      let spent = false;
+      return {
+        async write(chunk) {
+          if (spent) throw new Error("writeObject: writer is spent");
+          await file.write(chunk);
+          size += chunk.length;
+        },
+        async finish() {
+          if (spent) throw new Error("writeObject: writer is spent");
+          spent = true;
+          await file.close();
+          await rename(partial, pathOf(key));
+          return { sizeBytes: size };
+        },
+        async abort() {
+          if (spent) return;
+          spent = true;
+          await file.close().catch(() => undefined);
+          await rm(partial, { force: true });
+        },
+      };
+    },
+
+    async deleteObjects(keys) {
+      for (const key of keys) {
+        if (isStorageKey(key)) await rm(pathOf(key), { force: true });
+      }
     },
 
     async acceptUpload(token, contentType, bytes) {

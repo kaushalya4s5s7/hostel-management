@@ -5,7 +5,7 @@ status: approved
 owner: human
 approved_on: 2026-12-07
 plan: docs/plans/billing/
-adrs: [ADR-005, ADR-006, ADR-008, ADR-010, ADR-011, ADR-016, ADR-020, ADR-B5]
+adrs: [ADR-005, ADR-006, ADR-008, ADR-010, ADR-011, ADR-016, ADR-020, ADR-023]
 requirements: [F7.1, F7.2, F7.3, F7.4, N2, N4, N5, N7, A6]
 ---
 
@@ -72,7 +72,7 @@ This is fixed when:
   - a property-wide charge applied to every resident at once (TD81). Charges are per stay; the
     rate card covers property-wide rent.
   - provisioning EventBridge Scheduler and the Lambda (a coordinator infrastructure step, see
-    ADR-B5).
+    ADR-023).
   - the daily tidy-up of expired holds (TD60 stays open).
   - Playwright tests (standing rule).
 
@@ -103,7 +103,7 @@ This is fixed when:
 - Property scope applies everywhere: an invoice, run, template or stay charge of a property
   outside the caller's scope is `NOT_FOUND`.
 
-### Jobs and outbox (ADR-010, ADR-B5)
+### Jobs and outbox (ADR-010, ADR-023)
 - **Tenant rows.** A *job* is a tenant row (`org_id`, RLS forced): type, payload (ids only),
   `dedup_key`, status, attempts, `run_after` and lease.
 - **Enqueue.** `enqueue(tx, job)` writes the job in the caller's `withTenant` transaction. It
@@ -134,7 +134,7 @@ This is fixed when:
 - **Emergency mail (KD70).** `routeEmergency` writes one `maintenance.emergency_mail` job per
   recipient (dedup `emergency:<ticketId>:<userId>`) in the ticket's transaction, in place of
   the after-commit `sendMail`. The handler renders and sends the mail. A failed send is
-  retried; a rolled-back ticket sends nothing. Delivery is at least once (ADR-B5).
+  retried; a rolled-back ticket sends nothing. Delivery is at least once (ADR-023).
 
 ### F7.1 Billing cycles and periods
 - **Cycles.** A stay's cycle is its snapshot (`monthly`, `quarterly`, `semester`, `annual`;
@@ -415,7 +415,7 @@ job id as its correlation id.
     - a handler that reports "more to do" is re-queued without counting an attempt;
     - a `running` job whose lease expired is claimed again;
     - two concurrent `runJobs` calls on separate connections never run one job twice.
-- AC2: (ADR-B5, route, isolation)
+- AC2: (ADR-023, route, isolation)
   - `POST /api/jobs/run` with the right bearer → 200 `{processed, remaining}` and due jobs run;
   - a wrong or missing bearer → 401 with no job touched;
   - no `JOB_RUNNER_SECRET` configured → 404; `GET` → 405;
@@ -693,7 +693,7 @@ job id as its correlation id.
 | Late fee | A flat property amount once per cycle invoice, applied by a job at `due_date + grace_days + 1` if the amount due is > 0, as an adjustment; the policy is snapshotted at issue (A86) | doc 01 §1.4 "flat amount after N grace days, once per invoice"; doc 04 §4.5 "late fees are a separate job" (refined: a job per invoice, not a daily sweep, so no cross-organisation scan) |
 | Who reads invoices? | `ledger.view` (owner, admin, accountant; resident own); no new permission | doc 03 §3.5 (`ledger.view` is the financial-records read, already ◐ for residents and in `SUPPORT_VIEW_PERMISSIONS`) |
 | Notifications on issue | None in this feature; communications part 2 adds them on the outbox | doc 09 row 11 (communications owns channels, preferences, reminders); communications part 1 runs in parallel |
-| How do jobs run on Amplify? | ADR-B5: tenant `jobs` rows, a runner that walks organisations, `POST /api/jobs/run` for the 5-minute scheduler, and a bounded in-request kick after commit; `after()` isn't used (A89) | ADR-010; doc 07 §7.6; Next.js `after` needs the platform's `waitUntil`, which Amplify doesn't document |
+| How do jobs run on Amplify? | ADR-023: tenant `jobs` rows, a runner that walks organisations, `POST /api/jobs/run` for the 5-minute scheduler, and a bounded in-request kick after commit; `after()` isn't used (A89) | ADR-010; doc 07 §7.6; Next.js `after` needs the platform's `waitUntil`, which Amplify doesn't document |
 | PDF storage | Rendered at the first download from the snapshot, stored once privately, 60 s presigned GET; a void invoice gets a separate VOID-marked PDF (A88) | ADR-011, ADR-016; doc 03 §3.4 file routes |
 
 **Register** (doc 01 §1.6, ticket 06 writes them):
@@ -709,7 +709,7 @@ job id as its correlation id.
 - **A89**: the job runner model.
 
 ## Decisions
-- **ADR-B5** (placeholder in `docs/decisions/08-decisions.md`, the coordinator numbers it)
+- **ADR-023** (placeholder in `docs/decisions/08-decisions.md`, the coordinator numbers it)
   refines ADR-010:
   - jobs are tenant rows behind RLS, not a global table;
   - the runner walks organisations;

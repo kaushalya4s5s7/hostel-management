@@ -193,6 +193,14 @@ export async function setSubscription(
           status: values.status,
           trialEndsAt: values.trialEndsAt ?? null,
           currentPeriodEnd: values.currentPeriodEnd ?? null,
+          // subscriptions part 2: a closed subscription records its closure (check constraint)
+          ...(values.status === "closed"
+            ? {
+                closedAt: new Date(),
+                purgeAfter: new Date(Date.now() + 30 * 86_400_000),
+                statusBeforeClosure: "active" as const,
+              }
+            : { closedAt: null, purgeAfter: null, statusBeforeClosure: null }),
         })
         .where(eq(schema.subscriptions.orgId, org.orgId)),
     database,

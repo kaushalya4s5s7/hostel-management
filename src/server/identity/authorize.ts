@@ -49,6 +49,8 @@ export type Access = "all" | "own";
 const NOT_FOUND_MESSAGE = "We couldn't find that.";
 const READ_ONLY_MESSAGE =
   "This organisation is read-only because its plan has lapsed. You can still view and export everything; renew the plan to make changes.";
+const CLOSED_MESSAGE =
+  "This organisation is closed. Its records are read-only until its data is deleted; the owner can reopen it from Account & data before then.";
 const FORBIDDEN_MESSAGE = "Your role doesn't allow this.";
 
 export function inPropertyScope(scope: PropertyScope, propertyId: string): boolean {
@@ -96,7 +98,10 @@ export function authorize(ctx: AuthzCtx, permission: Permission, resource?: Reso
     (ctx.subscriptionStatus === "read_only" || ctx.subscriptionStatus === "closed") &&
     isWrite(permission)
   ) {
-    throw new AppError("ORG_READ_ONLY", READ_ONLY_MESSAGE);
+    throw new AppError(
+      "ORG_READ_ONLY",
+      ctx.subscriptionStatus === "closed" ? CLOSED_MESSAGE : READ_ONLY_MESSAGE,
+    );
   }
   const grant = grantOf(ctx.role, permission);
   if (grant === "none") throw new AppError("FORBIDDEN", FORBIDDEN_MESSAGE);

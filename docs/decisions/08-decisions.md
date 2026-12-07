@@ -270,7 +270,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   `JobRunner` seam); in-request work (timeouts); Vercel-style cron (not our platform).
 - **Consequences:** No extra infrastructure at Stage 0; correctness never depends on the
   scheduler (P39).
-- **Refined by ADR-B5** (billing-01): jobs are tenant rows behind RLS, the runner walks
+- **Refined by ADR-023** (billing-01): jobs are tenant rows behind RLS, the runner walks
   organisations, and a bounded in-request kick runs a request's own jobs after commit.
 
 ## ADR-011: Files in private S3 with presigned URLs
@@ -458,7 +458,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   the API changes, the fallback is a swap at the call sites (`grep -rn "forbidden()" src/app`)
   to a rendered "Not available" view, with the status trade-off recorded here.
 
-## ADR-B5: Jobs as tenant rows, a runner that walks organisations, and bounded in-request kicks (refines ADR-010)
+## ADR-023: Jobs as tenant rows, a runner that walks organisations, and bounded in-request kicks (refines ADR-010)
 - **Status:** Proposed (2026-12-07, billing planner; placeholder id, the coordinator numbers it)
 - **Derived from:** ADR-010; ADR-005 (RLS on every table with `org_id`, never bypassed at
   runtime); doc 02 §2.4 (500-resident chunks, 40 s budget); doc 07 §7.6 (Scheduler → Lambda);
@@ -523,3 +523,32 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   - Doc 04 §4.2.9 and §4.3 change: `jobs` is a tenant table, indexed
     `jobs(org_id, status, run_after)`.
   - KD70 closes: emergency mail goes through the outbox.
+
+## ADR-024: Organisation export registry; closure is a retention window, then purge by anonymisation
+
+- **Status:** Accepted (2026-12-07, subscriptions part 2)
+- **Derived from:** doc 01 F17.2, F17.3, N6, A100–A105; PRD FR-17 ("export and account closure") and §13
+  (portability, retention schedules and deletion workflows).
+- **Context:** an owner needs to take every record with them and to leave. Deleting an organisation
+  outright conflicts with invariants 2, 3 and 6 (ledger rows, issued invoices and audit rows are never
+  updated or deleted) and with the statutory retention of financial records. The platform must also
+  stop a later feature from forgetting a table: export and deletion both need a complete list.
+- **Decision:**
+  - Every tenant table is classified once, in its own module (`src/server/<module>/export.ts`), and
+    `src/server/export/registry.ts` concatenates the lists. An entry names the exported columns, the
+    omitted ones with a reason (secrets, hashes, storage keys, idempotency keys), the unique key order
+    for paging, the personal columns, and a purge rule: `anonymise` (a replacement for each personal
+    column) or `retain` (with the reason). `tests/db/export-registry.test.ts` fails when a tenant table
+    or column is unclassified.
+  - Closure is a state of the subscription (`closed`, with `closed_at`, `purge_after`,
+    `status_before_closure`): read-only for the owner and residents, unreachable for other staff and
+    support, reversible until `purge_after` (`CLOSURE_RETENTION_DAYS`, 30).
+  - Purge, started by a platform admin, deletes the stored files, anonymises personal columns through
+    the registry, revokes memberships, renames the organisation and keeps append-only and statutory
+    records. It runs as `app_rw` inside `withTenant`, in two retry-safe steps (files, then one
+    transaction).
+- **Alternatives:** hard deletion by a database-owner script (bypasses RLS and the append-only
+  triggers; rejected); a deletion list kept apart from the export list (two lists drift; rejected); a
+  background job for the export (the job runner is another track's, TD100).
+- **Consequences:** a feature that adds a tenant table adds one entry file and one line; purge needs
+  no change for it. Free text in retained tables may still name a person (KD100).

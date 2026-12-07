@@ -185,3 +185,11 @@ read_only, closed. _Avoid_: license
 **Job**: A unit of background work in the jobs table (also used as the outbox). _Avoid_: task (that's staff work), worker, cron
 
 **Demo organisation**: The seeded organisation flagged `is_demo`, used by the public demo sign-in. _Avoid_: test org, sandbox
+
+**Organisation export**: The zip of CSV files holding every record of an organisation, prepared for its owner and downloaded through a short-lived link. _Avoid_: backup, dump, data download
+
+**Closure**: The owner's act of closing an organisation: it becomes read-only for the owner and residents and unreachable for other staff, until it is reopened or purged. _Avoid_: delete account, cancel account, deactivate
+
+**Retention window**: The `CLOSURE_RETENTION_DAYS` between closure and purge, during which the owner can reopen. _Avoid_: grace period (that is the time after a plan lapses), cooling-off
+
+**Purge**: Deleting an organisation's stored files and anonymising its personal data after the retention window, by a platform admin; append-only records stay. _Avoid_: delete account, wipe, erase

@@ -54,6 +54,11 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
   console (plans, trials, renewal, status), support cases, and time-limited, audited,
   read-only support access granted by the owner.
+- **Organisation export and account closure** (subscriptions-and-support, part 2): an owner downloads
+  one zip of CSV files with every record (also while read-only or closed), can close the account and
+  reopen it within 30 days; afterwards a platform admin purges it (files deleted, personal data
+  anonymised, audit trail kept). Every tenant table is classified for export and purge in a registry
+  a test keeps complete.
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
 
@@ -145,6 +150,11 @@ never in the repository.
 | `TRIAL_DAYS` | `14` | Length of the trial a new organisation starts on (Professional) (subscriptions-and-support) |
 | `GRACE_DAYS` | `7` | Days after a trial or paid period ends before the organisation becomes read-only |
 | `SUPPORT_ACCESS_MAX_HOURS` | `72` | Longest a support access grant may last |
+| `ORG_EXPORT_MAX_ROWS` | `500000` | Most rows an organisation export will write; above it the request is refused (`TOO_MANY_ROWS`, contact support) |
+| `ORG_EXPORT_BUDGET_SECONDS` | `40` (5 to 50) | Longest an organisation export may run in the request, below the 60 s platform limit; then it fails with `timeout` |
+| `ORG_EXPORT_MAX_PER_DAY` | `5` | Organisation export requests per organisation per 24 hours (`RATE_LIMITED`) |
+| `CLOSURE_RETENTION_DAYS` | `30` (7 to 365) | Days between closing an account and its data being purged; the owner can reopen until then |
+| `ORG_EXPORT_KEEP_DAYS` | `7` | Days a finished organisation export stays downloadable; its file is deleted at the owner's next export |
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
 | `TICKET_MAX_PHOTOS` | `3` | Most photos on one maintenance ticket (maintenance) |
 | `TICKET_REOPEN_DAYS` | `7` | Days after a ticket is resolved or closed during which it can be reopened (maintenance) |

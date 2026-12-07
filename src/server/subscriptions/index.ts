@@ -14,6 +14,12 @@ export {
   type Usage,
 } from "./service";
 export {
+  reopenOrganisation,
+  requestClosure,
+  requestClosureSchema,
+  type ClosureCtx,
+} from "./closure";
+export {
   addDays,
   daysUntil,
   DEFAULT_GRACE_DAYS,
@@ -38,4 +44,9 @@ export function graceDaysSetting(): number {
 /** `SUPPORT_ACCESS_MAX_HOURS`, for the grant form. */
 export function supportAccessMaxHoursSetting(): number {
   return env().SUPPORT_ACCESS_MAX_HOURS;
+}
+
+/** `CLOSURE_RETENTION_DAYS`, for the closure panel's text. */
+export function closureRetentionDaysSetting(): number {
+  return env().CLOSURE_RETENTION_DAYS;
 }

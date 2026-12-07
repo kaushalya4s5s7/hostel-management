@@ -8,7 +8,7 @@ depends_on: []
 acs: [AC1, AC2, AC3]
 ---
 
-# 01 Job runner and outbox, with emergency mail on it (ADR-010, ADR-B5, KD70)
+# 01 Job runner and outbox, with emergency mail on it (ADR-010, ADR-023, KD70)
 
 The tracer for background work. Behaviour you can observe: an emergency ticket's alert mail
 now goes through an outbox row written in the ticket's transaction, and is sent by a kick or
@@ -27,7 +27,7 @@ reuse this module unchanged.
   - RLS enabled and forced with the pinned `tenant_isolation` policy (copy
     `drizzle/0002_tenant_isolation.sql`);
   - add `jobs` to the table list in `tests/db/migrations.test.ts`.
-- **Module `src/server/jobs/`** (ADR-B5 layout):
+- **Module `src/server/jobs/`** (ADR-023 layout):
   - `queue.ts`: `enqueue(tx, {orgId, type, payload, dedupKey?, runAfter?})`. It returns the
     job id; on a dedup conflict it returns the existing id (`ON CONFLICT DO NOTHING` + select).
     The payload is ids only (a type-level `JobPayload = Record<string, string | number |
@@ -85,8 +85,8 @@ reuse this module unchanged.
   `drizzle/` (0031, 0032), `src/server/env.ts`, `package.json` (one script),
   `tests/db/migrations.test.ts`. `src/server/maintenance/emergency.ts`, `tickets.ts` and
   `workflow.ts` change (KD70; maintenance is merged and no parallel track touches it).
-- **Don't** make `jobs` global or add it to an RLS exception: ADR-B5 keeps it a tenant table.
+- **Don't** make `jobs` global or add it to an RLS exception: ADR-023 keeps it a tenant table.
 - **Docs:** close KD70 in `docs/tech-debt.md` (pointing to this ticket) and append a line to
-  ADR-010 that ADR-B5 refines it. ARCHITECTURE rows come in ticket 07.
+  ADR-010 that ADR-023 refines it. ARCHITECTURE rows come in ticket 07.
 - `VITEST_MAX_WORKERS=2`; the concurrency test needs its own small pool (see
   allocation-02's note).

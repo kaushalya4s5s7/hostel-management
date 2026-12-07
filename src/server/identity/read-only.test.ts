@@ -33,6 +33,10 @@ describe("permission classification (AC5)", () => {
         "task.view",
         // communications: announcements and their delivery log stay visible
         "announcement.view",
+        // subscriptions part 2: the organisation export works while read-only or closed
+        "org.export",
+        // closing and reopening change the lifecycle, never records: allowed while closed
+        "org.close",
       ].sort(),
     );
   });

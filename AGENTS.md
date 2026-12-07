@@ -32,7 +32,7 @@ its folder.
 | Requirements F/N/A and interpretations | [`docs/design/01-requirements.md`](docs/design/01-requirements.md) |
 | Server actions, routes, permission matrix, error codes | [`docs/design/03-api-contract.md`](docs/design/03-api-contract.md) |
 | Data model and invariants | [`docs/design/04-high-level-design.md`](docs/design/04-high-level-design.md) |
-| Why a decision was made (ADR-001…022) | [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md) |
+| Why a decision was made (ADR-001…024) | [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md) |
 | Feature order, layout, config table | [`docs/roadmap/09-implementation-plan.md`](docs/roadmap/09-implementation-plan.md) |
 | Specs (numbered ACs) / tickets + progress | [`docs/specs/`](docs/specs/) / [`docs/plans/`](docs/plans/) |
 | What to do next, known debt | [`docs/tech-debt.md`](docs/tech-debt.md) |

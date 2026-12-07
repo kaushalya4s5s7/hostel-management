@@ -7,7 +7,7 @@ import { AppError } from "../errors";
 import type { JobHandler } from "../jobs/registry";
 import { sendMail, ticketEmergencyMail } from "../mail";
 
-/** The job type `routeEmergency` enqueues, one per recipient (KD70, ADR-B5). */
+/** The job type `routeEmergency` enqueues, one per recipient (KD70, ADR-023). */
 export const EMERGENCY_MAIL_JOB = "maintenance.emergency_mail";
 
 /**

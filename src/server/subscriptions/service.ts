@@ -35,6 +35,12 @@ export interface SubscriptionView {
   storedStatus: StoredStatus;
   trialEndsAt: Date | null;
   currentPeriodEnd: Date | null;
+  // subscriptions part 2: account closure
+  closedAt: Date | null;
+  closedBy: string | null;
+  purgeAfter: Date | null;
+  statusBeforeClosure: "trialing" | "active" | "read_only" | null;
+  purgedAt: Date | null;
 }
 
 export interface Usage {
@@ -79,6 +85,11 @@ export async function subscriptionFor(
       storedStatus: subscriptions.status,
       trialEndsAt: subscriptions.trialEndsAt,
       currentPeriodEnd: subscriptions.currentPeriodEnd,
+      closedAt: subscriptions.closedAt,
+      closedBy: subscriptions.closedBy,
+      purgeAfter: subscriptions.purgeAfter,
+      statusBeforeClosure: subscriptions.statusBeforeClosure,
+      purgedAt: subscriptions.purgedAt,
       plan: planColumns,
     })
     .from(subscriptions)

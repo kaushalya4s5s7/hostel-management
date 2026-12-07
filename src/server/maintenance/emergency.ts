@@ -13,7 +13,7 @@ import { EMERGENCY_MAIL_JOB } from "./emergency-job";
  * Emergency routing (F12.2, spec maintenance): when a ticket is created as `emergency` or
  * raised to it, the people who need to know are worked out inside the transaction (an
  * `emergency_routed` event records how many, never who) and one `maintenance.emergency_mail`
- * job per recipient is written to the outbox in the same transaction (KD70, ADR-B5). A kick
+ * job per recipient is written to the outbox in the same transaction (KD70, ADR-023). A kick
  * after commit sends them; if it doesn't, the next runner call does. A rolled-back ticket
  * leaves no job, and a failed send is retried by the runner.
  */

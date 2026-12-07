@@ -156,3 +156,11 @@ Decisions on the planners' open questions (all as the planners recommended):
 
 Merge order: B first (later features depend on billing-01), then N, then X. Each merge commit
 registers the earlier tracks' new tables in X's export registry once X is in.
+
+## Env keys in parallel tracks (R65)
+
+A builder never edits `.env.example` (deny rule) or the shared defaults in
+`src/server/env.test.ts`. It puts its env assertions in its own test file
+(`src/server/env-<track>.test.ts`) and lists each new key with its default in its final report.
+At merge the coordinator adds the defaults to `env.test.ts` and asks the human for one
+`printf '<KEY>=\n…' >> .env.example` covering every track of the wave.

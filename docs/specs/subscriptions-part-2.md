@@ -373,7 +373,7 @@ This is fixed when:
   with `role="status"`, 320 px.
 
 ## Decisions
-- **ADR placeholder `ADR-S1`: "Organisation export registry; closure = retention window,
+- **ADR placeholder `ADR-024`: "Organisation export registry; closure = retention window,
   then purge by anonymisation":**
   - Every tenant table and column is classified once, in its module, for both export and
     purge.

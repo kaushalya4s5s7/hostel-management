@@ -152,15 +152,18 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `createImportBatch` | `import.manage` | kind, documentId | `FILE_ALREADY_IMPORTED` (returns the existing batch) |
 | `setImportMapping`, `runDryRun`, `commitImport` | `import.manage` | batchId, mapping | `BATCH_NOT_VALIDATED`, `TOO_MANY_ROWS` |
 | `requestExport` | `report.export` (+ the report's own perm) | report, filters, format (csv/xlsx/pdf) | `TOO_MANY_ROWS` |
-| `changePlan` | `platform.manage` | orgId, planCode | `PLAN_BELOW_USAGE` (usage above the new plan's quota), unknown plan → `VALIDATION_FAILED` |
+| `changePlan` | `platform.manage` | orgId, planCode | `PLAN_BELOW_USAGE` (usage above the new plan's quota), unknown plan → `VALIDATION_FAILED`, `INVALID_TRANSITION` (a closed account) |
 | `extendTrial` | `platform.manage` | orgId, days (1 to 30) | `INVALID_TRANSITION` (an active or closed subscription has no trial) |
 | `recordRenewal` | `platform.manage` | orgId, periodEnd (a future date) | `INVALID_TRANSITION` (closed) |
 | `setSubscriptionStatus` | `platform.manage` | orgId, status (`trialing`/`active`/`read_only`), reason | `INVALID_TRANSITION` (closed) |
+| `purgeOrganisation` | `platform.manage` (platform admin, TOTP) | orgId, confirmSlug | `INVALID_TRANSITION` (not closed, or before `purge_after`), `FORBIDDEN` (the demo organisation; an owner or a support operator), `VALIDATION_FAILED` (wrong slug), `NOT_FOUND` (unknown organisation); safe to retry after an interruption |
 | `openCase`, `replyToCase` | `support.open` (owner, admin; allowed while read-only) | subject, message (≤ 5,000 chars) / caseId, body | another organisation's case → `NOT_FOUND` |
 | `platformReply`, `setCaseStatus` | `support.case` (platform roles) | orgId, caseId, body / status (`open`, `waiting_on_customer`, `resolved`) | unknown organisation or case → `NOT_FOUND` |
 | `grantSupportAccess` | `org.owner` | email (must hold a platform role), hours (1 to `SUPPORT_ACCESS_MAX_HOURS`), reason | `CONFLICT` (the operator already has access), `VALIDATION_FAILED` |
 | `revokeSupportAccess` | `org.owner` | grantId | another organisation's grant → `NOT_FOUND` |
-| `requestOrgExport`, `requestClosure` | `org.owner` | — | — |
+| `requestOrgExport` | `org.export` (owner; a read: allowed in grace, read-only and closed; a support context gets `FORBIDDEN`) | — | `RATE_LIMITED` (`ORG_EXPORT_MAX_PER_DAY` in 24 h), `TOO_MANY_ROWS` (above `ORG_EXPORT_MAX_ROWS`; contact support); a second request while one runs returns the running export (ADR-008) |
+| `requestClosure` | `org.close` (owner; allowed in every status, a read) | confirmSlug (must equal the organisation's slug), reason? (≤ 500 chars) | `VALIDATION_FAILED` (wrong slug), `FORBIDDEN` (not the owner; the demo organisation), `INVALID_TRANSITION` (already closed) |
+| `reopenOrganisation` | `org.close` | — | `INVALID_TRANSITION` (not closed, or at or after `purge_after`), `FORBIDDEN` |
 
 Reads (lists, dashboards, detail pages) are server components calling the same services with
 the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 100, A5), `sort`
@@ -174,11 +177,12 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `GET /api/ready` | none | DB + storage reachable | 200 `{"status":"ready","checks":{…}}`, 503 with the failed check |
 | `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
 | `POST /api/webhooks/payments/:provider` | provider signature | Payment events | 200 (processed or duplicate), 400 (malformed), 401 (bad signature) |
-| `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` (constant-time compare) | Process due jobs for ≤ `JOB_BATCH_SECONDS` (ADR-B5) | 200 `{"processed":n,"remaining":m}`; 401 with no job touched; **404 when no `JOB_RUNNER_SECRET` is configured** (development, test); 405 for any other method |
+| `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` (constant-time compare) | Process due jobs for ≤ `JOB_BATCH_SECONDS` (ADR-023) | 200 `{"processed":n,"remaining":m}`; 401 with no job touched; **404 when no `JOB_RUNNER_SECRET` is configured** (development, test); 405 for any other method |
 | `GET /api/invoices/:invoiceId/pdf?org=<slug>` | session + `authorize(ledger.view)` on the invoice's property (staff), or the invoice's own resident through the portal context | 302 to a 60 s presigned attachment `INV-000123.pdf` (rendered once from the invoice's snapshot, stored privately; a void invoice has its own VOID-marked PDF) | 302; 404 for anything unauthorised, the same body each time: signed out, without `org`, another organisation, a property outside the scope, a role without `ledger.view`, another resident's invoice, an unknown id; 503 `INTERNAL` when the PDF could not be stored (nothing recorded; a retry works) |
 | `GET /api/ticket-photos/:documentId?org=<slug>` | session + `authorize(ticket.view)` on the owning ticket (staff, or a resident through the portal context) | 302 to a 60 s presigned S3 URL (attachment, nosniff) | 302; 404 for anything unauthorised: signed out, without `org`, another organisation, another resident's ticket, an unassigned maintenance member, a pending upload; `/api/documents/:id` never serves a ticket photo |
 | `GET /api/documents/:documentId?org=<slug>` | session + `authorize()` (ID proofs need `document.identity.view`) | 302 to a 60 s presigned S3 URL (attachment); the organisation comes from `org` because a person may belong to several; viewing an ID proof is audited `document.viewed` | 302; 404 for anything unauthorised, another organisation's, signed out or without `org` |
 | `POST /api/dev-storage/upload`, `GET /api/dev-storage/download` | signed expiring token | **[added]** The local storage backend's stand-in for presigned POST/GET (development and test) | 204 / file; 404 in production |
+| `GET /api/org-exports/:exportId?org=<slug>` | session + `authorize(org.export)` (owner) | **[added] A100** 302 to a 60 s presigned URL (attachment, `application/zip`, nosniff) of a ready organisation export no older than `ORG_EXPORT_KEEP_DAYS`; audited `org_export.downloaded` | 302; the same 404 for signed out, without `org`, a non-owner member, a support operator, another organisation's export, a running or failed export, an expired one and a purged organisation |
 | `GET /api/exports/:exportId` | session + `authorize()` | 302 to a presigned URL when the export job is done | 302, 202 `{"status":"pending"}`, 404 |
 | `POST /api/simulated-provider/checkout/:orderId` | session (payer) | **[added] A4** Simulated hosted checkout: pay / fail / send-duplicate, then sends a signed webhook | 303 back to the portal |
 
@@ -188,7 +192,9 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 
 | Permission | owner | admin | warden | accountant | maintenance | resident |
 |---|---|---|---|---|---|---|
-| `org.owner` (support access, export, closure) | ● | — | — | — | — | — |
+| `org.owner` (support access) | ● | — | — | — | — | — |
+| `org.export` (organisation export; read, allowed while read-only or closed) | ● | — | — | — | — | — |
+| `org.close` (close and reopen the account; read, allowed while closed) | ● | — | — | — | — | — |
 | `staff.manage` | ● | ● (≤ admin) | — | — | — | — |
 | `property.manage` | ● | ● | — | — | — | — |
 | `property.view` (properties, blocks, rooms, beds, occupancy board) | ● | ● | ● | ● | ● | — |
@@ -253,6 +259,7 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `ASSIGNEE_NOT_ELIGIBLE`, `RESIDENT_NO_PROPERTY`, `TOO_MANY_PHOTOS` | 409 | The assignee is revoked, not maintenance/warden (task: not owner/admin/warden/maintenance) or not in scope of the property; a resident's profile has no preferred property; a ticket already has `TICKET_MAX_PHOTOS` photos (maintenance) |
 | `AUDIENCE_EMPTY`, `AUDIENCE_TOO_LARGE`, `CANNOT_DISABLE_ESSENTIAL` | 409 | Communications: nobody matches the chosen properties and roles; more than `ANNOUNCEMENT_MAX_RECIPIENTS` recipients; turning off a notification that is essential |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set; also more than `ANNOUNCEMENTS_PER_DAY` new announcements in an organisation in 24 hours |
+| `TOO_MANY_ROWS` | 409 | An organisation export above `ORG_EXPORT_MAX_ROWS` rows: nothing is stored, "Contact support" (subscriptions part 2) |
 | `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |
 

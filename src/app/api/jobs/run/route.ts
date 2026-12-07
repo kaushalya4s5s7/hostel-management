@@ -9,7 +9,7 @@ import { hasBearer } from "@/server/jobs/bearer";
 export const maxDuration = 65;
 
 /**
- * `POST /api/jobs/run` (ADR-B5, doc 03 §3.4): the scheduler's call, every 5 minutes. Bearer
+ * `POST /api/jobs/run` (ADR-023, doc 03 §3.4): the scheduler's call, every 5 minutes. Bearer
  * `JOB_RUNNER_SECRET`, compared in constant time. Works for at most `JOB_BATCH_SECONDS` and
  * answers 200 `{processed, remaining}`. A missing or wrong secret is 401 and nothing runs; with
  * no secret configured (development, test) the route does not exist (404). Any other method is

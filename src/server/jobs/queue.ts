@@ -6,7 +6,7 @@ import { env } from "../env";
 
 /**
  * A job's payload: ids and plain values only, never names, addresses or amounts a person could
- * read (ADR-B5). Handlers load what they need inside the tenant.
+ * read (ADR-023). Handlers load what they need inside the tenant.
  */
 export type JobPayload = Record<string, string | number | boolean | null>;
 

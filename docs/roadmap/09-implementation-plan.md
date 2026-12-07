@@ -110,6 +110,8 @@ scripts/                    harness (verify, init, plan, check_docs, smoke) + se
 | `LOG_LEVEL` | `info` | Log level | 0 |
 | `STORAGE_BACKEND` / `S3_BUCKET` / `AWS_REGION` | `local` / — / `ap-south-1` | File storage | 3 |
 | `TRIAL_DAYS` / `GRACE_DAYS` / `SUPPORT_ACCESS_MAX_HOURS` | `14` / `7` / `72` | Trial length, days of grace after a trial or period ends (then read-only), longest support access grant | 17 |
+| `CLOSURE_RETENTION_DAYS` | `30` (7 to 365) | Account closure (subscriptions part 2): days between closing and purge; the owner can reopen until then | 17 |
+| `ORG_EXPORT_MAX_ROWS` / `ORG_EXPORT_BUDGET_SECONDS` / `ORG_EXPORT_MAX_PER_DAY` / `ORG_EXPORT_KEEP_DAYS` | `500000` / `40` (5 to 50) / `5` / `7` | Organisation export (subscriptions part 2): most rows, seconds it may run in the request, requests per organisation per 24 h, days an archive stays downloadable | 17 |
 | `MAX_UPLOAD_BYTES` | `5242880` | Upload cap (below the 6 MB platform limit) | 3 |
 | `TICKET_MAX_PHOTOS` / `TICKET_REOPEN_DAYS` | `3` / `7` | Photos per maintenance ticket; days after resolve or close during which a ticket can be reopened | 8 |
 | `MAIL_BACKEND` / `MAIL_FROM` | `capture` / — | `capture` keeps mail for `/dev/mailbox`; `ses` required in production, and then `MAIL_FROM` too | 1, 11 |

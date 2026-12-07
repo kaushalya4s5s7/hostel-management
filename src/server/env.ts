@@ -106,13 +106,27 @@ const schema = z
     ANNOUNCEMENT_EMAIL_BATCH: positiveInt.default(30),
     MAIL_MAX_PER_SECOND: positiveInt.default(10),
     MAIL_MAX_ATTEMPTS: positiveInt.default(5),
+    // subscriptions part 2: the organisation export runs in the request (TD100): the most rows
+    // it will write, the seconds it may take (below the 60 s platform limit), requests per
+    // organisation per 24 h, and how long a finished archive stays downloadable.
+    ORG_EXPORT_MAX_ROWS: positiveInt.default(500_000),
+    ORG_EXPORT_BUDGET_SECONDS: positiveInt
+      .refine((value) => value >= 5 && value <= 50, { error: "must be between 5 and 50" })
+      .default(40),
+    ORG_EXPORT_MAX_PER_DAY: positiveInt.default(5),
+    ORG_EXPORT_KEEP_DAYS: positiveInt.default(7),
+    // subscriptions part 2: days between closing an account and its data being purged; the
+    // owner can reopen until then.
+    CLOSURE_RETENTION_DAYS: positiveInt
+      .refine((value) => value >= 7 && value <= 365, { error: "must be between 7 and 365" })
+      .default(30),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
     // billing
-    // ADR-B5: the bearer secret of POST /api/jobs/run (the scheduler's call); unset = route 404.
+    // ADR-023: the bearer secret of POST /api/jobs/run (the scheduler's call); unset = route 404.
     JOB_RUNNER_SECRET: z.string().min(32, { error: "must be at least 32 characters" }).optional(),
     // Longest one runner call works, and longest the in-request kick works (seconds).
     JOB_BATCH_SECONDS: boundedInt(5, 50).default(40),
@@ -161,7 +175,7 @@ const schema = z
     path: ["MAIL_FROM"],
     error: "is required when MAIL_BACKEND=ses",
   })
-  // billing: production needs the secret the scheduler sends (ADR-B5).
+  // billing: production needs the secret the scheduler sends (ADR-023).
   .refine((env) => env.APP_ENV !== "production" || env.JOB_RUNNER_SECRET !== undefined, {
     path: ["JOB_RUNNER_SECRET"],
     error: "is required when APP_ENV=production",

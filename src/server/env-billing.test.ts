@@ -6,7 +6,7 @@ const valid = {
   BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef-xyz",
 };
 
-/** The billing feature's configuration keys (billing-01, billing-03, billing-05; ADR-B5). */
+/** The billing feature's configuration keys (billing-01, billing-03, billing-05; ADR-023). */
 describe("billing configuration", () => {
   // AC2: the job runner's secret and limits.
   it("reads the job runner keys, bounded, with their defaults", () => {
