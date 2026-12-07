@@ -1,5 +1,7 @@
 import { Writable } from "node:stream";
+import { DrizzleQueryError } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
+import { DatabaseError } from "pg";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { parsePagination } from "@/lib/pagination";
@@ -170,5 +172,101 @@ describe("statusOf", () => {
     ["MFA_REQUIRED", 403],
   ] as const)("%s → %i", (code, status) => {
     expect(statusOf(code)).toBe(status);
+  });
+});
+
+/**
+ * A failed insert as drizzle-orm 0.45 and pg report it: `DrizzleQueryError` (message
+ * "Failed query: <sql>\nparams: <values>", `.query`, `.params`) wrapping pg's `DatabaseError`
+ * (a unique violation whose `detail` quotes the key value).
+ */
+const EMAIL = "owner.leak@example.in";
+const PASSWORD_HASH = "scrypt-hash-9f8e7d6c5b4a";
+const SQL = 'insert into "users" ("email", "password_hash") values ($1, $2)';
+
+function uniqueViolation(): DatabaseError {
+  return Object.assign(
+    new DatabaseError(
+      'duplicate key value violates unique constraint "users_email_unique"',
+      200,
+      "error",
+    ),
+    {
+      severity: "ERROR",
+      code: "23505",
+      detail: `Key (email)=(${EMAIL}) already exists.`,
+      schema: "public",
+      table: "users",
+      constraint: "users_email_unique",
+    },
+  );
+}
+
+function failedQuery(): DrizzleQueryError {
+  return new DrizzleQueryError(SQL, [EMAIL, PASSWORD_HASH], uniqueViolation());
+}
+
+describe("database errors in the log (AC6)", () => {
+  // AC6: a failed query's parameters (email, password hash) never reach the log.
+  it("action(): logs a failed query without its parameters or the key detail", async () => {
+    const signUp = action(z.object({}), async () => {
+      throw failedQuery();
+    });
+    expect(await signUp({})).toMatchObject({ ok: false, error: { code: "INTERNAL" } });
+    expect(lines).toHaveLength(1);
+    const text = JSON.stringify(lines[0]);
+    expect(text).not.toContain(EMAIL);
+    expect(text).not.toContain(PASSWORD_HASH);
+    // Still useful: the error type, the SQL text, SQLSTATE, constraint and table of the cause.
+    expect(text).toContain("DrizzleQueryError");
+    expect(text).toContain("Failed query: ");
+    expect(text).toContain('insert into \\"users\\"');
+    const err = (lines[0] as { err: { cause: Record<string, unknown> } }).err;
+    expect(err.cause).toMatchObject({
+      code: "23505",
+      constraint: "users_email_unique",
+      table: "users",
+    });
+  });
+
+  // AC6
+  it("route(): logs a failed query without its parameters or the key detail", async () => {
+    const response = await route(async () => {
+      throw failedQuery();
+    })(new Request("http://localhost/api/x"), routeContext);
+    expect(response.status).toBe(500);
+    const text = JSON.stringify(lines[0]);
+    expect(text).not.toContain(EMAIL);
+    expect(text).not.toContain(PASSWORD_HASH);
+    expect(text).toContain("users_email_unique");
+  });
+
+  // AC6: a bare pg error (e.g. from `tx.execute`) keeps its code and constraint, not its detail.
+  it("logs a bare pg unique violation without the key value in detail", async () => {
+    const accept = action(z.object({}), async () => {
+      throw uniqueViolation();
+    });
+    await accept({});
+    const text = JSON.stringify(lines[0]);
+    expect(text).not.toContain(EMAIL);
+    expect(lines[0]).toMatchObject({
+      err: { code: "23505", constraint: "users_email_unique", table: "users" },
+    });
+    expect(text).toContain("duplicate key value violates unique constraint");
+  });
+
+  // AC6: pg quotes the rejected value in "invalid input" messages.
+  it("drops the value pg quotes in an invalid-input message", async () => {
+    const lookup = action(z.object({}), async () => {
+      throw Object.assign(
+        new DatabaseError(`invalid input syntax for type uuid: "${EMAIL}"`, 100, "error"),
+        { severity: "ERROR", code: "22P02" },
+      );
+    });
+    await lookup({});
+    const text = JSON.stringify(lines[0]);
+    expect(text).not.toContain(EMAIL);
+    expect(text).toContain("invalid input syntax for type uuid");
+    expect(text).toContain("22P02");
   });
 });

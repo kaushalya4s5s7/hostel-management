@@ -425,3 +425,21 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
   index stages (no content is read), with the human's approval; `src/server/env.test.ts`
   then proves the names match the code and that no value is present. Gates record `$?` before
   any pipe (`cmd > log; echo exit=$?`).
+
+### R46: a failed database statement logged its parameters (email, password hash)
+- **Problem (reported by the identity-and-access-07 implementer):** `action()`/`route()` log an
+  unexpected error under `err`. `redact()` only masked sensitive *field names*, so a
+  `DrizzleQueryError` went out whole: its message ("Failed query: …\nparams: <email>,<hash>"),
+  its stack (which repeats the message), its `params` array, and its pg cause's `detail`
+  (`Key (email)=(…) already exists`). pg's "invalid input syntax …: \"<value>\"" quotes values
+  too. pino's default `err` serializer then folded every cause's message into the outer one.
+- **Permanent fix:** `redact()` sanitises every error it serialises (`src/lib/redact.ts`): drops
+  `params`, `detail`, `hint`, `where`, `internalQuery`; cuts the `params:` part and pg's quoted
+  input from the message and the stack header; scrubs e-mail addresses; recurses into `cause`;
+  keeps the type (class name), SQL text, SQLSTATE `code`, `constraint`, `table`. The logger no
+  longer runs pino's `err` serializer over the result, and Better Auth's log messages pass
+  through `sanitizeErrorMessage()`. Sensors: `src/server/errors.test.ts` ("database errors in the
+  log") throws a real `DrizzleQueryError` wrapping a pg unique violation through `action()` and
+  `route()` and asserts the line has neither the email nor the hash; `src/lib/redact.test.ts`
+  covers the pieces. Rule: never log a raw provider error outside the logger; if you add a
+  library whose errors quote values, extend `VALUE_BEARING_ERROR_FIELDS` with a test.

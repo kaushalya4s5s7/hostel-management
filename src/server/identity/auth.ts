@@ -13,6 +13,7 @@ import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { emailOTP, twoFactor } from "better-auth/plugins";
 import { CLIENT_IP_HEADER } from "@/lib/client-ip";
+import { sanitizeErrorMessage } from "@/lib/redact";
 import { systemClock, type Clock } from "../adapters/clock";
 import { db, type Database } from "../db/client";
 import * as schema from "../db/schema";
@@ -618,10 +619,14 @@ export function createAuth({
     telemetry: { enabled: false },
     logger: {
       level: "warn",
-      // The library's message only: its extra arguments can carry request data.
+      // The library's message only: its extra arguments (e.g. a failed query) can carry request
+      // data, and a message that quotes a database error loses the statement values (R46).
       log: (level, message) => {
         const method = level === "error" ? "error" : level === "warn" ? "warn" : "info";
-        (parentLogger ?? logger())[method]({ reason: "auth.library" }, message);
+        (parentLogger ?? logger())[method](
+          { reason: "auth.library" },
+          sanitizeErrorMessage(message),
+        );
       },
     },
     plugins: [
