@@ -1,11 +1,15 @@
 import { sql } from "drizzle-orm";
 import { expect } from "vitest";
+import { ZodError } from "zod";
+import { AppError } from "@/server/errors";
 import { fakeClock, type FakeClock } from "@/server/adapters/clock";
 import { startCycleRun } from "@/server/billing";
+import { CYCLE_RUN_JOB, failRunOfDeadJob, handleCycleRun } from "@/server/billing/runs";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
 import type { AuthzCtx } from "@/server/identity/authorize";
 import { runJobs } from "@/server/jobs";
+import { registerJob, type JobHandler } from "@/server/jobs/registry";
 import { moreBeds, newBigOrg, newProperty, newResident } from "./allocation";
 import { database, setSubscription, type Org } from "./inventory";
 
@@ -308,4 +312,73 @@ export async function assertBillingInvariants(org: Org): Promise<void> {
     },
     database,
   );
+}
+
+/**
+ * Puts a wrapper around the cycle run's real handler (the registry hook of the tests: make a
+ * chunk throw, slow it down, watch its progress). Returns the function that puts the real one
+ * back; call it in `afterEach`.
+ */
+export function wrapCycleHandler(wrap: (real: JobHandler) => JobHandler): () => void {
+  registerJob(CYCLE_RUN_JOB, wrap(handleCycleRun), { onDead: failRunOfDeadJob });
+  return () => registerJob(CYCLE_RUN_JOB, handleCycleRun, { onDead: failRunOfDeadJob });
+}
+
+export type RunRow = {
+  id: string;
+  status: string;
+  pass: number;
+  cursor_resident_id: string | null;
+  residents_examined: number;
+  invoices_issued: number;
+  credits_issued: number;
+  total_paise: string;
+  last_error: string | null;
+  job_id: string | null;
+  finished_at: Date | null;
+};
+
+export async function runRow(org: { orgId: string }, runId: string): Promise<RunRow> {
+  return withTenant(
+    org,
+    async (tx) =>
+      (
+        await tx.execute<RunRow>(sql`
+          select id, status, pass, cursor_resident_id, residents_examined, invoices_issued,
+                 credits_issued, total_paise::text, last_error, job_id, finished_at
+            from cycle_runs where id = ${runId}`)
+      ).rows[0]!,
+    database,
+  );
+}
+
+/** Row counts of the tables a read must not touch (billing writes, audit, jobs). */
+export async function billingRowCounts(org: { orgId: string }) {
+  return withTenant(
+    org,
+    async (tx) =>
+      (
+        await tx.execute<Record<string, string>>(sql`
+          select (select count(*) from cycle_runs)::text as cycle_runs,
+                 (select count(*) from invoices)::text as invoices,
+                 (select count(*) from invoice_lines)::text as invoice_lines,
+                 (select count(*) from ledger_transactions)::text as ledger_transactions,
+                 (select count(*) from audit_log)::text as audit_log,
+                 (select count(*) from jobs)::text as jobs,
+                 (select count(*) from billing_settings)::text as billing_settings`)
+      ).rows[0]!,
+    database,
+  );
+}
+
+/** The error code a service call fails with, a validation (Zod) failure included; "ok" if none. */
+export async function codeOf(promise: Promise<unknown>): Promise<string> {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  if (error === null) return "ok";
+  if (error instanceof ZodError) return "VALIDATION_FAILED";
+  if (!(error instanceof AppError)) throw error;
+  return error.code;
 }

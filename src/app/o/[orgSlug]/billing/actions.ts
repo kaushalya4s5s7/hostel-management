@@ -5,9 +5,14 @@ import { action, type Result } from "@/server/errors";
 import {
   continueCycleRun,
   getRun,
+  previewCycleRun,
   runIdSchema,
+  setBillingSettings,
+  setBillingSettingsSchema,
   startCycleRun,
   startCycleRunSchema,
+  type BillingSettingsChange,
+  type RunPreview,
   type RunView,
   type StartedRun,
 } from "@/server/billing";
@@ -52,4 +57,32 @@ const cont = action(runIdSchema.extend({ orgSlug }), async ({ orgSlug, ...input 
  */
 export async function continueCycleRunAction(input: unknown): Promise<Result<RunView>> {
   return cont(input);
+}
+
+const preview = action(startCycleRunSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  previewCycleRun(await getCtx(orgSlug), input),
+);
+
+/**
+ * `previewCycleRun` (`billing.run`): what a run would issue, the confirm step of "Start run".
+ * Writes nothing. Errors as `startCycleRun`.
+ */
+export async function previewCycleRunAction(input: unknown): Promise<Result<RunPreview>> {
+  return preview(input);
+}
+
+const settings = action(
+  setBillingSettingsSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => setBillingSettings(await getCtx(orgSlug), input),
+);
+
+/**
+ * `setBillingSettings` (`billing.configure`): the cycle start month of a property, for runs
+ * started after it. Errors `VALIDATION_FAILED` (a month outside 1 to 12), `NOT_FOUND`,
+ * `INVALID_TRANSITION` (archived property).
+ */
+export async function setBillingSettingsAction(
+  input: unknown,
+): Promise<Result<BillingSettingsChange>> {
+  return settings(input);
 }

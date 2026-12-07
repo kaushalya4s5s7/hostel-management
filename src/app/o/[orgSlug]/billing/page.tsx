@@ -28,7 +28,7 @@ import {
 } from "@/server/billing";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { orNotFound } from "../properties/page-guard";
-import { startCycleRunAction } from "./actions";
+import { previewCycleRunAction, startCycleRunAction } from "./actions";
 
 async function sectionCtx(orgSlug: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -208,6 +208,7 @@ export default async function BillingPage({
                             propertyName={property.name}
                             periods={periods}
                             defaultPeriod={current}
+                            preview={previewCycleRunAction}
                             start={startCycleRunAction}
                           />
                         ) : null}

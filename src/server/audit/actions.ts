@@ -68,6 +68,7 @@ export const AUDIT_ACTIONS = {
   "task.created": "Task created",
   "task.updated": "Task updated",
   // billing
+  "billing_settings.updated": "Billing settings changed",
   "cycle_run.started": "Billing run started",
   "invoice.issued": "Invoice issued",
 } as const satisfies Record<string, string>;

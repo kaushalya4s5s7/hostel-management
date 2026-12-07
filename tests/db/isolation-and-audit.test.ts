@@ -102,6 +102,8 @@ import {
   getInvoice,
   getRun,
   listInvoices,
+  previewCycleRun,
+  setBillingSettings,
   startCycleRun,
 } from "@/server/billing";
 import { runJobs } from "@/server/jobs";
@@ -1029,6 +1031,24 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     foreignIds: (w) => continueCycleRun(w.a.ownerCtx, { runId: w.b.runId }, billingDeps),
     expected: "NOT_FOUND",
   },
+  previewCycleRunAction: {
+    foreignIds: (w) =>
+      previewCycleRun(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, periodStart: "2026-12-01" },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  setBillingSettingsAction: {
+    foreignIds: (w) =>
+      setBillingSettings(
+        w.a.ownerCtx,
+        { propertyId: w.b.propertyId, cycleStartMonth: 7 },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1111,6 +1131,11 @@ async function snapshotOf(w: World) {
         .where(eq(schema.invitations.orgId, orgId))
         .orderBy(asc(schema.invitations.id)),
       // billing
+      billingSettings: await tx
+        .select()
+        .from(schema.billingSettings)
+        .where(eq(schema.billingSettings.orgId, orgId))
+        .orderBy(asc(schema.billingSettings.propertyId)),
       cycleRuns: await tx
         .select()
         .from(schema.cycleRuns)
@@ -2275,6 +2300,19 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   // billing
+  {
+    action: "billing_settings.updated",
+    run: async () => {
+      const site = await billingSite("audit-settings", { beds: 1 });
+      request.id = nextRequestId();
+      await setBillingSettings(
+        site.org.ownerCtx,
+        { propertyId: site.propertyId, cycleStartMonth: 7 },
+        billingDeps,
+      );
+      return [ownerRow(site.org, "billing_settings", site.propertyId)];
+    },
+  },
   {
     action: "cycle_run.started",
     run: async () => {
