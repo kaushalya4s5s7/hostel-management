@@ -206,6 +206,16 @@ beforeAll(async () => {
   demo = { orgId: demoId, slug: `demo-${run}` };
 
   for (const id of [multiId, residentId, nobodyId, demoOwnerId]) await addUser(id);
+  // The scope row's foreign key needs a real property.
+  await withTenant(
+    { orgId: sunrise.orgId },
+    (tx) =>
+      tx.execute(
+        sql`insert into properties (id, org_id, code, name, address, mode)
+            values (${P1}, ${sunrise.orgId}, 'CTX-1', 'Context one', 'Somewhere', 'pg')`,
+      ),
+    database,
+  );
   multiWarden = await addMembership(sunrise.orgId, multiId, "warden", [P1]);
   multiAccountant = await addMembership(sunrise.orgId, multiId, "accountant");
   multiNoScope = await addMembership(lotus.orgId, multiId, "maintenance", []);

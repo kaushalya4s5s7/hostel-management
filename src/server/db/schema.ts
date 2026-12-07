@@ -33,6 +33,8 @@ export const ORG_ROLE_VALUES = [
 ] as const;
 export const PLATFORM_ROLE_VALUES = ["platform_admin", "support_operator"] as const;
 export const MEMBERSHIP_STATUS_VALUES = ["active", "revoked"] as const;
+export const PROPERTY_MODE_VALUES = ["pg", "hostel", "coliving"] as const;
+export const PROPERTY_STATUS_VALUES = ["active", "archived"] as const;
 
 /** `column in ('a', 'b')` for a check constraint over a fixed list of words. */
 function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
@@ -304,7 +306,7 @@ export const memberships = pgTable(
 
 /**
  * Explicit property scope for a membership with `all_properties = false`; none means no
- * property. `property_id` gets its foreign key when `properties` exists (feature 2).
+ * property. The composite foreign key to `properties` keeps a scope row inside one organisation.
  */
 export const membershipProperties = pgTable(
   "membership_properties",
@@ -320,6 +322,11 @@ export const membershipProperties = pgTable(
       columns: [table.membershipId, table.orgId],
       foreignColumns: [memberships.id, memberships.orgId],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "membership_properties_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
   ],
 );
 
@@ -373,5 +380,55 @@ export const invitations = pgTable(
     check("invitations_role_valid", oneOf(table.role, ORG_ROLE_VALUES)),
     check("invitations_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`),
     check("invitations_expiry_after_creation", sql`${table.expiresAt} > ${table.createdAt}`),
+  ],
+);
+
+/*
+ * Properties and inventory (doc 04 §4.2.2, ADR-005). Every table here is a tenant table: RLS
+ * enabled + forced with the `tenant_isolation` policy in the same migration as the table.
+ */
+
+/** A hostel, PG or co-living building: the unit of scope, policies and billing (F1). */
+export const properties = pgTable(
+  "properties",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    address: text("address").notNull(),
+    timezone: text("timezone").notNull().default("Asia/Kolkata"),
+    mode: text("mode", { enum: PROPERTY_MODE_VALUES }).notNull(),
+    status: text("status", { enum: PROPERTY_STATUS_VALUES }).notNull().default("active"),
+    // Policies (F1.2). Money is integer paise.
+    noticeDays: integer("notice_days").notNull().default(30),
+    billingDay: integer("billing_day").notNull().default(1),
+    graceDays: integer("grace_days").notNull().default(5),
+    lateFeePaise: bigint("late_fee_paise", { mode: "number" }).notNull().default(0),
+    holdHours: integer("hold_hours").notNull().default(48),
+    checkoutRetentionDays: integer("checkout_retention_days").notNull().default(90),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("properties_org_code_key").on(table.orgId, table.code),
+    // Target of the composite foreign keys of the tables below: a row can't point across tenants.
+    unique("properties_id_org_key").on(table.id, table.orgId),
+    check("properties_code_format", sql`${table.code} ~ '^[A-Z0-9-]{2,12}$'`),
+    check("properties_mode_valid", oneOf(table.mode, PROPERTY_MODE_VALUES)),
+    check("properties_status_valid", oneOf(table.status, PROPERTY_STATUS_VALUES)),
+    check("properties_notice_days_valid", sql`${table.noticeDays} >= 0`),
+    check("properties_billing_day_valid", sql`${table.billingDay} between 1 and 28`),
+    check("properties_grace_days_valid", sql`${table.graceDays} >= 0`),
+    check("properties_late_fee_valid", sql`${table.lateFeePaise} >= 0`),
+    check("properties_hold_hours_valid", sql`${table.holdHours} >= 0`),
+    check("properties_retention_days_valid", sql`${table.checkoutRetentionDays} >= 0`),
+    check(
+      "properties_archived_at_matches_status",
+      sql`(${table.status} = 'archived') = (${table.archivedAt} is not null)`,
+    ),
   ],
 );

@@ -166,6 +166,7 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `org.owner` (support access, export, closure) | ● | — | — | — | — | — |
 | `staff.manage` | ● | ● (≤ admin) | — | — | — | — |
 | `property.manage` | ● | ● | — | — | — | — |
+| `property.view` (properties, blocks, rooms, beds, occupancy board) | ● | ● | ● | ● | ● | — |
 | `inventory.manage` | ● | ● | — | — | — | — |
 | `inventory.condition` | ● | ● | ● | — | ● | — |
 | `resident.view` | ● | ● | ● | ● | — | ◐ |

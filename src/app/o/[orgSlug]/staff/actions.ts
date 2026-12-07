@@ -14,6 +14,8 @@ import {
   revokeInvitation,
   revokeMember,
   revokeMemberSchema,
+  setMemberProperties,
+  setMemberPropertiesSchema,
 } from "@/server/identity";
 
 /*
@@ -76,4 +78,16 @@ export async function revokeMemberAction(
   input: unknown,
 ): Promise<Result<{ sessionsEnded: number }>> {
   return revokeOne(input);
+}
+
+const setScope = action(
+  setMemberPropertiesSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => setMemberProperties(await getCtx(orgSlug), input),
+);
+
+/** `setMemberProperties`: a staff member's scope; errors `NOT_FOUND` (foreign property), `FORBIDDEN`. */
+export async function setMemberPropertiesAction(
+  input: unknown,
+): Promise<Result<{ allProperties: boolean; propertyIds: string[] }>> {
+  return setScope(input);
 }

@@ -2,17 +2,20 @@ import type { Metadata } from "next";
 import { InvitationActions } from "@/components/staff/invitation-actions";
 import { InviteStaffForm } from "@/components/staff/invite-staff-form";
 import { MemberActions } from "@/components/staff/member-actions";
+import { ScopeControl, scopeLabel } from "@/components/staff/scope-control";
 import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { notFound } from "next/navigation";
 import { assignableRoles, getPageCtx, listStaff, roleAllows } from "@/server/identity";
+import { listProperties } from "@/server/inventory";
 import {
   changeMemberRoleAction,
   inviteStaffAction,
   resendInvitationAction,
   revokeInvitationAction,
   revokeMemberAction,
+  setMemberPropertiesAction,
 } from "./actions";
 
 export async function generateMetadata({
@@ -49,6 +52,7 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
   if (!roleAllows(ctx.role, "staff.manage")) notFound();
   const staff = await listStaff(ctx);
   const manageable = assignableRoles(ctx.role);
+  const { properties } = await listProperties(ctx);
 
   return (
     <Main>
@@ -150,6 +154,9 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
                   Status
                 </th>
                 <th scope="col" className="py-2 pr-4 font-medium">
+                  Properties
+                </th>
+                <th scope="col" className="py-2 pr-4 font-medium">
                   Two-step sign-in
                 </th>
                 <th scope="col" className="py-2 pr-4 font-medium">
@@ -171,6 +178,11 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
                       {member.status === "active" ? "Active" : "Revoked"}
                     </Badge>
                   </td>
+                  <td className="py-3 pr-4">
+                    {member.role === "owner" || member.role === "admin"
+                      ? "All properties"
+                      : scopeLabel(member.allProperties, member.propertyIds)}
+                  </td>
                   <td className="py-3 pr-4">{member.mfaEnabled ? "On" : "Off"}</td>
                   <td className="py-3 pr-4">
                     {member.lastActiveAt ? dateTime.format(member.lastActiveAt) : "Never"}
@@ -181,17 +193,32 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
                     {member.status === "active" &&
                     member.userId !== ctx.userId &&
                     manageable.includes(member.role) ? (
-                      <MemberActions
-                        orgSlug={ctx.orgSlug}
-                        member={{
-                          membershipId: member.membershipId,
-                          name: member.name,
-                          role: member.role,
-                        }}
-                        roles={manageable}
-                        changeRole={changeMemberRoleAction}
-                        revoke={revokeMemberAction}
-                      />
+                      <div className="flex flex-wrap gap-2">
+                        {member.role !== "owner" && member.role !== "admin" ? (
+                          <ScopeControl
+                            orgSlug={ctx.orgSlug}
+                            member={{
+                              membershipId: member.membershipId,
+                              name: member.name,
+                              allProperties: member.allProperties,
+                              propertyIds: member.propertyIds,
+                            }}
+                            properties={properties}
+                            submit={setMemberPropertiesAction}
+                          />
+                        ) : null}
+                        <MemberActions
+                          orgSlug={ctx.orgSlug}
+                          member={{
+                            membershipId: member.membershipId,
+                            name: member.name,
+                            role: member.role,
+                          }}
+                          roles={manageable}
+                          changeRole={changeMemberRoleAction}
+                          revoke={revokeMemberAction}
+                        />
+                      </div>
                     ) : null}
                   </td>
                 </tr>

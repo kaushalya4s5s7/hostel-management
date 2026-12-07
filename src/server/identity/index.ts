@@ -61,6 +61,8 @@ export {
   changeMemberRoleSchema,
   revokeMember,
   revokeMemberSchema,
+  setMemberProperties,
+  setMemberPropertiesSchema,
   switchActiveRole,
   switchActiveRoleSchema,
 } from "./members";

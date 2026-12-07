@@ -5,7 +5,7 @@ import { ORG_ROLES, type OrgRole } from "@/lib/roles";
 import { systemClock, type Clock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
 import { db, type Database } from "../db/client";
-import { memberships, session } from "../db/schema";
+import { membershipProperties, memberships, properties, session } from "../db/schema";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env, type Env } from "../env";
 import { AppError } from "../errors";
@@ -42,6 +42,7 @@ const MESSAGES = {
   ALREADY_MEMBER: "This person already has this role here.",
   LAST_OWNER: "An organisation needs at least one owner. Make someone else an owner first.",
   ROLE_NOT_FOUND: "We couldn't find that role.",
+  PROPERTY_NOT_FOUND: "We couldn't find one of those properties.",
 } as const;
 
 export const changeMemberRoleSchema = z.strictObject({
@@ -56,6 +57,12 @@ export const revokeMemberSchema = z.strictObject({
     .trim()
     .min(1, "Give a reason.")
     .max(REASON_MAX, `Use at most ${REASON_MAX} characters.`),
+});
+
+export const setMemberPropertiesSchema = z.strictObject({
+  membershipId: z.string().max(64),
+  allProperties: z.boolean(),
+  propertyIds: z.array(z.string().max(64)).max(200).default([]),
 });
 
 export const switchActiveRoleSchema = z.strictObject({ membershipId: z.string().max(64) });
@@ -297,6 +304,80 @@ export async function switchActiveRole(
         after: { role: chosen.role },
       });
       return { role: chosen.role };
+    },
+    database,
+  );
+}
+
+/**
+ * `setMemberProperties(membershipId, allProperties, propertyIds)` (`staff.manage`, AC2): the
+ * property scope of a staff member: every property, or exactly the listed ones (an empty list:
+ * none). Owners and admins always hold every property. A property id of another organisation
+ * (or unknown) → `NOT_FOUND` and nothing changes. Same guards as a role change on the target.
+ * Audited as `membership.scope_changed` with the before and after scope.
+ */
+export async function setMemberProperties(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof setMemberPropertiesSchema>,
+  deps: MemberDeps = {},
+): Promise<{ allProperties: boolean; propertyIds: string[] }> {
+  authorize(ctx, "staff.manage");
+  const input = setMemberPropertiesSchema.parse(rawInput);
+  const ids = [...new Set(input.allProperties ? [] : input.propertyIds)].sort();
+  if (ids.some((id) => !UUID.test(id)))
+    throw new AppError("NOT_FOUND", MESSAGES.PROPERTY_NOT_FOUND);
+  const database = deps.database ?? db();
+
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const { target } = await lockForChange(tx, ctx, input.membershipId);
+      if (target.role === "owner" || target.role === "admin") {
+        throw new AppError("VALIDATION_FAILED", "Owners and admins always have every property.");
+      }
+      if (ids.length > 0) {
+        const found = await tx
+          .select({ id: properties.id })
+          .from(properties)
+          .where(and(eq(properties.orgId, ctx.orgId), inArray(properties.id, ids)));
+        if (found.length !== ids.length) {
+          throw new AppError("NOT_FOUND", MESSAGES.PROPERTY_NOT_FOUND);
+        }
+      }
+      const [current] = await tx
+        .select({ allProperties: memberships.allProperties })
+        .from(memberships)
+        .where(eq(memberships.id, target.id));
+      const currentIds = (
+        await tx
+          .select({ id: membershipProperties.propertyId })
+          .from(membershipProperties)
+          .where(eq(membershipProperties.membershipId, target.id))
+      )
+        .map((row) => row.id)
+        .sort();
+
+      await tx
+        .update(memberships)
+        .set({ allProperties: input.allProperties })
+        .where(eq(memberships.id, target.id));
+      await tx.delete(membershipProperties).where(eq(membershipProperties.membershipId, target.id));
+      if (ids.length > 0) {
+        await tx
+          .insert(membershipProperties)
+          .values(
+            ids.map((propertyId) => ({ orgId: ctx.orgId, membershipId: target.id, propertyId })),
+          );
+      }
+      await recordAudit(tx, {
+        orgId: ctx.orgId,
+        actor: { userId: ctx.userId, role: ctx.role },
+        action: "membership.scope_changed",
+        entity: { type: "membership", id: target.id },
+        before: { allProperties: current?.allProperties ?? false, propertyIds: currentIds },
+        after: { allProperties: input.allProperties, propertyIds: ids },
+      });
+      return { allProperties: input.allProperties, propertyIds: ids };
     },
     database,
   );

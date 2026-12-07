@@ -65,6 +65,15 @@ beforeAll(async () => {
     { orgId: orgA },
     (tx) =>
       tx.execute(
+        sql`insert into properties (id, org_id, code, name, address, mode)
+            values (${property}, ${orgA}, 'OWN-A', 'Own A', 'Somewhere', 'pg')`,
+      ),
+    database,
+  );
+  await withTenant(
+    { orgId: orgA },
+    (tx) =>
+      tx.execute(
         sql`insert into membership_properties (org_id, membership_id, property_id)
             values (${orgA}, ${aliceInA}, ${property})`,
       ),

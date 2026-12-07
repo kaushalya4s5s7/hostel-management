@@ -27,6 +27,15 @@ const ERROR_STATUS = {
   // Owner/admin without TOTP (set it up first), or turning TOTP off while the role requires it.
   MFA_REQUIRED: 403,
   LAST_OWNER: 409,
+  // properties-and-inventory (doc 03 §3.3)
+  CODE_TAKEN: 409,
+  NAME_TAKEN: 409,
+  ROOM_NUMBER_TAKEN: 409,
+  BED_CODE_TAKEN: 409,
+  RATE_DATE_TAKEN: 409,
+  HAS_ACTIVE_STAYS: 409,
+  BED_OCCUPIED: 409,
+  INVALID_TRANSITION: 409,
   INTERNAL: 500,
 } as const;
 

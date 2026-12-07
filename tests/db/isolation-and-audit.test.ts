@@ -23,10 +23,12 @@ import {
 import {
   changeMemberRole,
   revokeMember,
+  setMemberProperties,
   switchActiveRole,
   type MemberDeps,
 } from "@/server/identity/members";
 import { recordMfaChange } from "@/server/identity/mfa";
+import { createProperty, updateProperty } from "@/server/inventory/properties";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
@@ -96,6 +98,14 @@ const memberDeps: MemberDeps = {
   clock,
   logger: silent,
   limits: { PRIVILEGED_SESSION_HOURS: 12 },
+};
+
+const inventoryDeps = { database };
+const PROPERTY = {
+  name: "Sweep House",
+  code: "SWEEP-1",
+  address: "1 Test Road",
+  mode: "pg" as const,
 };
 
 type Role = Ctx["role"];
@@ -202,6 +212,7 @@ interface World {
   b: Org & {
     wardenId: string;
     wardenMembershipId: string;
+    propertyId: string;
     invitationId: string;
     ownerSessionId: string;
   };
@@ -257,6 +268,23 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  createPropertyAction: {
+    noForeignId: "creates a property in the caller's organisation; no existing id is taken",
+  },
+  updatePropertyAction: {
+    foreignIds: (w) =>
+      updateProperty(w.a.ownerCtx, { ...PROPERTY, propertyId: w.b.propertyId }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  setMemberPropertiesAction: {
+    foreignIds: (w) =>
+      setMemberProperties(
+        w.a.ownerCtx,
+        { membershipId: w.b.wardenMembershipId, allProperties: true, propertyIds: [] },
+        memberDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
   acceptInvitationAction: {
     // The token names its organisation; a guessed one for org B is unknown there.
     foreignIds: (w) =>
@@ -308,6 +336,11 @@ async function snapshotOf(w: World) {
         .from(schema.memberships)
         .where(eq(schema.memberships.orgId, orgId))
         .orderBy(asc(schema.memberships.id)),
+      properties: await tx
+        .select()
+        .from(schema.properties)
+        .where(eq(schema.properties.orgId, orgId))
+        .orderBy(asc(schema.properties.id)),
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -339,6 +372,7 @@ describe("tenant isolation of every server action (AC15)", () => {
     const wardenId = await newPerson("beta-warden");
     const wardenMembershipId = await addMembership(b.orgId, wardenId, "warden");
     const bOwner = await ctxOf(b.ownerId, b.slug);
+    const { propertyId } = await createProperty(bOwner, PROPERTY, inventoryDeps);
     const { invitationId } = await inviteStaff(
       bOwner,
       { email: freshEmail("beta-invitee"), role: "accountant" },
@@ -350,6 +384,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         ...b,
         wardenId,
         wardenMembershipId,
+        propertyId,
         invitationId,
         ownerSessionId: await newSession(b.ownerId),
       },
@@ -518,6 +553,42 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await changeMemberRole(owner, { membershipId, role: "accountant" }, memberDeps);
       return [ownerRow(org, "membership", membershipId)];
+    },
+  },
+  {
+    action: "membership.scope_changed",
+    run: async () => {
+      const org = await auditOrg();
+      const membershipId = await addMembership(org.orgId, await newPerson("scope"), "warden");
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      request.id = nextRequestId();
+      await setMemberProperties(
+        owner,
+        { membershipId, allProperties: false, propertyIds: [propertyId] },
+        memberDeps,
+      );
+      return [ownerRow(org, "membership", membershipId)];
+    },
+  },
+  {
+    action: "property.created",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      return [ownerRow(org, "property", propertyId)];
+    },
+  },
+  {
+    action: "property.updated",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { propertyId } = await createProperty(owner, PROPERTY, inventoryDeps);
+      request.id = nextRequestId();
+      await updateProperty(owner, { ...PROPERTY, propertyId, name: "Renamed" }, inventoryDeps);
+      return [ownerRow(org, "property", propertyId)];
     },
   },
   {

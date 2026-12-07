@@ -7,17 +7,23 @@ const labels = (role: OrgRole) =>
   managementNav("sunrise-pg", (permission) => roleAllows(role, permission)).map((i) => i.label);
 
 describe("management navigation (AC16)", () => {
-  // AC16: owner/admin see Overview, Staff, Activity, Account security.
+  // AC16: owner/admin see Overview, Properties, Staff, Activity, Account security.
   it.each(["owner", "admin"] as const)("%s sees every built section", (role) => {
-    expect(labels(role)).toEqual(["Overview", "Staff", "Activity", "Account security"]);
+    expect(labels(role)).toEqual([
+      "Overview",
+      "Properties",
+      "Staff",
+      "Activity",
+      "Account security",
+    ]);
   });
 
-  // AC16: warden, accountant and maintenance see Overview and Account security; nothing else
-  // is shown, not even disabled.
+  // AC16: warden, accountant and maintenance see Overview, Properties (viewing is for every
+  // staff role) and Account security; nothing else is shown, not even disabled.
   it.each(["warden", "accountant", "maintenance"] as const)(
-    "%s sees Overview and Account security only",
+    "%s sees Overview, Properties and Account security only",
     (role) => {
-      expect(labels(role)).toEqual(["Overview", "Account security"]);
+      expect(labels(role)).toEqual(["Overview", "Properties", "Account security"]);
     },
   );
 
@@ -26,6 +32,7 @@ describe("management navigation (AC16)", () => {
     expect(ORG_ROLES.filter((r) => r !== "resident").map(labels)).toHaveLength(5);
     expect(managementNav("sunrise-pg", () => true).map((i) => i.href)).toEqual([
       "/o/sunrise-pg",
+      "/o/sunrise-pg/properties",
       "/o/sunrise-pg/staff",
       "/o/sunrise-pg/activity",
       "/account/security",
@@ -33,7 +40,7 @@ describe("management navigation (AC16)", () => {
   });
 
   it("marks Overview current only on its own page, other sections on their sub-pages", () => {
-    const [overview, staff] = managementNav("sunrise-pg", () => true);
+    const [overview, , staff] = managementNav("sunrise-pg", () => true);
     expect(isCurrent(overview!, "/o/sunrise-pg")).toBe(true);
     expect(isCurrent(overview!, "/o/sunrise-pg/staff")).toBe(false);
     expect(isCurrent(staff!, "/o/sunrise-pg/staff")).toBe(true);

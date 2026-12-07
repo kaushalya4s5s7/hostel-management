@@ -99,6 +99,13 @@
       "when": 1796605052448,
       "tag": "0013_invitations_pending_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796606861771,
+      "tag": "0014_properties",
+      "breakpoints": true
     }
   ]
 }
