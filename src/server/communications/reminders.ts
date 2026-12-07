@@ -143,9 +143,10 @@ async function writeReminders(
 /**
  * The job `communications.dues_reminders` (daily, ADR-026): writes today's reminders for the
  * organisation. `read_only` and `closed` organisations get nothing (a late "due today" would be
- * wrong; the next stage after renewal still goes). The walk pages invoices by id and keeps its
- * place in the job's payload (`afterId`); it stops at the runner's deadline and `{ done: false }`
- * continues next run. A rerun writes nothing more: the dedup keys absorb it.
+ * wrong; the next stage after renewal still goes). The walk pages invoices by id, one chunk per
+ * call: the runner commits each call, so each chunk is its own transaction, and `{ done: false }`
+ * has it claim the job again at once (until its deadline). The place is kept in the job's payload
+ * (`afterId`). A retried chunk or a rerun writes nothing more: the dedup keys absorb it.
  */
 export const handleDuesReminders: JobHandler = async (tx, job, context) => {
   const limits = context.services.limits;
@@ -168,7 +169,7 @@ export const handleDuesReminders: JobHandler = async (tx, job, context) => {
   const todayOf = new Map<string, string>();
   let finished = false;
 
-  for (;;) {
+  {
     const { rows } = await tx.execute<Candidate>(
       candidateInvoicesSql({ orgId, afterId, chunk, window }),
     );
@@ -210,11 +211,7 @@ export const handleDuesReminders: JobHandler = async (tx, job, context) => {
         }
       }
     }
-    if (rows.length < chunk) {
-      finished = true;
-      break;
-    }
-    if (Date.now() >= context.deadline) break;
+    finished = rows.length < chunk;
   }
 
   if (!finished) {
