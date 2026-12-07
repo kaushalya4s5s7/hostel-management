@@ -120,6 +120,8 @@ export async function purgeOrganisation(
   return withTenant(
     { orgId },
     async (tx) => {
+      // Flags this transaction as the purge, so triggers may allow its anonymisation (expenses).
+      await tx.execute(sql`select set_config('app.purging', 'on', true)`);
       const locked = await subscriptionFor(tx, orgId, "update");
       if (!locked) throw new AppError("NOT_FOUND", NOT_FOUND);
       if (locked.purgedAt) return { purged: false, deletedObjects: 0 };

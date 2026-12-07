@@ -289,14 +289,28 @@ describe("voidExpense and immutability (AC10)", () => {
     ).rejects.toMatchObject({ cause: { code: "23514" } });
   });
 
-  // AC10 (purge's replacement is the only free-text change the database allows)
-  it("allows the purge's placeholders for vendor and description and nothing else", async () => {
+  // AC10: vendor and description never change, except through purge (flagged by app.purging)
+  it("refuses the purge's placeholders from an ordinary tenant session, and truncate", async () => {
     const { expenseId } = await record();
-    await run(
-      sql`update expenses set vendor = 'Removed', description = null where id = ${expenseId}`,
-    );
+    await expect(
+      run(sql`update expenses set vendor = 'Removed', description = null where id = ${expenseId}`),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
+    await expect(
+      run(sql`update expenses set description = null where id = ${expenseId}`),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
+    // Even with the flag set to anything but 'on'.
+    await expect(
+      withTenant(
+        org,
+        async (tx) => {
+          await tx.execute(sql`select set_config('app.purging', 'off', true)`);
+          await tx.execute(sql`update expenses set vendor = 'Removed' where id = ${expenseId}`);
+        },
+        database,
+      ),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
     const row = (await rowsOf(org)).find((r) => r.id === expenseId)!;
-    expect([row.vendor, row.description]).toEqual(["Removed", null]);
+    expect([row.vendor, row.description]).toEqual(["Bright Power Co", "December electricity"]);
     await expect(run(sql`truncate expenses`)).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });

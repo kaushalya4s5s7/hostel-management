@@ -14,7 +14,7 @@ REVOKE DELETE, TRUNCATE ON expenses FROM app_rw;
 
 -- An expense changes in three ways only: it is voided (who, when and why, once), its receipt is
 -- attached (once, and not after a void), and purge replaces its free text with the placeholders
--- `Removed` and NULL (ADR-024). Amount, date, category, mode, property and who recorded it never
+-- `Removed` and NULL (ADR-024), only in a transaction that set `app.purging` to `on` (the purge's). Amount, date, category, mode, property and who recorded it never
 -- change; a correction is a void plus a new expense.
 CREATE FUNCTION expenses_immutable() RETURNS trigger
   LANGUAGE plpgsql
@@ -32,10 +32,12 @@ BEGIN
     RAISE EXCEPTION 'an expense never changes: void it and record a new one'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF NEW.vendor IS DISTINCT FROM OLD.vendor AND NEW.vendor <> 'Removed' THEN
+  IF NEW.vendor IS DISTINCT FROM OLD.vendor
+     AND (NEW.vendor <> 'Removed' OR coalesce(current_setting('app.purging', true), '') <> 'on') THEN
     RAISE EXCEPTION 'an expense''s vendor never changes' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF NEW.description IS DISTINCT FROM OLD.description AND NEW.description IS NOT NULL THEN
+  IF NEW.description IS DISTINCT FROM OLD.description
+     AND (NEW.description IS NOT NULL OR coalesce(current_setting('app.purging', true), '') <> 'on') THEN
     RAISE EXCEPTION 'an expense''s description never changes'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
