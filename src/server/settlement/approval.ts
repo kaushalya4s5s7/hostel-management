@@ -320,7 +320,7 @@ export interface ApprovedSettlement extends SettlementTransition {
 export async function approveSettlement(
   ctx: AuthzCtx,
   rawInput: z.input<typeof approveSettlementSchema>,
-  deps: SettlementDeps & { limits?: { APPROVAL_THRESHOLD_PAISE?: number } } = {},
+  deps: SettlementDeps = {},
 ): Promise<ApprovedSettlement> {
   const input = approveSettlementSchema.parse(rawInput);
   if (authorize(ctx, "settlement.approve") !== "all") throw forbidden();

@@ -34,6 +34,13 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   reopen, append-only history, JPEG/PNG/WebP photos, emergency email to the property's managers,
   staff tasks with "My work" for maintenance, and demo tickets and tasks.
 - **Dashboard and reports, part 1** (dashboard-and-reports): the Overview's command centre (occupancy, sellable vacancy, arrivals, overdue dues, open tickets; per-role, one snapshot), a drill-down list per metric under Reports, expenses with receipts, and CSV, Excel and PDF report exports as jobs (Your exports); departures and the finance report are part 2.
+- **Checkout and settlement** (checkout-and-settlement): a resident gives notice in the portal
+  ("Moving out" on Profile) or staff record it; physical exit ends the stay, turns the bed to
+  Cleaning and bills or credits the last days; the room inspection, itemised deductions with
+  evidence files and live figures (deposit held, dues offset, credit due, refundable balance); a
+  resident can dispute; a second person approves at or above the threshold, which posts the
+  deductions and the dues offset; one refund per settlement. Demo: a notice, a settlement waiting
+  for approval and a refunded one (no new configuration keys).
 - **Billing** (billing): a job runner and outbox (`POST /api/jobs/run`, a bounded kick after a
   request, `pnpm jobs:run`), the cycle run for a property and period (monthly, quarterly,
   semester and annual stays; proration to the paisa; deposit invoices; chunked, resumable and

@@ -14,7 +14,12 @@ export interface SettlementDeps {
   database?: Database;
   /** The only source of "now": the notice's timestamp and "today" in the property's zone. */
   clock?: Clock;
-  limits?: { PAGE_SIZE?: number; MAX_PAGE_SIZE?: number; MAX_UPLOAD_BYTES?: number };
+  limits?: {
+    PAGE_SIZE?: number;
+    MAX_PAGE_SIZE?: number;
+    MAX_UPLOAD_BYTES?: number;
+    APPROVAL_THRESHOLD_PAISE?: number;
+  };
   /** File storage (evidence); tests pass the local backend. */
   storage?: FileStorage;
 }

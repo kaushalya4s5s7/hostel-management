@@ -4,7 +4,7 @@ import { z } from "zod";
 import { propertyDate } from "@/lib/dates";
 import { systemClock } from "../adapters/clock";
 import { recordAudit } from "../audit/record";
-import { finalizeEndedStay } from "../billing";
+import { finalizeEndedStay } from "../billing/final";
 import { db } from "../db/client";
 import { beds, notices, properties, residents, stays } from "../db/schema";
 import { withTenant } from "../db/tenant";

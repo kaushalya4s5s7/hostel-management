@@ -159,6 +159,14 @@ refundable. _Avoid_: final bill, F&F
 
 **Refund**: The recorded payout of the refundable balance; at most one per settlement. _Avoid_: return, payback
 
+**Computed exit date**: The notice's submission date (property time zone) plus the property's notice days. The *intended* exit date is the one the resident names. _Avoid_: last day, vacate date
+
+**Inspection**: The room checklist and notes recorded on a settlement. _Avoid_: audit, survey
+
+**Dues offset**: The part of the deposit that pays the resident's dues at settlement. _Avoid_: adjustment, set-off
+
+**Credit due**: What the organisation owes the resident besides the deposit (dues below zero, typically a stay credit); refunded with the deposit. _Avoid_: overpayment
+
 ## Operations
 
 **Ticket**: A maintenance request or complaint with a status timeline. _Avoid_: complaint (in code), issue, request

@@ -17,6 +17,7 @@ import { seedDemoImports } from "../src/server/imports/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoPayments } from "../src/server/payments/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
+import { seedDemoCheckout } from "../src/server/settlement/demo.ts";
 import { logger } from "../src/server/logger.ts";
 
 let code = 0;
@@ -87,6 +88,18 @@ try {
   // bulk-import: a committed residents batch and a validated inventory batch, once.
   const imports = await seedDemoImports(db(), { orgId: result.orgId });
   console.log(`  ${imports.batchesCreated} import batches added`);
+  // checkout-and-settlement: an active notice, a settlement waiting for approval and a refunded
+  // one, through the real services, once.
+  if (resident) {
+    const checkout = await seedDemoCheckout(db(), {
+      orgId: result.orgId,
+      accounts: result.accounts,
+      residentUserId: resident.userId,
+    });
+    console.log(
+      `  ${checkout.noticesCreated} notices and ${checkout.settlementsCreated} settlements added`,
+    );
+  }
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
   code = 1;

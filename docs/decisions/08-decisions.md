@@ -630,3 +630,12 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   (actions and routes would leak).
 - **Consequences:** one extra tenant read per portal request (the portal context); a resident given a
   new stay is `current` again without any state change.
+
+## ADR-028: Deposit settlement as two ledger transactions, approved after exit
+
+- **Status:** Accepted (2026-12-07, checkout-and-settlement; D4 and D8 confirmed by the human)
+- **Derived from:** ADR-006; doc 04 §4.2.6, §4.2.7, §4.5 (checkout); doc 01 F10.3, A6; billing A82 (stay credits).
+- **Context:** doc 04 posted deductions, the dues offset and the refund in the refund's transaction and let approval precede the exit. A settlement with nothing to refund would never post its deductions, and billing in advance means the final dues (credits for prepaid days, the last unbilled days) exist only after the stay has ended.
+- **Decision:** the settlement's figures are computed live from the ledger (H = −Σ deposit_liability, D = Σ receivable, O = min(max(D,0), H − Q), C = max(−D,0), R = H − Q − O + C) until approval, which requires the physical exit, recomputes them under the resident's lock, refuses if they differ from what the approver saw, stores them (set once, by trigger) and posts one `settlement` transaction (deductions and offset). The refund posts one `refund` transaction (deposit liability, receivable for C, cash clearing) for exactly R, once (`UNIQUE(settlement_id)`). Maker-checker compares R with `APPROVAL_THRESHOLD_PAISE`.
+- **Alternatives:** doc 04's single refund transaction (no posting when R = 0); approval before exit with a projected exit date (stale offsets); partial refunds (a remainder with no owner); a `settlement` invoice (double counts the deposit).
+- **Consequences:** deposits leave the liability account only through deductions, offsets and refunds; reports read `revenue_deductions` for kept deposits (F11.3); the settlement invariant helper subtracts dues offsets and adds refunded credits.
