@@ -10,7 +10,7 @@ import { PropertySelect, SELECT_CLASS } from "@/components/reports/property-sele
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { formatPaise } from "@/lib/money";
-import { hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
+import { hrefWith, intParam, pageParam, propertyParam, text } from "@/lib/reports/params";
 import { formatDay } from "@/lib/stays";
 import { ExportButton } from "@/components/reports/export-button";
 import { requestExportAction } from "../actions";
@@ -37,11 +37,6 @@ export async function generateMetadata({
   return { title: "Overdue dues" };
 }
 
-function minDaysParam(value: string): number | undefined {
-  const days = Number(value);
-  return value !== "" && Number.isInteger(days) ? days : undefined;
-}
-
 /** Overdue dues (F16.1): invoices past their due date with an amount due; the total is the tile's number. */
 export default async function OverdueReportPage({
   params,
@@ -50,7 +45,13 @@ export default async function OverdueReportPage({
   const ctx = await sectionCtx((await params).orgSlug);
   const query = await searchParams;
   const propertyId = propertyParam(query);
-  const minDays = minDaysParam(text(query.minDays));
+  const checked = intParam(
+    text(query.minDays),
+    0,
+    365,
+    "Days overdue must be from 0 to 365, so the filter was not applied.",
+  );
+  const minDays = checked.value;
   const [properties, list] = await Promise.all([
     orNotFound(listReportProperties(ctx)),
     orNotFound(listOverdue(ctx, { propertyId, minDays, page: pageParam(query) })),
@@ -96,6 +97,11 @@ export default async function OverdueReportPage({
           filters={{ propertyId, minDays }}
           request={requestExportAction}
         />
+      ) : null}
+      {checked.notice ? (
+        <p role="alert" className="text-sm text-destructive">
+          {checked.notice}
+        </p>
       ) : null}
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} overdue {list.total === 1 ? "invoice" : "invoices"}

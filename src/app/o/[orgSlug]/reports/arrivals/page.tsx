@@ -10,7 +10,7 @@ import { PropertySelect, SELECT_CLASS } from "@/components/reports/property-sele
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
+import { hrefWith, intParam, pageParam, propertyParam, text } from "@/lib/reports/params";
 import { formatDay } from "@/lib/stays";
 import { ExportButton } from "@/components/reports/export-button";
 import { requestExportAction } from "../actions";
@@ -37,12 +37,6 @@ export async function generateMetadata({
   return { title: "Arrivals" };
 }
 
-/** A window from the URL: a whole number of days, else the default. */
-function windowParam(value: string): number | undefined {
-  const days = Number(value);
-  return value !== "" && Number.isInteger(days) ? days : undefined;
-}
-
 /** Arrivals (F16.1): expected arrivals in the window, late ones first; the total is the tile's number. */
 export default async function ArrivalsReportPage({
   params,
@@ -51,7 +45,13 @@ export default async function ArrivalsReportPage({
   const ctx = await sectionCtx((await params).orgSlug);
   const query = await searchParams;
   const propertyId = propertyParam(query);
-  const window = windowParam(text(query.window));
+  const checked = intParam(
+    text(query.window),
+    1,
+    31,
+    "Days ahead must be from 1 to 31, so the default was used.",
+  );
+  const window = checked.value;
   const [properties, list] = await Promise.all([
     orNotFound(listReportProperties(ctx)),
     orNotFound(listArrivals(ctx, { propertyId, window, page: pageParam(query) })),
@@ -98,6 +98,11 @@ export default async function ArrivalsReportPage({
           filters={{ propertyId, window }}
           request={requestExportAction}
         />
+      ) : null}
+      {checked.notice ? (
+        <p role="alert" className="text-sm text-destructive">
+          {checked.notice}
+        </p>
       ) : null}
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {list.total} expected {list.total === 1 ? "arrival" : "arrivals"}

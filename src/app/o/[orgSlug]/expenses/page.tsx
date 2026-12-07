@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { Wallet } from "lucide-react";
+import { DateRangeFields } from "@/components/reports/date-range-fields";
 import { ExpenseRowActions } from "@/components/expenses/expense-row-actions";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { formatPaise } from "@/lib/money";
-import { hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
+import { dateRangeParam, hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
 import { formatDay } from "@/lib/stays";
 import {
   EXPENSE_CATEGORY_LABELS,
@@ -54,7 +55,6 @@ const VOIDED_LABELS: Record<string, string> = {
   include: "Show void",
   only: "Only void",
 };
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FILTER_KEYS = ["property", "category", "mode", "from", "to", "voided"] as const;
 
 /**
@@ -72,8 +72,8 @@ export default async function ExpensesPage({
   const propertyId = propertyParam(query);
   const category = EXPENSE_CATEGORY_VALUES.find((value) => value === text(query.category));
   const mode = EXPENSE_MODE_VALUES.find((value) => value === text(query.mode));
-  const from = DATE.test(text(query.from)) ? text(query.from) : undefined;
-  const to = DATE.test(text(query.to)) ? text(query.to) : undefined;
+  const range = dateRangeParam(text(query.from), text(query.to));
+  const { from, to } = range;
   const voided = VOIDED_FILTERS.find((value) => value === text(query.voided));
   const [{ properties }, list] = await Promise.all([
     orNotFound(listProperties(ctx)),
@@ -147,20 +147,7 @@ export default async function ExpensesPage({
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="from">From</Label>
-          <input
-            id="from"
-            name="from"
-            type="date"
-            defaultValue={from ?? ""}
-            className={SELECT_CLASS}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="to">To</Label>
-          <input id="to" name="to" type="date" defaultValue={to ?? ""} className={SELECT_CLASS} />
-        </div>
+        <DateRangeFields from={from ?? ""} to={to ?? ""} />
         <div className="flex flex-col gap-2">
           <Label htmlFor="voided">Void expenses</Label>
           <select
@@ -188,6 +175,11 @@ export default async function ExpensesPage({
           filters={{ propertyId, category, mode, from, to, voided }}
           request={requestExportAction}
         />
+      ) : null}
+      {range.notice ? (
+        <p role="alert" className="text-sm text-destructive">
+          {range.notice}
+        </p>
       ) : null}
       <section aria-label="Total" className="grid gap-4 sm:grid-cols-2">
         <StatTile
