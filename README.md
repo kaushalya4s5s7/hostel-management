@@ -23,7 +23,7 @@ maintenance, communication and checkout, with a mobile-first resident portal.
 
 </div>
 
-> **Status (7 December 2026):** 112 of 117 tickets resolved. All 19 product features of Phase 1
+> **Status (7 December 2026):** 113 of 117 tickets resolved. All 19 product features of Phase 1
 > (FR-01 to FR-17 of the [PRD](docs/product/PRD.md)) are built; of the six release tickets, the
 > demo reset and this README's checks are done and the AWS operations resources, the live
 > end-to-end run and the final reviews are left. [Try the demo](#try-the-demo) without an account.
@@ -223,7 +223,7 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 | FR-15 Resident portal and documents | Resident portal | 6/6 | Done |
 | FR-16 Operational dashboard and reporting | Dashboard and reports | 8/8 | Done: command centre, lists, expenses, exports, departures and the finance report |
 | FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
-| Non-functional (security, backup, monitoring) | Foundation, Release | 12/17 | Foundation done (11/11). Release 1/6: the demo reset is built; left: AWS operations resources (scheduler, firewall, alarms, backups), the live end-to-end run, final reviews |
+| Non-functional (security, backup, monitoring) | Foundation, Release | 13/17 | Foundation done (11/11). Release 2/6: the demo reset and the README checks are built; left: AWS operations resources (scheduler, firewall, alarms, backups), the live end-to-end run, final reviews |
 
 ## Features
 
