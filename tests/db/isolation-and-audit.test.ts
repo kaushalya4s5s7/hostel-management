@@ -55,7 +55,7 @@ import { inviteResident, type ResidentInvitationMail } from "@/server/residents/
 import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
 // --- end track A ---
 // feature 4 (allocation)
-import { assignBed, cancelAllocation, holdBed } from "@/server/allocation";
+import { assignBed, cancelAllocation, checkIn, holdBed } from "@/server/allocation";
 // --- end feature 4 (allocation) ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
@@ -768,6 +768,20 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       cancelAllocation(
         w.a.ownerCtx,
         { stayId: await foreignStayOf(w.b), reason: "Sweep" },
+        allocationDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  checkInAction: {
+    foreignIds: async (w) =>
+      checkIn(
+        w.a.ownerCtx,
+        {
+          stayId: await foreignStayOf(w.b),
+          rulesAck: true,
+          keysIssued: true,
+          idempotencyKey: `sweep-${run}-checkin`,
+        },
         allocationDeps,
       ),
     expected: "NOT_FOUND",
@@ -1694,6 +1708,20 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await cancelAllocation(f.owner, { stayId, reason: "No-show" }, allocationDeps);
       return [{ ...ownerRow(f.org, "stay", stayId), reason: "No-show" }];
+    },
+  },
+  {
+    action: "stay.checked_in",
+    run: async () => {
+      const f = await allocationFixture();
+      const { stayId } = await assignBed(f.owner, assignInput(f), allocationDeps);
+      request.id = nextRequestId();
+      await checkIn(
+        f.owner,
+        { stayId, rulesAck: true, keysIssued: false, idempotencyKey: `audit-${run}-${next()}` },
+        allocationDeps,
+      );
+      return [ownerRow(f.org, "stay", stayId)];
     },
   },
   // --- end feature 4 (allocation) ---

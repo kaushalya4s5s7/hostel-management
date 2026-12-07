@@ -117,3 +117,21 @@ export async function listStays(
     deps.database ?? db(),
   );
 }
+
+/**
+ * When the resident accepted the house rules during onboarding (`resident.view`), for the
+ * check-in form to show; null when they haven't. Staff still confirm the acknowledgement at
+ * check-in: this is shown, not required.
+ */
+export async function residentRulesAcceptedAt(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof listStaysSchema>,
+  deps: AllocationDeps = {},
+): Promise<Date | null> {
+  const { residentId } = listStaysSchema.parse(rawInput);
+  return withTenant(
+    ctx,
+    async (tx) => (await loadResident(tx, ctx, "resident.view", residentId)).rulesAckAt,
+    deps.database ?? db(),
+  );
+}

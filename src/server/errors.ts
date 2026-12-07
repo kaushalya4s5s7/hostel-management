@@ -54,6 +54,7 @@ const ERROR_STATUS = {
   RESIDENT_HAS_HOLD: 409,
   RESIDENT_HAS_STAY: 409,
   ALREADY_CHECKED_IN: 409,
+  BACKDATE_NOT_ALLOWED: 403,
   // --- end feature 4 (allocation) ---
   INTERNAL: 500,
 } as const;

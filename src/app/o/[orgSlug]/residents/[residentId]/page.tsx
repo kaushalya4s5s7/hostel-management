@@ -9,13 +9,18 @@ import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE, formatInstant, propertyDate } from "@/lib/dates";
 import { ONBOARDING_LABELS, RESIDENT_STATUS_LABELS, VERIFICATION_LABELS } from "@/lib/residents";
 import { getPageCtx, roleAllows } from "@/server/identity";
-import { listStays, listVacantBeds } from "@/server/allocation";
+import { listStays, listVacantBeds, residentRulesAcceptedAt } from "@/server/allocation";
 import { listProperties } from "@/server/inventory";
 import { listDocuments } from "@/server/residents";
 import { getResident } from "@/server/residents";
 import { uploadLimitBytes } from "@/server/residents";
 import { orNotFound } from "../../properties/page-guard";
-import { assignBedAction, cancelAllocationAction, holdBedAction } from "./allocation-actions";
+import {
+  assignBedAction,
+  cancelAllocationAction,
+  checkInAction,
+  holdBedAction,
+} from "./allocation-actions";
 import {
   confirmUploadAction,
   inviteResidentAction,
@@ -69,6 +74,10 @@ export default async function ResidentPage({
       )
     : [];
 
+  const rulesAccepted = canAllocate
+    ? await orNotFound(residentRulesAcceptedAt(ctx, { residentId }))
+    : null;
+
   return (
     <div className="max-w-3xl">
       <Link href={`/o/${ctx.orgSlug}/residents`} className={LINK_CLASS}>
@@ -115,7 +124,16 @@ export default async function ResidentPage({
           vacantBeds={vacantBeds}
           today={propertyDate(new Date(), DEFAULT_TIME_ZONE)}
           current={current}
-          actions={{ hold: holdBedAction, assign: assignBedAction, cancel: cancelAllocationAction }}
+          canCheckIn={roleAllows(ctx.role, "allocation.checkin")}
+          canBackdate={roleAllows(ctx.role, "stay.backdate")}
+          idVerified={resident.verificationStatus === "verified"}
+          rulesAcceptedOn={rulesAccepted ? formatInstant(rulesAccepted) : null}
+          actions={{
+            hold: holdBedAction,
+            assign: assignBedAction,
+            cancel: cancelAllocationAction,
+            checkIn: checkInAction,
+          }}
         />
       ) : null}
 

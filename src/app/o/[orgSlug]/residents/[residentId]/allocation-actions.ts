@@ -6,6 +6,9 @@ import {
   assignBedSchema,
   cancelAllocation,
   cancelAllocationSchema,
+  checkIn,
+  checkInSchema,
+  type CheckInResult,
   holdBed,
   holdBedSchema,
   type AssignResult,
@@ -51,4 +54,18 @@ const cancel = action(cancelAllocationSchema.extend({ orgSlug }), async ({ orgSl
 /** `cancelAllocation`: errors `VALIDATION_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `ALREADY_CHECKED_IN`, `INVALID_TRANSITION`, `ORG_READ_ONLY`. */
 export async function cancelAllocationAction(input: unknown): Promise<Result<{ stayId: string }>> {
   return cancel(input);
+}
+
+const checkInRun = action(checkInSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  checkIn(await getCtx(orgSlug), input),
+);
+
+/**
+ * `checkIn`: errors `VALIDATION_FAILED` (rules not acknowledged, future date), `FORBIDDEN`,
+ * `NOT_FOUND`, `ALREADY_CHECKED_IN`, `INVALID_TRANSITION`, `BACKDATE_NOT_ALLOWED`,
+ * `BED_UNAVAILABLE`, `ORG_READ_ONLY`. A retry with the same `idempotencyKey` returns the first
+ * result.
+ */
+export async function checkInAction(input: unknown): Promise<Result<CheckInResult>> {
+  return checkInRun(input);
 }

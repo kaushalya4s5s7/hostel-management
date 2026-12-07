@@ -4,6 +4,7 @@ import { formatInstant } from "@/lib/dates";
 import type { Result } from "@/server/errors";
 import { AssignForm } from "./assign-form";
 import { CancelAllocation } from "./cancel-allocation";
+import { CheckIn } from "./check-in";
 import { HoldForm } from "./hold-form";
 import type { VacantBed } from "./types";
 
@@ -35,6 +36,10 @@ export function BedPanel({
   vacantBeds,
   today,
   current,
+  canCheckIn,
+  canBackdate,
+  idVerified,
+  rulesAcceptedOn,
   actions,
 }: {
   orgSlug: string;
@@ -45,7 +50,13 @@ export function BedPanel({
   today: string;
   /** Live holds and arrivals first; what can be cancelled or acted on. */
   current: readonly PanelStay[];
+  /** `allocation.checkin` (owner, admin, warden) and `stay.backdate` (owner, admin). */
+  canCheckIn: boolean;
+  canBackdate: boolean;
+  idVerified: boolean;
+  rulesAcceptedOn: string | null;
   actions: {
+    checkIn: Submit<{ stayId: string }>;
     hold: Submit<{ stayId: string; existing: boolean }>;
     assign: Submit<{ stayId: string }>;
     cancel: Submit<{ stayId: string }>;
@@ -71,6 +82,17 @@ export function BedPanel({
                   : ""}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
+                {stay.phase === "expected" && canCheckIn ? (
+                  <CheckIn
+                    orgSlug={orgSlug}
+                    stayId={stay.id}
+                    today={today}
+                    canBackdate={canBackdate}
+                    idVerified={idVerified}
+                    rulesAcceptedOn={rulesAcceptedOn}
+                    submit={actions.checkIn}
+                  />
+                ) : null}
                 {stay.phase === "hold" || stay.phase === "expected" ? (
                   <CancelAllocation
                     orgSlug={orgSlug}
