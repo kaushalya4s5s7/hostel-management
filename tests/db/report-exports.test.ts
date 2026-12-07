@@ -7,10 +7,25 @@ import ExcelJS from "exceljs";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@/server/db/tenant";
-import { recordExpense } from "@/server/expenses";
 import { createLocalStorage } from "@/server/files/local";
 import { runJobs } from "@/server/jobs";
-import { CATALOGUE, REPORTS, requestExport, type ReportName } from "@/server/reports";
+import {
+  EXPENSE_CATEGORY_LABELS,
+  EXPENSE_MODE_LABELS,
+  listExpenses,
+  recordExpense,
+} from "@/server/expenses";
+import {
+  CATALOGUE,
+  listArrivals,
+  listOccupancy,
+  listOverdue,
+  listTickets,
+  listVacancy,
+  REPORTS,
+  requestExport,
+  type ReportName,
+} from "@/server/reports";
 import { auditRows } from "../support/allocation";
 import { parseCsv } from "../support/csv-parse";
 import { codeOf, database, newStaff, pool, type Org } from "../support/inventory";
@@ -158,19 +173,82 @@ async function exportOf(
 
 const bytesOf = async (key: string) => new Uint8Array(await readFile(join(dir, key)));
 
-/** The report's own rows at the request instant, read through the catalogue as the list does. */
-async function expectedCells(ctx: Parameters<typeof requestExport>[0], report: ReportName) {
-  const def = CATALOGUE[report];
-  const filters = def.parse(report === "arrivals" ? { window: 7 } : {});
-  return withTenant(
-    ctx,
-    async (tx) => {
-      const opened = await def.open(tx, ctx, filters, clock.now());
-      return opened.read(0, 100_000);
-    },
-    database,
-    { readOnly: true, isolation: "repeatable read" },
-  );
+/**
+ * The rows of the drill-down itself: every page of the report's list function (`listOccupancy`,
+ * ...), mapped to the export's cells here, independently of the export code.
+ */
+async function expectedCells(
+  ctx: Parameters<typeof requestExport>[0],
+  report: ReportName,
+  filters: Record<string, unknown>,
+): Promise<(string | number | null)[][]> {
+  const d = { database, clock, limits: { ...limits, PAGE_SIZE: 100 } };
+  const out: (string | number | null)[][] = [];
+  for (let page = 1; page < 50; page += 1) {
+    const input = { ...filters, page } as never;
+    let rows: (string | number | null)[][];
+    if (report === "occupancy") {
+      rows = (await listOccupancy(ctx, input, d)).rows.map((r) => [
+        r.propertyName,
+        r.roomNumber,
+        r.bedCode,
+        r.residentName,
+        r.checkedInOn,
+      ]);
+    } else if (report === "vacancy") {
+      rows = (await listVacancy(ctx, input, d)).rows.map((r) => [
+        r.propertyName,
+        r.roomNumber,
+        r.bedCode,
+        r.roomTypeName,
+        r.monthlyPaise,
+      ]);
+    } else if (report === "arrivals") {
+      rows = (await listArrivals(ctx, input, d)).rows.map((r) => [
+        r.propertyName,
+        `${r.roomNumber} / ${r.bedCode}`,
+        r.residentName,
+        r.startDate,
+        r.late ? "Yes" : "No",
+      ]);
+    } else if (report === "overdue") {
+      rows = (await listOverdue(ctx, input, d)).rows.map((r) => [
+        r.number,
+        r.residentName,
+        r.propertyName,
+        r.dueDate,
+        r.daysOverdue,
+        r.amountDuePaise,
+      ]);
+    } else if (report === "tickets") {
+      const label = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).replace("_", " ");
+      rows = (await listTickets(ctx, input, d)).rows.map((r) => [
+        r.propertyName,
+        r.title,
+        label(r.priority),
+        label(r.status),
+        r.assigneeName ?? "Unassigned",
+        r.openedOn,
+        r.ageDays,
+      ]);
+    } else {
+      rows = (await listExpenses(ctx, input, d)).rows.map((r) => [
+        r.spentOn,
+        r.propertyName,
+        EXPENSE_CATEGORY_LABELS[r.category],
+        r.vendor,
+        r.amountPaise,
+        EXPENSE_MODE_LABELS[r.mode],
+        r.description,
+        r.receiptDocumentId ? "Yes" : "No",
+        r.voided ? "Yes" : "No",
+        r.voidReason,
+      ]);
+    }
+    if (rows.length === 0) break;
+    out.push(...rows);
+  }
+  return out;
 }
 
 /** Text a PDF draws: every Flate stream inflated, `(…) Tj` strings and hex strings decoded. */
@@ -200,17 +278,22 @@ function pdfText(bytes: Uint8Array): string {
 describe("every report in every format (AC13)", () => {
   const FORMATS = ["csv", "xlsx", "pdf"] as const;
 
-  it.each(REPORTS.flatMap((report) => FORMATS.map((format) => [report, format] as const)))(
-    "%s as %s has exactly the list's rows",
-    async (report, format) => {
-      const result = await exportOf(
-        org.ownerCtx,
-        report,
-        format,
-        report === "arrivals" ? { window: 7 } : {},
-      );
+  it.each(
+    REPORTS.flatMap((report) =>
+      FORMATS.flatMap((format) =>
+        [false, true].map((filtered) => [report, format, filtered] as const),
+      ),
+    ),
+  )(
+    "%s as %s (property filter: %s) has exactly the list's rows",
+    async (report, format, filtered) => {
+      const filters = {
+        ...(report === "arrivals" ? { window: 7 } : {}),
+        ...(filtered ? { propertyId: p1.propertyId } : {}),
+      };
+      const result = await exportOf(org.ownerCtx, report, format, filters);
       expect(result).toMatchObject({ status: "ready", failure_reason: null, existing: false });
-      const expected = await expectedCells(org.ownerCtx, report);
+      const expected = await expectedCells(org.ownerCtx, report, filters);
       expect(expected.length).toBeGreaterThan(0);
       expect(result.row_count).toBe(expected.length);
       const bytes = await bytesOf(result.storage_key!);
@@ -263,7 +346,19 @@ describe("every report in every format (AC13)", () => {
         expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
         const text = pdfText(bytes);
         expect(text).toContain(CATALOGUE[report].title);
-        expect(text).toContain(`${expected.length} rows`);
+        expect(text).toContain(`${expected.length} ${expected.length === 1 ? "row" : "rows"}`);
+        // The filters in words, and none of the other property's rows.
+        expect(text).toContain(filtered ? "One property" : "All properties");
+        if (filtered) {
+          const other = await expectedCells(org.ownerCtx, report, {
+            ...filters,
+            propertyId: p2.propertyId,
+          });
+          const firstOther = other
+            .map((cells) => String(cells[0]))
+            .find((v) => v && !expected.some((e) => String(e[0]) === v));
+          if (firstOther && firstOther.length > 3) expect(text).not.toContain(firstOther);
+        }
         expect(text).toContain("As of");
       }
     },
