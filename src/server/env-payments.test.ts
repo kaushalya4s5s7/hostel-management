@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseEnv } from "./env";
 
@@ -77,5 +78,14 @@ describe("payments configuration", () => {
     expect(parseEnv({ ...production, PAYMENT_WEBHOOK_SECRET: "w".repeat(40) }).APP_ENV).toBe(
       "production",
     );
+  });
+
+  // AC17
+  it("has a sandbox script that verify.sh does not call", () => {
+    const scripts = (
+      JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> }
+    ).scripts;
+    expect(scripts["sandbox:razorpay"]).toContain("scripts/sandbox-razorpay.ts");
+    expect(readFileSync("scripts/verify.sh", "utf8")).not.toContain("sandbox");
   });
 });

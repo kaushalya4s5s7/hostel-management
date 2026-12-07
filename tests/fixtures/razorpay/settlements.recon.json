@@ -1,0 +1,44 @@
+{
+  "_source": "Shape from the Razorpay settlement recon (combined) docs; ids replaced by placeholders.",
+  "entity": "collection",
+  "count": 3,
+  "items": [
+    {
+      "entity_id": "pay_PLACEHOLDER01",
+      "type": "payment",
+      "amount": "{{AMOUNT}}",
+      "fee": 236,
+      "tax": 36,
+      "credit": "{{NET}}",
+      "debit": 0,
+      "settlement_id": "setl_PLACEHOLDER01",
+      "settled_at": 1796700000,
+      "notes": {
+        "org_id": "{{ORG_ID}}",
+        "payment_id": "{{PAYMENT_ID}}"
+      }
+    },
+    {
+      "entity_id": "rfnd_PLACEHOLDER01",
+      "type": "refund",
+      "amount": 500,
+      "fee": 0,
+      "tax": 0,
+      "credit": 0,
+      "settlement_id": "setl_PLACEHOLDER01",
+      "settled_at": 1796700000,
+      "notes": {}
+    },
+    {
+      "entity_id": "pay_PLACEHOLDER02",
+      "type": "payment",
+      "amount": 100000,
+      "fee": 2000,
+      "tax": 305,
+      "credit": 98000,
+      "settlement_id": "setl_PLACEHOLDER01",
+      "settled_at": 1796700000,
+      "notes": []
+    }
+  ]
+}

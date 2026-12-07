@@ -1,10 +1,12 @@
 import "server-only";
 import { env } from "../../env";
+import { createRazorpayProvider } from "./razorpay";
 import { createSimulatedProvider, type SimulatedConfig } from "./simulated";
 import type { PaymentProvider, ProviderName } from "./types";
 
 export * from "./types";
 export { createSimulatedProvider, signSimulated, SIMULATED_SIGNATURE_HEADER } from "./simulated";
+export { createRazorpayProvider } from "./razorpay";
 export { signatureMatches, hmacHex } from "./signature";
 
 let override: PaymentProvider | null = null;
@@ -33,6 +35,10 @@ export function getPaymentProvider(
   if (override) return override;
   const name: ProviderName = env().PAYMENT_PROVIDER;
   if (name === "simulated") return createSimulatedProvider({ secret: webhookSecret(), ...options });
-  // Razorpay arrives with ticket 04 (registered below once built).
-  throw new Error(`payment provider ${name} is not available`);
+  // The env module has already refused a missing or live key at boot.
+  return createRazorpayProvider({
+    keyId: env().RAZORPAY_KEY_ID!,
+    keySecret: env().RAZORPAY_KEY_SECRET!,
+    webhookSecret: env().PAYMENT_WEBHOOK_SECRET!,
+  });
 }

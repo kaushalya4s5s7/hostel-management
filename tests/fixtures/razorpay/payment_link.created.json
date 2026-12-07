@@ -1,0 +1,9 @@
+{
+  "_source": "Shape from the Razorpay Payment Links create response; placeholders.",
+  "id": "plink_PLACEHOLDER01",
+  "amount": 900000,
+  "currency": "INR",
+  "status": "created",
+  "short_url": "https://rzp.io/i/placeholder",
+  "reference_id": "placeholder"
+}

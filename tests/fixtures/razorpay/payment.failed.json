@@ -1,0 +1,30 @@
+{
+  "_source": "Shape from the Razorpay webhook docs for payment.failed; placeholders for personal data.",
+  "entity": "event",
+  "account_id": "acc_PLACEHOLDER",
+  "event": "payment.failed",
+  "contains": ["payment_link", "order", "payment"],
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_PLACEHOLDER01",
+        "amount": "{{AMOUNT}}",
+        "currency": "INR",
+        "status": "failed",
+        "method": "upi",
+        "vpa": "placeholder@upi",
+        "email": "payer@example.invalid",
+        "contact": "+910000000000",
+        "fee": 236,
+        "tax": 36,
+        "notes": {
+          "org_id": "{{ORG_ID}}",
+          "payment_id": "{{PAYMENT_ID}}"
+        },
+        "error_code": "BAD_REQUEST_ERROR",
+        "error_description": "Payment processing failed"
+      }
+    }
+  },
+  "created_at": 1796600000
+}

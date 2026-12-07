@@ -296,6 +296,15 @@ export async function succeedOnlinePayment(
     sql`select timezone from properties where id = ${payment.propertyId} and org_id = ${payment.orgId}`,
   );
   const receivedOn = propertyDate(confirmation.now, rows[0]!.timezone);
+  // The provider's payment id is unique per provider: one already on another payment of ours is
+  // not stored again (a confirmation must never fail on it, or the provider retries for ever).
+  let canStoreProviderPaymentId = false;
+  if (!payment.providerPaymentId && confirmation.providerPaymentId && payment.provider) {
+    const { rows: taken } = await tx.execute<{ id: string }>(sql`
+      select id from payments
+       where provider = ${payment.provider} and provider_payment_id = ${confirmation.providerPaymentId}`);
+    canStoreProviderPaymentId = taken.length === 0;
+  }
   const settled = await settlePayment(
     tx,
     {
@@ -323,9 +332,7 @@ export async function succeedOnlinePayment(
       snapshot: settled.snapshot,
       ledgerTransactionId: settled.ledgerTransactionId,
       receivedOn: payment.receivedOn ?? receivedOn,
-      ...(payment.providerPaymentId || !confirmation.providerPaymentId
-        ? {}
-        : { providerPaymentId: confirmation.providerPaymentId }),
+      ...(canStoreProviderPaymentId ? { providerPaymentId: confirmation.providerPaymentId } : {}),
     })
     .where(eq(payments.id, payment.id));
   await insertAllocations(tx, payment.orgId, payment.id, settled.allocations);

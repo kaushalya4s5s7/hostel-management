@@ -1,0 +1,14 @@
+{
+  "_source": "An event type the app does not use (Razorpay docs shape).",
+  "entity": "event",
+  "event": "order.paid",
+  "payload": {
+    "order": {
+      "entity": {
+        "id": "order_PLACEHOLDER01",
+        "amount": 100,
+        "status": "paid"
+      }
+    }
+  }
+}
