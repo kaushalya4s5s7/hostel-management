@@ -19,6 +19,7 @@ describe("management navigation (AC16)", () => {
       "Billing",
       "Announcements",
       "Inbox",
+      "Reports",
       "Account security",
     ]);
   });
@@ -33,6 +34,7 @@ describe("management navigation (AC16)", () => {
       "Maintenance",
       "Announcements",
       "Inbox",
+      "Reports",
       "Account security",
     ]);
   });
@@ -45,6 +47,7 @@ describe("management navigation (AC16)", () => {
       "Residents",
       "Billing",
       "Inbox",
+      "Reports",
       "Account security",
     ]);
   });
@@ -72,6 +75,7 @@ describe("management navigation (AC16)", () => {
       "/o/sunrise-pg/billing",
       "/o/sunrise-pg/announcements",
       "/o/sunrise-pg/inbox",
+      "/o/sunrise-pg/reports",
       "/account/security",
     ]);
   });

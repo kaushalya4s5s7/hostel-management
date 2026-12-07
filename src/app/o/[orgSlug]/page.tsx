@@ -8,6 +8,11 @@ import { Button } from "@/components/ui/button";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { getPageCtx, getPageUser, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
+// dashboard-and-reports
+import { TodayBlock } from "@/components/reports/today-block";
+import { propertyParam } from "@/lib/reports/params";
+import { commandCentre, holdsAll } from "@/server/reports";
+import { orNotFound } from "./properties/page-guard";
 
 /**
  * Behind the same check as the page (retro R15): for a non-member the title must not name the
@@ -31,12 +36,16 @@ function greetingFor(now: Date, timeZone: string): string {
  * next steps that still apply (from what `listProperties` and the role already tell us). Steps
  * link only to what the role may use.
  */
-export default async function OverviewPage({ params }: PageProps<"/o/[orgSlug]">) {
+export default async function OverviewPage({ params, searchParams }: PageProps<"/o/[orgSlug]">) {
   const ctx = await getPageCtx((await params).orgSlug);
   const user = await getPageUser();
   const canManageStaff = roleAllows(ctx.role, "staff.manage");
   const canManageProperties = roleAllows(ctx.role, "property.manage");
   const { properties, totals } = await listProperties(ctx);
+  // dashboard-and-reports: the command centre, for roles that hold `report.operations`.
+  const centre = holdsAll(ctx, ["report.operations"])
+    ? await orNotFound(commandCentre(ctx, { propertyId: propertyParam(await searchParams) }))
+    : null;
   const firstName = user.name.trim().split(/\s+/)[0] ?? "";
   const greeting = `${greetingFor(new Date(), DEFAULT_TIME_ZONE)}${firstName ? `, ${firstName}` : ""}`;
   const steps = [
@@ -95,6 +104,10 @@ export default async function OverviewPage({ params }: PageProps<"/o/[orgSlug]">
           hint="Beds that are ready to let"
         />
       </div>
+
+      {centre && properties.length > 0 ? (
+        <TodayBlock orgSlug={ctx.orgSlug} centre={centre} />
+      ) : null}
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section aria-labelledby="boards-heading" className="flex flex-col gap-3">
