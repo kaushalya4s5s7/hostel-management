@@ -11,7 +11,6 @@ export const CLOCK_FILES = ["tests/db/sign-in.test.ts", "tests/db/sign-up.test.t
 
 const shared = {
   environment: "node" as const,
-  globalSetup: ["tests/support/global-setup.ts"],
   restoreMocks: true,
   // Code under test that reads env() needs the required auth secret; a fixed test-only value.
   env: { BETTER_AUTH_SECRET: "vitest-only-better-auth-secret-not-a-secret" },
@@ -25,6 +24,14 @@ export default defineConfig({
     },
   },
   test: {
+    // Once per run, at the root: per project it would reset the database again mid-run while
+    // another project's files use it (R53).
+    globalSetup: ["tests/support/global-setup.ts"],
+    // Parallel builders share one Docker Postgres (8 GB VM, max_connections 100): each sets
+    // VITEST_MAX_WORKERS=2 so three full runs at once can't exhaust it (retro: wave 3 freeze).
+    ...(process.env.VITEST_MAX_WORKERS
+      ? { maxWorkers: Number(process.env.VITEST_MAX_WORKERS) }
+      : {}),
     projects: [
       {
         extends: true,

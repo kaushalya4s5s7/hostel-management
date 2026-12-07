@@ -73,6 +73,9 @@ Drizzle numbers migrations in order, so two tracks can't both create `0017`. Rul
   e2e: neither write nor run them.
 - **Docs:** per ticket set its status and add one progress line; ARCHITECTURE, README and doc 03
   once, in the track's last ticket.
+- **Shared database load:** every shell a builder uses exports `VITEST_MAX_WORKERS=2` (the
+  pre-commit hook's full run inherits it), and runs only the test files it touched. Three
+  uncapped full runs froze the Docker VM on 2026-12-07.
 - **Never:** read or print `.env*`, push, edit an applied migration, loosen a test.
 
 ## Merge and release (coordinator)

@@ -496,3 +496,25 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** the check reads only the snapshots it is about (`before`, `after`), where
   the redacted values live. Rule: a "must not contain" check on a row with generated ids greps
   the fields that could hold the secret, never the whole row.
+
+### R52: three parallel full test runs froze Docker and its Postgres
+- **Problem (wave 3, parallel tracks):** three builders' full Vitest runs (one by hand, the
+  others from the pre-commit hook) ran at once. Each starts a worker per core (10) with its own
+  database pool, all against the one Docker Postgres (8 GB VM, `max_connections` 100). The Docker
+  daemon stopped answering (`docker info` timed out), every builder blocked, and Docker Desktop
+  needed a forced restart (human-approved).
+- **Permanent fix:** `vitest.config.ts` honours `VITEST_MAX_WORKERS`; docs/plans/PARALLEL.md
+  makes builders export `VITEST_MAX_WORKERS=2` and run only the files they touch. Rule: before
+  running N builders against one database, cap the workers so N full runs fit its connections.
+
+### R53: two test runs reset the same database under each other
+- **Problem:** the pre-commit hook failed with `relation "auth_throttles"` / `"user" does not
+  exist` although the same tree was green minutes before. A builder's `git commit` in another
+  worktree ran its hook without `TEST_DATABASE_ADMIN_URL`, so it used the default `hostel_test`
+  at the same time; each run's global setup drops and rebuilds the schema, under the other's
+  tests. Separately, R50's projects each inherited `globalSetup`, so one run reset the database
+  once per project too.
+- **Permanent fix:** global setup takes a Postgres advisory lock for the whole run and stops a
+  second run on the same database with a message naming `TEST_DATABASE_ADMIN_URL`; `globalSetup`
+  sits on the root `test` config only. Sensors: `tests/db/test-run-lock.test.ts` (the lock is
+  held during a run) and `tests/harness/vitest-config.test.ts` (no project has its own setup).
