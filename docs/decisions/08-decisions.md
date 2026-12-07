@@ -2,8 +2,9 @@
 
 Format: Context → Decision → Alternatives (why rejected) → Consequences.
 **Status:** all ADRs **Accepted** (2026-12-06). ADR-002, -004, -005, -009 and -015 were settled in grilling; the rest on the human's approval of the Phase 1 design. A change needs a new ADR that supersedes the old one.
-Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR names the requirement, estimate or deep dive that drove it (**Derived from**). Patterns (P#) refer to
-`docs/harness/SYSTEM-DESIGN.md`.
+Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR names the requirement, estimate or deep dive that drove it (**Derived from**). Patterns (P#) and
+"SYSTEM-DESIGN §…" refer to the design-method document, removed from the tree after `v1.0.0`
+(`git show v1.0.0:docs/harness/SYSTEM-DESIGN.md`).
 
 ---
 

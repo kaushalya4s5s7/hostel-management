@@ -5,8 +5,7 @@
 > once broke it. It is independent of stack and domain; the stack-specific parts are listed
 > in §3 under **ADAPT**.
 >
-> **Read order:** this file (how we build) → `SYSTEM-DESIGN.md` (how we design, and which
-> patterns the code follows) → `docs/PIPELINE.md` (where the project is right now).
+> **Read order:** this file (how we build) → `docs/PIPELINE.md` (where the project is right now).
 
 ---
 
@@ -62,7 +61,7 @@
     ├── specs/<feature>.md          ← one per feature (frontmatter + numbered ACs)
     ├── plans/<feature>/NN-<slug>.md + progress.md ← tickets + handoff log
     ├── agents/          ← how skills use this repo (tracker, labels, domain docs)
-    ├── harness/         ← METHODOLOGY, SYSTEM-DESIGN, templates, retro-log.md
+    ├── harness/         ← METHODOLOGY, templates, retro-log.md
     └── tech-debt.md     ← "pick up here" list + debt table with TRIGGERS
 ```
 
@@ -92,7 +91,7 @@ A phase is done only when its **gate** passes. The status table at the top of
   post-edit hook fire. If the starter isn't green, fix that in its own commit.
 
 ### Phase 1: Refine the design (grill)
-- Follow `SYSTEM-DESIGN.md`: docs 01–10, ADRs as Proposed.
+- Write docs 01–10 and the ADRs as Proposed.
 - `/grill-with-docs` against `docs/design/`, `docs/decisions/`, `docs/roadmap/`. One question
   at a time; challenge every term.
 - Outputs: ADRs Accepted or Rejected; `GLOSSARY.md`; register A1…An in doc 01 §1.6 (anything

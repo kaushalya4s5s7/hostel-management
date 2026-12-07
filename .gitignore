@@ -51,9 +51,6 @@ next-env.d.ts
 # Local build and server logs (retro R19)
 *.log
 
-# Local visual references for the landing redesign (third-party screenshots; never served or committed)
-/design-reference/
-
 # local file storage backend (dev, test)
 /.storage/
 

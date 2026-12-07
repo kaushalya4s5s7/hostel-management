@@ -13,7 +13,7 @@ this file → `PIPELINE.md` → the doc you need.
 | [`architecture/10-production-architecture.md`](architecture/10-production-architecture.md) | Latency budgets, scale stages, **deployment & DevOps decisions** (§10.8) | Infrastructure changes |
 | [`specs/`](specs/) | One spec per feature, numbered ACs, frozen once approved | A new feature |
 | [`plans/`](plans/) | Tickets per feature (YAML frontmatter) + a progress.md handoff log | Every ticket |
-| [`harness/`](harness/) | METHODOLOGY, SYSTEM-DESIGN, spec/ticket templates, retro log | A process fix |
+| [`harness/`](harness/) | METHODOLOGY, spec and ticket templates, retro log | A process fix |
 | [`agents/`](agents/) | How skills use this repo (tracker, labels, domain docs) | Rarely |
 | [`PIPELINE.md`](PIPELINE.md) | Phase status and progress log | Every phase change |
 | [`tech-debt.md`](tech-debt.md) | "Pick up here" list and deferred work with triggers | Every feature |

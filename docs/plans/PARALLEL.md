@@ -54,7 +54,7 @@ Drizzle numbers migrations in order, so two tracks can't both create `0017`. Rul
 ## Ids in the docs
 
 - **Retro:** builders do not number entries. Each track writes its entries to
-  `docs/harness/retro-inbox/<track>.md` (same format, heading `### R?: <title>`); the
+  `docs/harness/retro-inbox/<track>.md` (created when a track first needs it; same format, heading `### R?: <title>`); the
   coordinator numbers them into `retro-log.md` at merge.
 - **Debt:** A uses TD30–TD39 / KD30–KD39, B uses TD40–TD49 / KD40–KD49, L uses TD50–TD54
   (the doc-ids test checks uniqueness, not gaps).
