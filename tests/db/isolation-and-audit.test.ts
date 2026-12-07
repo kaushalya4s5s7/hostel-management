@@ -36,6 +36,7 @@ import {
   setRateCard,
   upsertRoomType,
 } from "@/server/inventory/rooms";
+import { setBedCondition } from "@/server/inventory/conditions";
 import { upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
 import { signUpOwner } from "@/server/identity/sign-up";
@@ -351,6 +352,15 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   archiveBedAction: {
     foreignIds: (w) =>
       archiveBed(w.a.ownerCtx, { bedId: w.b.bedId, reason: "Sweep" }, inventoryDeps),
+    expected: "NOT_FOUND",
+  },
+  setBedConditionAction: {
+    foreignIds: (w) =>
+      setBedCondition(
+        w.a.ownerCtx,
+        { bedId: w.b.bedId, condition: "blocked", reason: "Sweep" },
+        inventoryDeps,
+      ),
     expected: "NOT_FOUND",
   },
   setMemberPropertiesAction: {
@@ -865,6 +875,30 @@ const AUDIT_CASES: AuditCase[] = [
       request.id = nextRequestId();
       await archiveBed(owner, { bedId: bedIds[0]!, reason: "Scrapped" }, inventoryDeps);
       return [{ ...ownerRow(org, "bed", bedIds[0]!), reason: "Scrapped" }];
+    },
+  },
+  {
+    action: "bed.condition_changed",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { roomTypeId } = await upsertRoomType(
+        owner,
+        { propertyId, name: "Double", capacity: 2 },
+        inventoryDeps,
+      );
+      const { bedIds } = await createRoom(
+        owner,
+        { propertyId, number: "101", roomTypeId },
+        inventoryDeps,
+      );
+      request.id = nextRequestId();
+      await setBedCondition(
+        owner,
+        { bedId: bedIds[0]!, condition: "maintenance", reason: "Leaking tap" },
+        inventoryDeps,
+      );
+      return [{ ...ownerRow(org, "bed", bedIds[0]!), reason: "Leaking tap" }];
     },
   },
   {

@@ -24,6 +24,7 @@ import {
   UUID,
   type InventoryDeps,
 } from "./common";
+import { bedState, type BedState } from "@/lib/bed-state";
 import { staysByBed } from "./stays";
 
 /*
@@ -646,7 +647,12 @@ export interface RoomView {
   blockName: string | null;
   floorLabel: string | null;
   /** Non-archived beds only. */
-  beds: { id: string; code: string; condition: (typeof beds.$inferSelect)["condition"] }[];
+  beds: {
+    id: string;
+    code: string;
+    condition: (typeof beds.$inferSelect)["condition"];
+    state: BedState;
+  }[];
 }
 
 /** The rooms of a property with their non-archived beds (`property.view`). */
@@ -683,11 +689,20 @@ export async function listRooms(
         .from(beds)
         .where(and(eq(beds.propertyId, propertyId), isNull(beds.archivedAt)))
         .orderBy(asc(beds.code));
+      const stays = await staysByBed(
+        tx,
+        bedRows.map((bed) => bed.id),
+      );
       return roomRows.map((room) => ({
         ...room,
         beds: bedRows
           .filter((bed) => bed.roomId === room.id)
-          .map(({ id, code, condition }) => ({ id, code, condition })),
+          .map(({ id, code, condition }) => ({
+            id,
+            code,
+            condition,
+            state: bedState(condition, stays.get(id)?.kind),
+          })),
       }));
     },
     deps.database ?? db(),

@@ -14,6 +14,8 @@ import {
   createPropertySchema,
   createRoom,
   createRoomSchema,
+  setBedCondition,
+  setBedConditionSchema,
   setRateCard,
   setRateCardSchema,
   updateProperty,
@@ -130,4 +132,15 @@ export async function addBedsAction(input: unknown): Promise<Result<{ bedIds: st
 /** `archiveBed`: needs a reason; error `BED_OCCUPIED`. */
 export async function archiveBedAction(input: unknown): Promise<Result<{ bedId: string }>> {
   return bedArchive(input);
+}
+
+const condition = action(setBedConditionSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  setBedCondition(await getCtx(orgSlug), input),
+);
+
+/** `setBedCondition` (`inventory.condition`): needs a reason; error `BED_OCCUPIED` when blocking. */
+export async function setBedConditionAction(
+  input: unknown,
+): Promise<Result<{ bedId: string; condition: string; changed: boolean }>> {
+  return condition(input);
 }

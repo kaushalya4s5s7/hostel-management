@@ -50,3 +50,4 @@ export {
 export function maxBedsPerRoomSetting(): number {
   return env().MAX_BEDS_PER_ROOM;
 }
+export { bedAllocatable, setBedCondition, setBedConditionSchema } from "./conditions";

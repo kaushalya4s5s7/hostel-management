@@ -26,6 +26,7 @@ export const AUDIT_ACTIONS = {
   "room.created": "Room added",
   "bed.added": "Beds added",
   "bed.archived": "Bed archived",
+  "bed.condition_changed": "Bed condition changed",
   "mfa.enabled": "MFA turned on",
   "mfa.disabled": "MFA turned off",
   "session.ended": "Sessions ended",

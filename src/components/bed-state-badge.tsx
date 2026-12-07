@@ -9,16 +9,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** What the bed board shows, derived and never stored (GLOSSARY: Bed state). */
-export const BED_STATES = [
-  "vacant",
-  "reserved",
-  "occupied",
-  "cleaning",
-  "maintenance",
-  "blocked",
-] as const;
-export type BedState = (typeof BED_STATES)[number];
+import { BED_STATES, type BedState } from "@/lib/bed-state";
+
+export { BED_STATES, type BedState };
 
 const STYLE: Record<BedState, { label: string; Icon: LucideIcon; className: string }> = {
   vacant: { label: "Vacant", Icon: Circle, className: "bg-vacant-surface text-vacant" },

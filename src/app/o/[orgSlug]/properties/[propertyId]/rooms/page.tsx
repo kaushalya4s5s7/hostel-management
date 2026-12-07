@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { BedStateBadge } from "@/components/bed-state-badge";
+import { BedConditionControl } from "@/components/inventory/bed-condition";
 import {
   AddBedsForm,
   ArchiveBed,
@@ -22,6 +24,7 @@ import {
   addBedsAction,
   archiveBedAction,
   createRoomAction,
+  setBedConditionAction,
   setRateCardAction,
   upsertRoomTypeAction,
 } from "../../actions";
@@ -55,6 +58,8 @@ export default async function RoomsPage({
     orNotFound(listStructure(ctx, { propertyId })),
   ]);
   const editable = roleAllows(ctx.role, "inventory.manage") && property.status === "active";
+  const canSetCondition =
+    roleAllows(ctx.role, "inventory.condition") && property.status === "active";
   const today = propertyDate(systemClock.now(), property.timezone);
   const maxBeds = maxBedsPerRoomSetting();
 
@@ -181,7 +186,14 @@ export default async function RoomsPage({
                 {room.beds.map((bed) => (
                   <li key={bed.id} className="flex flex-wrap items-center gap-3 text-sm">
                     <span className="font-medium">{bed.code}</span>
-                    <span className="text-muted-foreground">{bed.condition}</span>
+                    <BedStateBadge state={bed.state} />
+                    {canSetCondition ? (
+                      <BedConditionControl
+                        orgSlug={ctx.orgSlug}
+                        bed={bed}
+                        submit={setBedConditionAction}
+                      />
+                    ) : null}
                     {editable ? (
                       <ArchiveBed orgSlug={ctx.orgSlug} bed={bed} submit={archiveBedAction} />
                     ) : null}
