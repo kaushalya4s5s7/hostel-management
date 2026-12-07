@@ -16,7 +16,7 @@ import { seedDemoReports } from "../src/server/expenses/demo.ts";
 import { seedDemoImports } from "../src/server/imports/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoPayments } from "../src/server/payments/demo.ts";
-import { seedDemoResidents } from "../src/server/residents/demo.ts";
+import { seedDemoPortal, seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
 
 let code = 0;
@@ -87,6 +87,9 @@ try {
   // bulk-import: a committed residents batch and a validated inventory batch, once.
   const imports = await seedDemoImports(db(), { orgId: result.orgId });
   console.log(`  ${imports.batchesCreated} import batches added`);
+  // resident-portal: property office contacts and one former resident, once.
+  const portal = await seedDemoPortal(db(), { orgId: result.orgId });
+  console.log(`  ${portal.formerCreated} former resident added`);
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {
   code = 1;
