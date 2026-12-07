@@ -13,9 +13,31 @@ export type SecurityMode = "production" | "local" | "development";
 
 const NONCE = /^[A-Za-z0-9+/]+={0,2}$/;
 
-export function contentSecurityPolicy(options: { nonce: string; mode: SecurityMode }): string {
-  const { nonce, mode } = options;
+const HTTPS_ORIGIN = /^https:\/\/[a-z0-9.-]+$/;
+
+/**
+ * The origin the browser posts uploads to (ADR-011): the document bucket's, when storage is S3.
+ * Local storage posts to the app itself, so there is none.
+ */
+export function uploadOriginOf(settings: {
+  STORAGE_BACKEND: string;
+  S3_BUCKET?: string | undefined;
+  AWS_REGION: string;
+}): string | undefined {
+  if (settings.STORAGE_BACKEND !== "s3" || !settings.S3_BUCKET) return undefined;
+  return `https://${settings.S3_BUCKET}.s3.${settings.AWS_REGION}.amazonaws.com`;
+}
+
+export function contentSecurityPolicy(options: {
+  nonce: string;
+  mode: SecurityMode;
+  uploadOrigin?: string | undefined;
+}): string {
+  const { nonce, mode, uploadOrigin } = options;
   if (!NONCE.test(nonce)) throw new Error("CSP nonce must be base64");
+  if (uploadOrigin !== undefined && !HTTPS_ORIGIN.test(uploadOrigin)) {
+    throw new Error("CSP upload origin must be a plain https origin");
+  }
   const directives = [
     "default-src 'self'",
     // Next.js applies the nonce to its own scripts; strict-dynamic lets them load chunks.
@@ -25,7 +47,8 @@ export function contentSecurityPolicy(options: { nonce: string; mode: SecurityMo
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    // Uploads go from the browser straight to the document bucket (presigned POST).
+    `connect-src 'self'${uploadOrigin ? ` ${uploadOrigin}` : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -38,6 +61,7 @@ export function contentSecurityPolicy(options: { nonce: string; mode: SecurityMo
 export function securityHeaders(options: {
   nonce: string;
   mode: SecurityMode;
+  uploadOrigin?: string | undefined;
 }): Record<string, string> {
   return {
     "Content-Security-Policy": contentSecurityPolicy(options),

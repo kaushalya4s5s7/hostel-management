@@ -3,7 +3,12 @@ import { REQUEST_PATH_HEADER, signInPath } from "@/lib/next-path";
 import { hasSessionCookie, requiresSignIn } from "@/lib/auth-paths";
 import { CLIENT_IP_HEADER, clientIpFromForwardedFor } from "@/lib/client-ip";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/request-id";
-import { NONCE_HEADER, securityHeaders, type SecurityMode } from "@/lib/security-headers";
+import {
+  NONCE_HEADER,
+  securityHeaders,
+  uploadOriginOf,
+  type SecurityMode,
+} from "@/lib/security-headers";
 import { env } from "@/server/env";
 
 function newNonce(): string {
@@ -30,7 +35,11 @@ function securityMode(): SecurityMode {
 export function proxy(request: NextRequest): NextResponse {
   const requestId = resolveRequestId(request.headers.get(REQUEST_ID_HEADER));
   const nonce = newNonce();
-  const headers = securityHeaders({ nonce, mode: securityMode() });
+  const headers = securityHeaders({
+    nonce,
+    mode: securityMode(),
+    uploadOrigin: uploadOriginOf(env()),
+  });
   const csp = headers["Content-Security-Policy"] ?? "";
 
   const { pathname, search } = request.nextUrl;

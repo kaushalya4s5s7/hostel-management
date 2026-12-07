@@ -31,6 +31,12 @@ for path in / /api/health /smoke-does-not-exist; do
   done
 done
 
+# Uploads go from the browser to the document bucket: the CSP must allow it (retro R81).
+csp="$(fetch / "$tmp/body" | tr -d '\r' | grep -i '^content-security-policy:')"
+grep -Eq "connect-src 'self' https://[a-z0-9.-]+\.s3\.[a-z0-9-]+\.amazonaws\.com" <<<"$csp" \
+  && check "CSP lets uploads reach the document bucket" ok \
+  || check "CSP lets uploads reach the document bucket" "connect-src has no bucket origin"
+
 page_status="$(fetch / "$tmp/page")"
 [ "${page_status: -3}" = "200" ] && grep -q "Know which bed is free" "$tmp/page" \
   && check "landing page renders" ok || check "landing page renders" "got ${page_status: -3}"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, securityHeaders } from "./security-headers";
+import { contentSecurityPolicy, securityHeaders, uploadOriginOf } from "./security-headers";
 
 const directives = (csp: string) =>
   Object.fromEntries(
@@ -64,5 +64,56 @@ describe("securityHeaders", () => {
     expect(securityHeaders({ nonce: "a", mode: "development" })).not.toHaveProperty(
       "Strict-Transport-Security",
     );
+  });
+});
+
+// Retro R81: the browser posts a file straight to the S3 bucket (presigned POST, ADR-011), so
+// the policy must allow that one origin; with `connect-src 'self'` every upload failed live.
+describe("uploads to the document bucket", () => {
+  const bucket = "https://hostel-docs.s3.ap-south-1.amazonaws.com";
+
+  it("allows connections to the bucket's origin, and only that, when one is given", () => {
+    const csp = directives(
+      contentSecurityPolicy({ nonce: "abc", mode: "production", uploadOrigin: bucket }),
+    );
+    expect(csp["connect-src"]).toBe(`'self' ${bucket}`);
+    expect(csp["form-action"]).toBe("'self'");
+    expect(csp["default-src"]).toBe("'self'");
+    expect(csp["img-src"]).toBe("'self' blob: data:");
+  });
+
+  it("stays 'self' without a bucket (local storage posts to the app itself)", () => {
+    expect(directives(contentSecurityPolicy({ nonce: "abc", mode: "local" }))["connect-src"]).toBe(
+      "'self'",
+    );
+  });
+
+  it("refuses anything that is not a plain https origin", () => {
+    for (const origin of [
+      "http://hostel-docs.s3.ap-south-1.amazonaws.com",
+      "https://hostel-docs.s3.ap-south-1.amazonaws.com/path",
+      "https://a.example; script-src *",
+      "*",
+    ]) {
+      expect(() =>
+        contentSecurityPolicy({ nonce: "abc", mode: "production", uploadOrigin: origin }),
+      ).toThrow(/upload origin/);
+    }
+  });
+
+  it("derives the origin from the storage settings, only for S3", () => {
+    expect(
+      uploadOriginOf({ STORAGE_BACKEND: "s3", S3_BUCKET: "hostel-docs", AWS_REGION: "ap-south-1" }),
+    ).toBe(bucket);
+    expect(
+      uploadOriginOf({
+        STORAGE_BACKEND: "local",
+        S3_BUCKET: "hostel-docs",
+        AWS_REGION: "ap-south-1",
+      }),
+    ).toBeUndefined();
+    expect(
+      uploadOriginOf({ STORAGE_BACKEND: "s3", S3_BUCKET: undefined, AWS_REGION: "ap-south-1" }),
+    ).toBeUndefined();
   });
 });
