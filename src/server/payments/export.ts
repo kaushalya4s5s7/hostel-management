@@ -109,6 +109,37 @@ export const PAYMENTS_EXPORT: readonly ExportEntry[] = [
         "UPDATE and DELETE). It holds parsed ids and a body hash, no payload and no personal data.",
     },
   },
+  {
+    table: "provider_settlements",
+    file: "provider_settlements.csv",
+    columns: [
+      "id",
+      "org_id",
+      "provider",
+      "settlement_ref",
+      "provider_payment_id",
+      "gross_paise",
+      "fee_paise",
+      "tax_paise",
+      "net_paise",
+      "settled_on",
+      "notes_org",
+      "matched_payment_id",
+      "matched_by",
+      "matched_at",
+      "fee_transaction_id",
+      "created_at",
+    ],
+    omit: {},
+    orderBy: ["id"],
+    personal: [],
+    purge: {
+      kind: "retain",
+      reason:
+        "Statutory: the provider's payout rows behind the fee postings. Amounts and provider ids " +
+        "only; the match fields are set once and the table is never deleted from.",
+    },
+  },
 ];
 
 export const PAYMENTS_EXPORT_EXCLUDED: ExportExcluded = {

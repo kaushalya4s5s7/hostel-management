@@ -42,3 +42,37 @@ export {
   type StartedOnlinePayment,
   type WebhookResult,
 } from "./online";
+export {
+  authorizeProofDownload,
+  confirmProofUpload,
+  confirmProofUploadSchema,
+  requestProofUpload,
+  requestProofUploadSchema,
+  reviewPaymentProof,
+  reviewPaymentProofSchema,
+  submitPaymentClaim,
+  submitPaymentClaimSchema,
+  type ProofUpload,
+  type ReviewedClaim,
+  type SubmittedClaim,
+} from "./claims";
+export {
+  matchProviderSettlement,
+  matchProviderSettlementSchema,
+  syncProviderSettlements,
+  syncProviderSettlementsSchema,
+  type MatchedSettlement,
+  type SyncedSettlements,
+} from "./settlements";
+export {
+  listMatchCandidates,
+  listReconciliation,
+  listReconciliationSchema,
+  reconciliationCounts,
+  RECONCILIATION_KINDS,
+  RECONCILIATION_LABELS,
+  type MatchCandidate,
+  type ReconciliationKind,
+  type ReconciliationPage,
+  type ReconciliationRow,
+} from "./reconciliation";

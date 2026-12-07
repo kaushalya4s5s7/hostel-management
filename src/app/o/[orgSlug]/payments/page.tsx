@@ -17,7 +17,7 @@ import { formatPaise } from "@/lib/money";
 import { formatDay } from "@/lib/stays";
 import { listBillingProperties } from "@/server/billing";
 import { getPageCtx, roleAllows } from "@/server/identity";
-import { listPayments, paymentsSummary } from "@/server/payments";
+import { listPayments, paymentsSummary, reconciliationCounts } from "@/server/payments";
 import { orNotFound } from "../properties/page-guard";
 
 async function sectionCtx(orgSlug: string) {
@@ -67,8 +67,9 @@ export default async function PaymentsPage({
   const query = await searchParams;
   const properties = await orNotFound(listBillingProperties(ctx));
   const pageNumber = Number(text(query.page));
-  const [summary, list] = await Promise.all([
+  const [summary, counts, list] = await Promise.all([
     orNotFound(paymentsSummary(ctx)),
+    orNotFound(reconciliationCounts(ctx)),
     orNotFound(
       listPayments(ctx, {
         propertyId: properties.find((p) => p.id === text(query.property))?.id,
@@ -103,9 +104,16 @@ export default async function PaymentsPage({
         }
       />
 
-      <section aria-label="This month" className="grid gap-4 sm:grid-cols-2">
+      <section aria-label="This month" className="grid gap-4 sm:grid-cols-3">
         <StatTile label="Received this month" value={formatPaise(summary.receivedThisMonthPaise)} />
         <StatTile label="Online payments pending" value={summary.onlinePending} />
+        <Link href={`${base}/reconciliation`} className="rounded-panel focus-visible:outline-2">
+          <StatTile
+            label="Items to reconcile"
+            value={Object.values(counts).reduce((sum, n) => sum + n, 0)}
+            hint="Open the reconciliation page"
+          />
+        </Link>
       </section>
 
       <section aria-labelledby="list">

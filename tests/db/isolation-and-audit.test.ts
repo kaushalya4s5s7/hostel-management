@@ -118,6 +118,13 @@ import { createLogger } from "@/server/logger";
 import { previewAllocation } from "@/server/payments/queries";
 import { recordOfflinePayment } from "@/server/payments/record";
 import { reversePayment } from "@/server/payments/reverse";
+import {
+  confirmProofUpload,
+  reviewPaymentProof,
+  submitPaymentClaim,
+} from "@/server/payments/claims";
+import { matchProviderSettlement, syncProviderSettlements } from "@/server/payments/settlements";
+import { claim, claimFixture, uploadProof } from "../support/payments-claims";
 import { adhoc, pay, payResident, paySite, pendingOnline } from "../support/payments";
 import { fakeProvider } from "../support/payments-provider";
 import { startOnlinePayment } from "@/server/payments/online";
@@ -1338,6 +1345,52 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
           provider: fakeProvider(),
           baseUrl: "http://localhost:3000",
         },
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestProofUploadAction: {
+    noForeignId:
+      "takes a file name, type and size: the proof belongs to the caller's resident (getCtx)",
+  },
+  confirmProofUploadAction: {
+    foreignIds: (w) =>
+      confirmProofUpload(w.a.residentCtx, { documentId: w.b.documentId }, billingDeps),
+    expected: "NOT_FOUND",
+  },
+  submitPaymentClaimAction: {
+    foreignIds: (w) =>
+      submitPaymentClaim(
+        w.a.residentCtx,
+        {
+          amountPaise: 100,
+          method: "cash",
+          paidOn: "2026-12-07",
+          proofDocumentId: w.b.documentId,
+          idempotencyKey: randomUUID(),
+        },
+        { ...billingDeps, limits: { ...billingDeps.limits, PAYMENT_CLAIMS_MAX_PENDING: 3 } },
+      ),
+    expected: "NOT_FOUND",
+  },
+  reviewPaymentProofAction: {
+    foreignIds: (w) =>
+      reviewPaymentProof(
+        w.a.ownerCtx,
+        { paymentId: w.b.paymentId, decision: "accept" },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  syncProviderSettlementsAction: {
+    noForeignId:
+      "takes a date range; the settlements fetched are the caller's organisation's (getCtx)",
+  },
+  matchProviderSettlementAction: {
+    foreignIds: (w) =>
+      matchProviderSettlement(
+        w.a.ownerCtx,
+        { settlementId: randomUUID(), paymentId: w.b.paymentId },
+        billingDeps,
       ),
     expected: "NOT_FOUND",
   },
@@ -3499,6 +3552,107 @@ const AUDIT_CASES: AuditCase[] = [
           orgId: f.site.org.orgId,
           actor: null,
           entity: { type: "payment", id: f.started.paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.claimed",
+    run: async () => {
+      const f = await claimFixture("audit-claim");
+      const doc = await uploadProof(f.site, f.resident.ctx, f.local);
+      request.id = nextRequestId();
+      const { paymentId } = await claim(f, doc);
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.resident.userId, role: "resident" as Role },
+          entity: { type: "payment", id: paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.proof_reviewed",
+    run: async () => {
+      const f = await claimFixture("audit-review");
+      const doc = await uploadProof(f.site, f.resident.ctx, f.local);
+      const { paymentId } = await claim(f, doc);
+      request.id = nextRequestId();
+      await reviewPaymentProof(
+        f.site.accountant,
+        { paymentId, decision: "reject", note: "Blurry" },
+        billingDeps,
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.site.accountantId, role: "accountant" as Role },
+          entity: { type: "payment", id: paymentId },
+          reason: "Blurry",
+        },
+      ];
+    },
+  },
+  {
+    action: "provider_settlement.synced",
+    run: async () => {
+      const f = await pendingOnline("audit-sync");
+      request.id = nextRequestId();
+      await syncProviderSettlements(
+        f.site.accountant,
+        { from: "2026-12-05", to: "2026-12-07" },
+        { ...billingDeps, provider: fakeProvider() },
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.site.accountantId, role: "accountant" as Role },
+          entity: { type: "organization", id: f.site.org.orgId },
+        },
+      ];
+    },
+  },
+  {
+    action: "provider_settlement.matched",
+    run: async () => {
+      const f = await pendingOnline("audit-match");
+      const provider = fakeProvider();
+      provider.settlements = [
+        {
+          settlementRef: "s1",
+          providerPaymentId: "pay_lost",
+          grossPaise: 900_000,
+          feePaise: 0,
+          taxPaise: 0,
+          netPaise: 900_000,
+          settledOn: "2026-12-06",
+          notesOrgId: f.site.org.orgId,
+        },
+      ];
+      await syncProviderSettlements(
+        f.site.accountant,
+        { from: "2026-12-05", to: "2026-12-07" },
+        { ...billingDeps, provider },
+      );
+      const settlementId = (
+        await withTenant(
+          f.site.org,
+          (tx) => tx.execute<{ id: string }>(sql`select id from provider_settlements limit 1`),
+          database,
+        )
+      ).rows[0]!.id;
+      request.id = nextRequestId();
+      await matchProviderSettlement(
+        f.site.accountant,
+        { settlementId, paymentId: f.started.paymentId },
+        billingDeps,
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.site.accountantId, role: "accountant" as Role },
+          entity: { type: "provider_settlement", id: settlementId },
         },
       ];
     },

@@ -100,6 +100,10 @@ export const AUDIT_ACTIONS = {
   "payment.started": "Online payment started",
   "payment.succeeded": "Online payment succeeded",
   "payment.failed": "Payment failed",
+  "payment.claimed": "Payment reported by a resident",
+  "payment.proof_reviewed": "Payment proof reviewed",
+  "provider_settlement.synced": "Provider settlements fetched",
+  "provider_settlement.matched": "Provider settlement matched",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

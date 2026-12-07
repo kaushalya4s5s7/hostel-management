@@ -355,6 +355,17 @@ async function seedBillingAndCommunications(
     },
     database,
   );
+  // provider_settlements: a stored row naming the organisation, matched to nothing
+  await withTenant(
+    org,
+    (tx) =>
+      tx.execute(sql`
+        insert into provider_settlements (org_id, provider, settlement_ref, provider_payment_id,
+          gross_paise, fee_paise, tax_paise, net_paise, settled_on, notes_org)
+        values (${org.orgId}, 'simulated', 'SIMSET-2026-12-09', ${`pay_${randomUUID()}`}, 5000, 80,
+          14, 4906, '2026-12-09', true)`),
+    database,
+  );
   // Above the approval threshold, so the correction stays pending: invoice_corrections.
   await createAdjustment(
     ctx,

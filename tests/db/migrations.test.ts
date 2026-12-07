@@ -98,6 +98,7 @@ describe("committed migrations on an empty database", () => {
       "payment_allocations",
       "payment_events",
       "payments",
+      "provider_settlements",
       "receipt_sequences",
     ];
     expect(rows.map((row) => row.table_name)).toEqual(

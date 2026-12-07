@@ -779,7 +779,10 @@ export const documents = pgTable(
     unique("documents_storage_key_key").on(table.storageKey),
     index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
     // feature 8 (maintenance): ticket photos are documents owned by a ticket.
-    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident', 'ticket')`),
+    check(
+      "documents_owner_type_valid",
+      sql`${table.ownerType} in ('resident', 'ticket', 'payment')`,
+    ),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
     check("documents_content_type_valid", oneOf(table.contentType, DOCUMENT_CONTENT_TYPE_VALUES)),
@@ -1398,6 +1401,8 @@ export const LEDGER_TRANSACTION_TYPE_VALUES = [
   "refund",
   "opening_balance",
   "reversal",
+  // payments-and-ledger: a provider's fee posted when a settlement is matched
+  "provider_fee",
 ] as const;
 
 /**
@@ -2363,6 +2368,64 @@ export const paymentEvents = pgTable(
     check(
       "payment_events_error_has_code",
       sql`(${table.outcome} = 'error') = (${table.errorCode} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * One row of the provider's payout for one provider payment (F9.2, F9.3): gross, fee, tax and net.
+ * Only rows tied to this organisation's payments, or naming it in the notes, are stored. Unique
+ * per (organisation, provider, settlement ref, provider payment id), so fetching again adds
+ * nothing; a payment is matched by at most one row. The match fields are set once (custom
+ * migration `payments_settlements_rls`); a row is never deleted.
+ */
+export const providerSettlements = pgTable(
+  "provider_settlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    provider: text("provider").notNull(),
+    settlementRef: text("settlement_ref").notNull(),
+    providerPaymentId: text("provider_payment_id").notNull(),
+    grossPaise: bigint("gross_paise", { mode: "number" }).notNull(),
+    feePaise: bigint("fee_paise", { mode: "number" }).notNull(),
+    taxPaise: bigint("tax_paise", { mode: "number" }).notNull(),
+    netPaise: bigint("net_paise", { mode: "number" }).notNull(),
+    settledOn: date("settled_on", { mode: "string" }).notNull(),
+    notesOrg: boolean("notes_org").notNull().default(false),
+    matchedPaymentId: uuid("matched_payment_id"),
+    matchedBy: text("matched_by").references(() => user.id),
+    matchedAt: timestamp("matched_at", { withTimezone: true }),
+    feeTransactionId: uuid("fee_transaction_id"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "provider_settlements_payment_fk",
+      columns: [table.matchedPaymentId, table.orgId],
+      foreignColumns: [payments.id, payments.orgId],
+    }),
+    foreignKey({
+      name: "provider_settlements_fee_transaction_fk",
+      columns: [table.feeTransactionId, table.orgId],
+      foreignColumns: [ledgerTransactions.id, ledgerTransactions.orgId],
+    }),
+    unique("provider_settlements_id_org_key").on(table.id, table.orgId),
+    unique("provider_settlements_natural_key").on(
+      table.orgId,
+      table.provider,
+      table.settlementRef,
+      table.providerPaymentId,
+    ),
+    uniqueIndex("provider_settlements_one_per_payment")
+      .on(table.matchedPaymentId)
+      .where(sql`${table.matchedPaymentId} is not null`),
+    index("provider_settlements_org_settled_idx").on(table.orgId, table.settledOn.desc(), table.id),
+    check(
+      "provider_settlements_amounts_valid",
+      sql`${table.grossPaise} > 0 and ${table.feePaise} >= 0 and ${table.taxPaise} >= 0`,
     ),
   ],
 );

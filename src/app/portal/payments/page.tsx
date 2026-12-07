@@ -12,7 +12,16 @@ import { formatDay } from "@/lib/stays";
 import { getPortalCtx } from "@/server/identity";
 import { getOwnPayments } from "@/server/payments";
 import { PayNow } from "@/components/payments/pay-now";
-import { startOnlinePaymentAction } from "./actions";
+import { ClaimForm } from "@/components/payments/claim-form";
+import { DEFAULT_TIME_ZONE, propertyDate } from "@/lib/dates";
+import { systemClock } from "@/server/adapters/clock";
+import { env } from "@/server/env";
+import {
+  confirmProofUploadAction,
+  requestProofUploadAction,
+  startOnlinePaymentAction,
+  submitPaymentClaimAction,
+} from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -55,6 +64,13 @@ export default async function PortalPaymentsPage({ searchParams }: PageProps<"/p
         invoices={overview.payable}
         initialInvoiceId={invoiceId}
         start={startOnlinePaymentAction}
+      />
+      <ClaimForm
+        today={propertyDate(systemClock.now(), DEFAULT_TIME_ZONE)}
+        maxBytes={env().MAX_UPLOAD_BYTES}
+        requestUpload={requestProofUploadAction}
+        confirmUpload={confirmProofUploadAction}
+        submit={submitPaymentClaimAction}
       />
       <p className="mt-4">
         <Link href="/portal/payments/statement" className={buttonVariants({ variant: "outline" })}>

@@ -420,21 +420,25 @@ export async function plantOnlinePayment(
  * A resident with a portal login, a 9,000 invoice and a started (pending) online payment through
  * the fake provider, with helpers to build and send signed events to the webhook handler.
  */
-export async function pendingOnline(label: string, beforeStart: () => void = () => undefined) {
+export async function pendingOnline(
+  label: string,
+  beforeStart: () => void = () => undefined,
+  existing?: { site: PaySite; bed: number; rupees?: number },
+) {
   const { newPortalResident } = await import("./allocation");
   const { handleWebhook, startOnlinePayment } = await import("@/server/payments/online");
   const { signSimulated, SIMULATED_SIGNATURE_HEADER } =
     await import("@/server/adapters/payments/simulated");
   const { FAKE_SECRET, fakeProvider } = await import("./payments-provider");
-  const site = await paySite(label, 3);
+  const site = existing?.site ?? (await paySite(label, 8));
   const resident = await newPortalResident(site.org, "Online");
   await placeStay(site.org, {
     propertyId: site.propertyId,
-    bedId: site.bedIds[0]!,
+    bedId: site.bedIds[existing?.bed ?? 0]!,
     residentId: resident.residentId,
     from: "2026-12-01",
   });
-  const invoice = await adhoc(site, resident.residentId, 9000, "2027-01-01");
+  const invoice = await adhoc(site, resident.residentId, existing?.rupees ?? 9000, "2027-01-01");
   const provider = fakeProvider();
   beforeStart();
   const started = await startOnlinePayment(
@@ -456,7 +460,7 @@ export async function pendingOnline(label: string, beforeStart: () => void = () 
         paymentId: started.paymentId,
         orderId: `fake_order_${started.paymentId}`,
         providerPaymentId: `pay_${started.paymentId}`,
-        amountPaise: 900_000,
+        amountPaise: (existing?.rupees ?? 9000) * 100,
         ...extra,
       }),
     );
