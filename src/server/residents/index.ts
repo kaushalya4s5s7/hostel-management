@@ -16,3 +16,19 @@ export {
   type TimelineEntry,
 } from "./residents";
 export { PossibleDuplicateError, type DuplicateCandidate } from "./duplicates";
+export {
+  authorizeDownload,
+  confirmUpload,
+  confirmUploadSchema,
+  KIND_LABELS,
+  listDocuments,
+  listDocumentsSchema,
+  requestUpload,
+  requestUploadSchema,
+  UPLOAD_KINDS,
+  type DocumentSummary,
+  type UploadKind,
+  type UploadTicket,
+} from "./documents";
+export { setVerificationStatus, setVerificationStatusSchema } from "./verification";
+export { uploadLimitBytes } from "./documents";

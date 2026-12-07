@@ -12,7 +12,7 @@ import {
 import { recordAudit } from "../audit/record";
 import { actionLabel } from "../audit/actions";
 import { db } from "../db/client";
-import { auditLog, properties, residents, user } from "../db/schema";
+import { auditLog, documents, properties, residents, user } from "../db/schema";
 import { withTenant } from "../db/tenant";
 import { env } from "../env";
 import { AppError } from "../errors";
@@ -443,8 +443,15 @@ export async function getResident(
         .where(
           and(
             eq(auditLog.orgId, ctx.orgId),
-            eq(auditLog.entityType, "resident"),
-            eq(auditLog.entityId, row.id),
+            or(
+              and(eq(auditLog.entityType, "resident"), eq(auditLog.entityId, row.id)),
+              // The resident's documents (uploads, views of an ID proof) belong to the timeline.
+              and(
+                eq(auditLog.entityType, "document"),
+                sql`${auditLog.entityId} in (select ${documents.id}::text from ${documents}
+                     where ${documents.orgId} = ${ctx.orgId} and ${documents.ownerId} = ${row.id})`,
+              ),
+            ),
           ),
         )
         .orderBy(desc(auditLog.createdAt), desc(auditLog.id))

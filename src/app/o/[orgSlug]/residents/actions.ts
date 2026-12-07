@@ -4,9 +4,15 @@ import { z } from "zod";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
 import {
+  confirmUpload,
+  confirmUploadSchema,
   createResident,
   createResidentSchema,
   PossibleDuplicateError,
+  requestUpload,
+  requestUploadSchema,
+  setVerificationStatus,
+  type UploadTicket,
   type DuplicateCandidate,
   updateResident,
   updateResidentSchema,
@@ -60,4 +66,42 @@ export async function updateResidentAction(
   input: unknown,
 ): Promise<Result<{ residentId: string }>> {
   return update(input);
+}
+
+const upload = action(requestUploadSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  requestUpload(await getCtx(orgSlug), input),
+);
+
+const confirm = action(confirmUploadSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  confirmUpload(await getCtx(orgSlug), input),
+);
+
+const verify = action(
+  // The refinement of the service schema is applied by the service; the shape is enough here.
+  z.strictObject({
+    orgSlug,
+    residentId: z.string().max(64),
+    status: z.enum(["verified", "rejected"]),
+    reason: z.string().max(500).optional(),
+  }),
+  async ({ orgSlug, ...input }) => setVerificationStatus(await getCtx(orgSlug), input),
+);
+
+/** `requestUpload` (`resident.manage`): errors `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`. */
+export async function requestUploadAction(input: unknown): Promise<Result<UploadTicket>> {
+  return upload(input);
+}
+
+/** `confirmUpload`: errors `UPLOAD_MISSING`, `UPLOAD_MISMATCH`; idempotent. */
+export async function confirmUploadAction(
+  input: unknown,
+): Promise<Result<{ documentId: string; status: string }>> {
+  return confirm(input);
+}
+
+/** `setVerificationStatus` (`resident.verify`): rejecting needs a reason. */
+export async function setVerificationStatusAction(
+  input: unknown,
+): Promise<Result<{ residentId: string; status: "verified" | "rejected"; changed: boolean }>> {
+  return verify(input);
 }

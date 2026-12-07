@@ -8,8 +8,12 @@ const valid = {
   DATABASE_URL: "postgres://app_rw:s3cr3t-pw@localhost:5432/hostel",
   BETTER_AUTH_SECRET: AUTH_SECRET,
 };
-/** What production needs beyond `valid`: verified TLS, SES mail and the public URL. */
-const productionExtras = { BETTER_AUTH_URL: "https://hostel.example" };
+/** What production needs beyond `valid`: verified TLS, SES mail, the public URL and S3. */
+const productionExtras = {
+  BETTER_AUTH_URL: "https://hostel.example",
+  STORAGE_BACKEND: "s3",
+  S3_BUCKET: "hostel-docs-test",
+};
 const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
 function errorOf(fn: () => unknown): Error {
@@ -83,6 +87,9 @@ describe("parseEnv", () => {
       INVITE_ACCEPT_MAX_ATTEMPTS: 10,
       INVITE_ACCEPT_WINDOW_MINUTES: 15,
       DEMO_MODE: false,
+      STORAGE_BACKEND: "local",
+      AWS_REGION: "ap-south-1",
+      MAX_UPLOAD_BYTES: 5242880,
     });
   });
 

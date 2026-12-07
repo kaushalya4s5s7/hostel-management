@@ -1,15 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DocumentsPanel } from "@/components/residents/documents-panel";
 import { ResidentForm } from "@/components/residents/resident-form";
 import { Badge } from "@/components/ui/badge";
 import { formatInstant } from "@/lib/dates";
 import { ONBOARDING_LABELS, RESIDENT_STATUS_LABELS, VERIFICATION_LABELS } from "@/lib/residents";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
+import { listDocuments } from "@/server/residents";
 import { getResident } from "@/server/residents";
+import { uploadLimitBytes } from "@/server/residents";
 import { orNotFound } from "../../properties/page-guard";
-import { updateResidentAction } from "../actions";
+import {
+  confirmUploadAction,
+  requestUploadAction,
+  setVerificationStatusAction,
+  updateResidentAction,
+} from "../actions";
 
 async function load(orgSlug: string, residentId: string) {
   const ctx = await getPageCtx(orgSlug);
@@ -37,6 +45,7 @@ export default async function ResidentPage({
   const { ctx, resident } = await load(orgSlug, residentId);
   const canManage = roleAllows(ctx.role, "resident.manage");
   const { properties } = await listProperties(ctx);
+  const documents = await orNotFound(listDocuments(ctx, { residentId }));
 
   return (
     <div className="max-w-3xl">
@@ -82,6 +91,24 @@ export default async function ResidentPage({
           submit={updateResidentAction}
         />
       </section>
+
+      <DocumentsPanel
+        orgSlug={ctx.orgSlug}
+        residentId={resident.id}
+        documents={documents.map((doc) => ({
+          ...doc,
+          uploadedAt: doc.uploadedAt?.toISOString() ?? null,
+        }))}
+        verification={{ status: resident.verificationStatus, reason: resident.verificationReason }}
+        canUpload={canManage}
+        canVerify={roleAllows(ctx.role, "resident.verify")}
+        maxBytes={uploadLimitBytes()}
+        actions={{
+          request: requestUploadAction,
+          confirm: confirmUploadAction,
+          verify: setVerificationStatusAction,
+        }}
+      />
 
       <section aria-labelledby="timeline" className="mt-12">
         <h2 id="timeline" className="font-heading text-xl font-semibold">

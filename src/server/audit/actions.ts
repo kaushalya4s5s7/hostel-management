@@ -30,6 +30,9 @@ export const AUDIT_ACTIONS = {
   // --- track A (residents) ---
   "resident.created": "Resident added",
   "resident.updated": "Resident updated",
+  "resident.verification_changed": "Verification changed",
+  "document.uploaded": "Document uploaded",
+  "document.viewed": "Identity document viewed",
   "resident.duplicate_confirmed": "Resident added after a duplicate warning",
   // --- end track A ---
   "mfa.enabled": "MFA turned on",

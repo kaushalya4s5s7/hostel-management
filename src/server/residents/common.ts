@@ -8,12 +8,21 @@ import type { Transaction } from "../db/tenant";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import type { Permission } from "../identity/permissions";
+import type { FileStorage } from "../files";
 
 /** What the residents services need besides the request context; `database` is for tests. */
 export interface ResidentDeps {
   database?: Database;
   clock?: Clock;
-  limits?: { PAGE_SIZE?: number; MAX_PAGE_SIZE?: number };
+  limits?: {
+    PAGE_SIZE?: number;
+    MAX_PAGE_SIZE?: number;
+    MAX_UPLOAD_BYTES?: number;
+    INVITATION_VALID_DAYS?: number;
+    BETTER_AUTH_URL?: string;
+  };
+  /** File storage (documents); tests pass the local backend. */
+  storage?: FileStorage;
 }
 
 export const NOT_FOUND_MESSAGE = "We couldn't find that.";
@@ -67,6 +76,34 @@ export async function loadResident(
   const [row] = lock ? await query.for(lock) : await query;
   if (!row) throw notFound();
   authorize(ctx, permission, { orgId: ctx.orgId, propertyId: row.preferredPropertyId });
+  return row;
+}
+
+/**
+ * Like `loadResident`, but a resident (the ◐ "own" cells) may also pass for their own record:
+ * the permission is checked first (no query for a role without it), then ownership decides, so
+ * a resident asking for anyone else's id gets `NOT_FOUND`, like an unknown id.
+ */
+export async function loadResidentOwnOrStaff(
+  tx: Transaction,
+  ctx: AuthzCtx,
+  permission: Permission,
+  residentId: string,
+  lock?: "share" | "update",
+): Promise<ResidentRecord> {
+  authorize(ctx, permission);
+  if (!UUID.test(residentId)) throw notFound();
+  const query = tx
+    .select()
+    .from(residents)
+    .where(and(eq(residents.id, residentId), eq(residents.orgId, ctx.orgId)));
+  const [row] = lock ? await query.for(lock) : await query;
+  if (!row) throw notFound();
+  authorize(ctx, permission, {
+    orgId: ctx.orgId,
+    propertyId: row.preferredPropertyId,
+    residentUserId: row.userId,
+  });
   return row;
 }
 
