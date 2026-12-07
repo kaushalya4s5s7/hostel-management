@@ -157,6 +157,36 @@ Decisions on the planners' open questions (all as the planners recommended):
 Merge order: B first (later features depend on billing-01), then N, then X. Each merge commit
 registers the earlier tracks' new tables in X's export registry once X is in.
 
+## Waves 6–8 (planned 2026-12-07; specs drafted, the coordinator approves each wave at its start)
+
+Ids are reserved now for all seven remaining specs, so the planners' provisional numbers no
+longer clash (they were renumbered in the specs). Migration numbers are the wave order; a track
+renames its generated files into its range right after `drizzle-kit generate` (R72).
+
+| Wave | Track | Feature (spec) | Migrations | Debt ids | Doc 01 ids | ADR |
+|---|---|---|---|---|---|---|
+| 6 | P | payments-and-ledger (6) | 0049–0056 | TD110–119, KD110–119 | A110–A119 | ADR-025 |
+| 6 | N | communications-part-2 (11) | 0057–0061 | TD150–159, KD150–159 | A150–A159 | ADR-026, ADR-027 |
+| 6 | D | dashboard-and-reports part 1 (10) | 0062–0065 | TD130–139, KD130–139 | A130–A139 | — |
+| 7 | C | checkout-and-settlement (7) | 0066–0070 | TD120–129, KD120–129 | A120–A129 | ADR-028 |
+| 7 | R | resident-portal (9) | 0071–0073 | TD140–149, KD140–149 | A140–A149 | ADR-029 |
+| 7 | I | bulk-import (12) | 0074–0077 | TD160–169, KD160–169 | A160–A169 | — |
+| 8 | — | release (14) + dashboard part 2 | 0078– | TD170–179, KD170–179 | A170–A179 | ADR-030 |
+
+Why this order: payments is the hub (checkout ticket 03+, portal ticket 05 and bulk-import
+ticket 06 need it), communications part 2 and dashboard part 1 don't. Wave 7 starts when P is
+merged. Release tickets 05–06 (live E2E, final reviews) need everything else deployed.
+
+Cross-spec points to settle at wave start (each spec records its side):
+- Payments allocates to `opening_balance` invoices and offers an `opening_balance` method
+  (bulk-import ticket 06); revenue reports exclude the `opening_balance` ledger type.
+- Paid invoices stop dues reminders through `amountDue`; payments adds an AC for it.
+- Checkout approves a settlement only after the physical exit and posts deductions at
+  approval, the refund separately (its D4, D8): a change from doc 04 to confirm with the human.
+- Portal access phases (ADR-029) need checkout to set `checked_out` and end the stay.
+- AWS work in communications part 2 (SES configuration set, SNS topic) and release (Scheduler,
+  Lambda, WAF, alarms, backups, budget) is shown to the human before anything is created.
+
 ## Env keys in parallel tracks (R65)
 
 A builder never edits `.env.example` (deny rule) or the shared defaults in
