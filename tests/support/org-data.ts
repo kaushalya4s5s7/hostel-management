@@ -12,6 +12,7 @@ import { sendAnnouncementEmails } from "@/server/communications/deliveries";
 import { setNotificationPreference } from "@/server/communications/preferences";
 import * as schema from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
+import { recordOfflinePayment } from "@/server/payments/record";
 import { billDeps, clockOn, runCycle } from "./billing";
 import { commsDeps } from "./communications";
 import { database, newOrg, newStaff, next, setSubscription, type Org } from "./inventory";
@@ -324,6 +325,47 @@ async function seedBillingAndCommunications(
   // cycle_runs, invoices, invoice_lines, ledger_transactions, ledger_entries, invoice_sequences, jobs
   await runCycle(org, ctx, ids.propertyId, "2026-12-01", deps.clock);
   const invoice = await firstId(org, "invoices where kind = 'cycle'");
+  // payments-and-ledger: payments, payment_allocations, receipt_sequences
+  await recordOfflinePayment(
+    ctx,
+    {
+      residentId: ids.residentId,
+      propertyId: ids.propertyId,
+      amountPaise: 100_000,
+      method: "cash",
+      receivedOn: "2026-12-07",
+      idempotencyKey: randomUUID(),
+    },
+    deps,
+  );
+  // payment_events: a pending online payment and one logged provider event for it
+  const onlineId = randomUUID();
+  await withTenant(
+    org,
+    async (tx) => {
+      await tx.execute(sql`
+        insert into payments (id, org_id, property_id, resident_id, method, provider, status,
+          amount_paise, expires_at, idempotency_key)
+        values (${onlineId}, ${org.orgId}, ${ids.propertyId}, ${ids.residentId}, 'online',
+          'simulated', 'pending', 5000, now() + interval '1 day', ${randomUUID()})`);
+      await tx.execute(sql`
+        insert into payment_events (org_id, provider, event_id, kind, payment_id, body_sha256, outcome)
+        values (${org.orgId}, 'simulated', ${`evt_${randomUUID()}`}, 'failed', ${onlineId},
+          ${"0".repeat(64)}, 'no_change')`);
+    },
+    database,
+  );
+  // provider_settlements: a stored row naming the organisation, matched to nothing
+  await withTenant(
+    org,
+    (tx) =>
+      tx.execute(sql`
+        insert into provider_settlements (org_id, provider, settlement_ref, provider_payment_id,
+          gross_paise, fee_paise, tax_paise, net_paise, settled_on, notes_org)
+        values (${org.orgId}, 'simulated', 'SIMSET-2026-12-09', ${`pay_${randomUUID()}`}, 5000, 80,
+          14, 4906, '2026-12-09', true)`),
+    database,
+  );
   // Above the approval threshold, so the correction stays pending: invoice_corrections.
   await createAdjustment(
     ctx,

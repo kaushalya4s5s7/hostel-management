@@ -94,11 +94,12 @@ stay ends at physical exit (F10.3). A transfer ends one stay and starts another 
 ### 4.2.6 Payments, ledger, reconciliation (F8, F9)
 | Table | Key columns | Constraints |
 |---|---|---|
-| `payments` | org_id, property_id, resident_id, `method` (cash/bank_transfer/upi_offline/online), `provider`, provider_order_id, provider_payment_id, `status` (pending/succeeded/failed/reversed), `amount_paise`, `fee_paise`, received_at, recorded_by, `idempotency_key`, proof_document_id, proof_status, `receipt_number` | `CHECK(amount_paise > 0)`; `UNIQUE(provider, provider_payment_id)`; `UNIQUE(org_id, idempotency_key)`; `UNIQUE(org_id, receipt_number)` |
-| `payment_allocations` | payment_id, invoice_id, amount_paise | `CHECK(amount_paise > 0)`; Σ per payment ≤ payment amount, Σ per invoice ≤ invoice total (checked in the transaction under row locks + invariant test) |
-| `payment_events` | provider, `event_id`, org_id?, payload, signature_valid, processed_at, error | **`UNIQUE(provider, event_id)`** (duplicate callbacks, F8 AC) |
-| `provider_settlements` | org_id, provider, settlement_ref, provider_payment_id, gross_paise, fee_paise, net_paise, settled_on, matched_payment_id? | `UNIQUE(provider, settlement_ref, provider_payment_id)` |
-| `ledger_transactions` | org_id, resident_id?, `type` (charge/payment/allocation_credit/adjustment/deposit/settlement/refund/opening_balance/reversal), source_type, source_id, `reverses_transaction_id`, memo, created_by, created_at | **Append-only** (trigger); `UNIQUE(reverses_transaction_id)` (reverse once) |
+| `payments` | org_id, property_id, resident_id, `method` (cash/bank_transfer/upi_offline/online), `provider`, provider_order_id, provider_payment_id, checkout_url, `status` (pending/succeeded/failed/reversed), `amount_paise`, received_on, requested_invoice_ids, expires_at, failure_code, reference, note, proof_document_id, proof_status (pending/accepted/rejected), review fields, `receipt_number`, `snapshot` (everything the receipt shows), ledger_transaction_id, reversal fields (at, by, reason), PDF markers, recorded_by, `idempotency_key` | `CHECK(amount_paise BETWEEN 1 AND 10^12)`; reference required for bank/UPI; receipt number iff succeeded or reversed; `UNIQUE(provider, provider_payment_id)`; `UNIQUE(org_id, idempotency_key)`; `UNIQUE(org_id, receipt_number)`; one pending online payment per resident (partial unique index); a trigger lets only the status (the state machine), `failure_code` and set-once fields change; never deleted |
+| `payment_allocations` | payment_id, invoice_id, amount_paise, released_at/by/reason | `CHECK(amount_paise > 0)`; Σ live per payment ≤ payment amount, Σ live per invoice ≤ adjusted total (checked under row locks + invariant test); a trigger lets only the release fields change, once; never deleted |
+| `receipt_sequences` | org_id, next_number | The gap-free `RCT-` counter, locked last in a payment write |
+| `payment_events` | org_id (NOT NULL), provider, `event_id`, kind, payment_id, provider_payment_id, amount_paise, body_sha256, outcome (applied/no_change/duplicate/error), error_code | **`UNIQUE(org_id, provider, event_id)`** (duplicate callbacks, F8 AC); a tenant table with forced RLS (ADR-025); no raw payload; append-only |
+| `provider_settlements` | org_id, provider, settlement_ref, provider_payment_id, gross_paise, fee_paise, tax_paise, net_paise, settled_on, notes_org, matched_payment_id?, matched_by/at, fee_transaction_id | `UNIQUE(org_id, provider, settlement_ref, provider_payment_id)`; one settlement per matched payment; the match fields are set once |
+| `ledger_transactions` | org_id, resident_id?, `type` (charge/payment/allocation_credit/adjustment/deposit/settlement/refund/opening_balance/reversal/provider_fee), source_type, source_id, `reverses_transaction_id`, memo, created_by, created_at | **Append-only** (trigger); `UNIQUE(reverses_transaction_id)` (reverse once) |
 | `ledger_entries` | transaction_id, org_id, resident_id?, `account`, `amount_paise` (signed: debit +, credit −) | **Append-only** (trigger); **Σ amount per transaction = 0** (deferred constraint trigger) (ADR-006) |
 
 Double-entry postings (debit +, credit −):
@@ -276,29 +277,39 @@ grace_days + 1` in the property's time zone, it issues one `late_fee` adjustment
 invoice is not void and its amount due is above 0; the database holds "once" with a unique
 index (A86). A void reverses the invoice's ledger transaction once and frees the cycle key.
 
-### Record an offline payment (F8.1, F8.2)
+### Record an offline payment (F8.1, F8.2) (as built)
 ```
 BEGIN
-  INSERT payments(status='succeeded', idempotency_key)  ── unique violation → return the existing payment (retry-safe)
-  allocate oldest-due first: SELECT open invoices … FOR UPDATE; INSERT allocations; UPDATE invoice status
-  remainder → advance credit (ledger −receivable without an allocation)
-  ledger transaction: cash_clearing +amount / receivable −amount; receipt_number from the sequence;
-  audit; outbox (receipt email)
+  lock the resident row; look the idempotency key up ── found → return the existing payment (retry-safe)
+  lock the resident's payable invoices (id order); plan the allocation: picked invoices first, then oldest due
+  next receipt number (receipt_sequences, locked last); post the ledger transaction first:
+    cash_clearing +amount / receivable −amount (source = the payment's id)
+  INSERT payments(status='succeeded', receipt_number, snapshot, ledger_transaction_id)  + payment_allocations
+  UPDATE invoice status from its allocations (issued / partially_paid / paid)
+  audit payment.recorded; in-app notice to the resident
 COMMIT
 ```
+Advance credit is the part of a succeeded payment not allocated; it is applied again whenever an
+invoice is issued for the resident in the property and whenever an allocation is released.
 
-### Online payment (F8.3)
+### Online payment (F8.3) (as built)
 ```
-resident: create order → provider.createOrder(amount = selected dues) → payments(status='pending', provider_order_id)
+resident: startOnlinePayment
+  TX1  supersede the resident's live pending payment; INSERT payments(status='pending', expires_at,
+       requested_invoice_ids); enqueue payments.expire_online (expires_at + 5 min); audit payment.started
+  provider.createCheckout(…)   ── outside any transaction; failure → payment failed (PROVIDER_UNAVAILABLE)
+  TX2  store provider_order_id and checkout_url
 provider → POST /api/webhooks/payments/:provider
-  verify signature (constant-time) ── invalid → 401, logged, nothing stored as processed
-  INSERT payment_events(provider, event_id) ON CONFLICT DO NOTHING ── duplicate → 200, no-op
-  BEGIN  SELECT payment by provider_order_id FOR UPDATE; transition pending→succeeded|failed (state machine);
-         on success: allocations + ledger + receipt as in the offline flow   COMMIT
-  200 quickly
+  size ≤ 64 KB; verify the HMAC on the raw bytes (constant time) ── invalid → 401, logged, nothing stored
+  parse; organisation and payment come only from the verified event's notes
+    unknown or purged organisation, or a payment that isn't the organisation's → 200 ignored (not stored)
+  BEGIN (withTenant)  duplicate (org, provider, event id) → 200 duplicate
+    lock the resident, then the payment; apply the state machine; INSERT payment_events with the outcome
+    on success: allocation (requested invoices first) + receipt + ledger + audit payment.succeeded (system)
+  COMMIT → 200 quickly, no provider call
 ```
 A browser redirect back from the provider only *displays* status; it never marks a payment
-succeeded (F8.3).
+succeeded (F8.3). A settlement matched by an accountant is also a provider confirmation.
 
 ### Checkout and settlement (F10)
 ```

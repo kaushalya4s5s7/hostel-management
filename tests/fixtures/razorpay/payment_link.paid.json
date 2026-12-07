@@ -1,0 +1,42 @@
+{
+  "_source": "Shape from the Razorpay webhook docs for payment_link.paid; names, email and phone replaced by placeholders.",
+  "entity": "event",
+  "account_id": "acc_PLACEHOLDER",
+  "event": "payment_link.paid",
+  "contains": ["payment_link", "order", "payment"],
+  "payload": {
+    "payment_link": {
+      "entity": {
+        "id": "plink_PLACEHOLDER01",
+        "amount": "{{AMOUNT}}",
+        "amount_paid": "{{AMOUNT}}",
+        "currency": "INR",
+        "reference_id": "{{PAYMENT_ID}}",
+        "status": "paid",
+        "short_url": "https://rzp.io/i/placeholder",
+        "customer": {
+          "name": "Placeholder Payer",
+          "email": "payer@example.invalid",
+          "contact": "+910000000000"
+        },
+        "notes": { "org_id": "{{ORG_ID}}", "payment_id": "{{PAYMENT_ID}}" }
+      }
+    },
+    "payment": {
+      "entity": {
+        "id": "pay_PLACEHOLDER01",
+        "amount": "{{AMOUNT}}",
+        "currency": "INR",
+        "status": "captured",
+        "method": "upi",
+        "vpa": "placeholder@upi",
+        "email": "payer@example.invalid",
+        "contact": "+910000000000",
+        "fee": 236,
+        "tax": 36,
+        "notes": { "org_id": "{{ORG_ID}}", "payment_id": "{{PAYMENT_ID}}" }
+      }
+    }
+  },
+  "created_at": 1796600000
+}

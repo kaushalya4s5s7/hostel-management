@@ -13,6 +13,7 @@ import { seedDemoStays } from "../src/server/allocation/demo.ts";
 import { seedDemoBilling } from "../src/server/billing/demo.ts";
 import { seedDemoCommunications } from "../src/server/communications/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
+import { seedDemoPayments } from "../src/server/payments/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
 
@@ -46,6 +47,13 @@ try {
     console.log(
       `  ${billing.runsCreated} billing runs and ${billing.invoicesIssued} invoices added`,
     );
+    // payments-and-ledger: cash, UPI, an advance, an online payment with its settlement, a
+    // reversal and a pending claim, once.
+    const payments = await seedDemoPayments(db(), {
+      orgId: result.orgId,
+      residentUserId: resident.userId,
+    });
+    console.log(`  ${payments.paymentsCreated} payments added`);
   }
   // feature 8 (maintenance): tickets in every status and three tasks, once.
   const maintenance = result.accounts.find((account) => account.role === "maintenance");

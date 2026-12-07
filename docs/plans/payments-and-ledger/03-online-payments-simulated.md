@@ -2,7 +2,7 @@
 type: ticket
 id: payments-and-ledger-03
 feature: payments-and-ledger
-status: ready-for-agent
+status: resolved
 spec: docs/specs/payments-and-ledger.md
 depends_on: [payments-and-ledger-01]
 acs: [AC11, AC12, AC13, AC14, AC15, AC16]

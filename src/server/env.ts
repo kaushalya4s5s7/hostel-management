@@ -142,6 +142,19 @@ const schema = z
       .regex(/^(0|[1-9][0-9]{0,11})$/, { error: "must be a whole number of paise, 0 or more" })
       .transform(Number)
       .default(2_500_000),
+    // payments-and-ledger (ADR-009, ADR-025)
+    PAYMENT_PROVIDER: z.enum(["simulated", "razorpay"]).default("simulated"),
+    // HMAC secret of the provider webhooks (and of the simulated checkout's own events).
+    PAYMENT_WEBHOOK_SECRET: z
+      .string()
+      .min(32, { error: "must be at least 32 characters" })
+      .optional(),
+    // Razorpay test mode only: the key id must start with rzp_test_.
+    RAZORPAY_KEY_ID: z.string().min(1).optional(),
+    RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+    ONLINE_PAYMENT_EXPIRY_MINUTES: boundedInt(15, 1440).default(30),
+    PAYMENT_CLAIMS_MAX_PENDING: boundedInt(1, 20).default(3),
+    SETTLEMENT_EXPECTED_DAYS: boundedInt(1, 30).default(3),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
@@ -179,7 +192,35 @@ const schema = z
   .refine((env) => env.APP_ENV !== "production" || env.JOB_RUNNER_SECRET !== undefined, {
     path: ["JOB_RUNNER_SECRET"],
     error: "is required when APP_ENV=production",
-  });
+  })
+  // payments: the webhook secret is required in production whatever the provider (AC17); the
+  // Razorpay keys when it is selected, and only test keys are accepted (live is TD9).
+  .refine((env) => env.APP_ENV !== "production" || env.PAYMENT_WEBHOOK_SECRET !== undefined, {
+    path: ["PAYMENT_WEBHOOK_SECRET"],
+    error: "is required when APP_ENV=production",
+  })
+  .refine(
+    (env) => env.PAYMENT_PROVIDER !== "razorpay" || env.PAYMENT_WEBHOOK_SECRET !== undefined,
+    {
+      path: ["PAYMENT_WEBHOOK_SECRET"],
+      error: "is required when PAYMENT_PROVIDER=razorpay",
+    },
+  )
+  .refine((env) => env.PAYMENT_PROVIDER !== "razorpay" || env.RAZORPAY_KEY_ID !== undefined, {
+    path: ["RAZORPAY_KEY_ID"],
+    error: "is required when PAYMENT_PROVIDER=razorpay",
+  })
+  .refine((env) => env.PAYMENT_PROVIDER !== "razorpay" || env.RAZORPAY_KEY_SECRET !== undefined, {
+    path: ["RAZORPAY_KEY_SECRET"],
+    error: "is required when PAYMENT_PROVIDER=razorpay",
+  })
+  .refine(
+    (env) => env.RAZORPAY_KEY_ID === undefined || env.RAZORPAY_KEY_ID.startsWith("rzp_test_"),
+    {
+      path: ["RAZORPAY_KEY_ID"],
+      error: "must be a test key (rzp_test_…): live payments are not enabled",
+    },
+  );
 
 export type Env = z.infer<typeof schema>;
 

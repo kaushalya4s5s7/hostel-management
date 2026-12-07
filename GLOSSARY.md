@@ -107,6 +107,16 @@ payments (`amountDue`). _Avoid_: balance, outstanding (for one invoice)
 **Payment**: Money received from a resident (offline or online). States: pending, succeeded,
 failed, reversed. _Avoid_: transaction, collection
 
+**Payment claim**: A payment a resident reports, with a proof file; `pending` until staff review the proof (accept records it, reject fails it). _Avoid_: proof payment
+
+**Checkout**: The provider's hosted page for one online payment (for the simulated provider, the app's own). _Avoid_: order (a provider word)
+
+**Provider event**: One verified webhook call from the payment provider, stored once per organisation and event id, without its raw payload. _Avoid_: callback (in code)
+
+**Statement**: The resident ledger as a resident or staff member reads it: one row per ledger transaction, with the running dues and the deposit held apart. _Avoid_: passbook
+
+**Payment method**: `cash`, `bank_transfer`, `upi_offline` (money paid to the hostel directly) or `online` (through the provider).
+
 **Allocation**: The part of a payment applied to one invoice (oldest due first). _Avoid_: settlement (that's checkout), mapping
 
 **Advance credit**: Payment money not yet allocated to an invoice. _Avoid_: overpayment, wallet

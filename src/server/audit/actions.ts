@@ -94,6 +94,16 @@ export const AUDIT_ACTIONS = {
   "org.closed": "Organisation closed",
   "org.reopened": "Organisation reopened",
   "org.purged": "Organisation data deleted",
+  // payments-and-ledger
+  "payment.recorded": "Payment recorded",
+  "payment.reversed": "Payment reversed",
+  "payment.started": "Online payment started",
+  "payment.succeeded": "Online payment succeeded",
+  "payment.failed": "Payment failed",
+  "payment.claimed": "Payment reported by a resident",
+  "payment.proof_reviewed": "Payment proof reviewed",
+  "provider_settlement.synced": "Provider settlements fetched",
+  "provider_settlement.matched": "Provider settlement matched",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

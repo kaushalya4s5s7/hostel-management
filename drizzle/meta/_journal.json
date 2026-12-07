@@ -344,6 +344,48 @@
       "when": 1796624400665,
       "tag": "0048_subs2_purge",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796629983937,
+      "tag": "0049_payments_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796629992524,
+      "tag": "0050_payments_core_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796632441007,
+      "tag": "0051_payments_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796632441507,
+      "tag": "0052_payments_events_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796633637397,
+      "tag": "0053_provider_settlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796633638045,
+      "tag": "0054_payments_settlements_rls",
+      "breakpoints": true
     }
   ]
 }

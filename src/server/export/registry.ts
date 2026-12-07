@@ -6,6 +6,7 @@ import { IDENTITY_EXPORT } from "../identity/export";
 import { INVENTORY_EXPORT } from "../inventory/export";
 import { LEDGER_EXPORT } from "../ledger/export";
 import { MAINTENANCE_EXPORT } from "../maintenance/export";
+import { PAYMENTS_EXPORT, PAYMENTS_EXPORT_EXCLUDED } from "../payments/export";
 import { RESIDENTS_EXPORT } from "../residents/export";
 import { SUBSCRIPTIONS_EXPORT } from "../subscriptions/export";
 import { SUPPORT_EXPORT } from "../support/export";
@@ -31,6 +32,7 @@ export const EXPORT_REGISTRY: readonly ExportEntry[] = [
   ...BILLING_EXPORT,
   ...LEDGER_EXPORT,
   ...COMMUNICATIONS_EXPORT,
+  ...PAYMENTS_EXPORT,
   // Append your module's line at the end (one line per module).
 ];
 
@@ -39,5 +41,6 @@ export const EXPORT_EXCLUDED: ExportExcluded = {
   org_exports:
     "The export's own bookkeeping and storage keys: it describes archives, not the organisation's records.",
   ...BILLING_EXPORT_EXCLUDED,
+  ...PAYMENTS_EXPORT_EXCLUDED,
   // Append your table at the end.
 };

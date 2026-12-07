@@ -105,17 +105,23 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 | `previewCycleRun`, `startCycleRun`, `continueCycleRun` | `billing.run` | propertyId, periodStart / runId | `VALIDATION_FAILED` (not a billing day, or after the next period start), `INVALID_TRANSITION` (archived property). **`RUN_EXISTS` is dropped**: a run that is queued or running is returned as it is (`existing: true`); a finished one starts again as a new pass |
 | `issueAdhocInvoice` ✱ | `billing.invoice` | residentId, propertyId, dueDate, lines[1–20] (kind, description, amountPaise, templateId?), idempotencyKey | `VALIDATION_FAILED` (a negative total, a past due date, a resident without a checked-in stay in the property) |
 | `createAdjustment` ✱ | `billing.adjust` | invoiceId, lineKind (rent/fee/extra), amountPaise (±), reason, idempotencyKey | `ADJUSTMENT_EXCEEDS_TOTAL`, `INVALID_TRANSITION`. **`NEEDS_APPROVAL` is a result, not an error**: at or above `APPROVAL_THRESHOLD_PAISE` (A6) the action answers `{ status: "pending_approval", correctionId }` |
-| `voidInvoice` | `billing.adjust` | invoiceId, reason, idempotencyKey? | `HAS_ADJUSTMENTS` (void them first), `HAS_PAYMENTS` (reserved until feature 6), `INVALID_TRANSITION` (already void or waiting); the same threshold rule, by the invoice's total |
+| `voidInvoice` | `billing.adjust` | invoiceId, reason, idempotencyKey? | `HAS_ADJUSTMENTS` (void them first), `HAS_PAYMENTS` (an invoice with live allocations), `INVALID_TRANSITION` (already void or waiting); the same threshold rule, by the invoice's total |
 | `approveCorrection`, `rejectCorrection` | `billing.adjust` | correctionId, note? / reason | `SELF_APPROVAL_NOT_ALLOWED` (403: the requester), `INVALID_TRANSITION` (already decided), and the rules of the correction re-checked under lock |
 
 ### Payments and ledger (F8, F9)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `recordOfflinePayment` ✱ | `payment.record` | residentId, amountPaise, method, receivedAt, reference, proofDocumentId? | `AMOUNT_INVALID` |
-| `startOnlinePayment` ✱ | resident self or `payment.record` | invoiceIds[] or amountPaise | `NOTHING_DUE`, `PROVIDER_UNAVAILABLE` (offline path still available) |
-| `reviewPaymentProof` | `payment.record` | paymentId, decision, note | — |
-| `reversePayment` | `payment.reverse` | paymentId, reason | `ALREADY_REVERSED`; posts a reversing ledger entry |
-| `matchSettlement` | `reconciliation.manage` | settlementRowId, paymentId | `ALREADY_MATCHED` |
+| `recordOfflinePayment` ✱ | `payment.record` (staff) | residentId, propertyId?, amountPaise, method (cash/bank_transfer/upi_offline), receivedOn, reference (bank/UPI), note?, proofDocumentId?, invoiceIds?, idempotencyKey | `VALIDATION_FAILED` (amount, a future date, a missing reference, no stay in the property), `NOT_FOUND` (another organisation's or property's ids, an invoice that isn't the resident's open one) |
+| `previewAllocation` | `payment.record` (staff) | residentId, propertyId, amountPaise?, invoiceIds? | Read-only: the open invoices and how an amount would be applied |
+| `startOnlinePayment` ✱ | `payment.record` (resident self) | invoiceIds?, amountPaise?, idempotencyKey | `NOTHING_DUE`, `PROVIDER_UNAVAILABLE` (offline path still available), `FORBIDDEN` (staff); returns the checkout URL |
+| `requestProofUpload`, `confirmProofUpload` | `payment.record` (resident self) | file name, type, size / documentId | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `UPLOAD_MISSING`, `UPLOAD_MISMATCH` |
+| `submitPaymentClaim` ✱ | `payment.record` (resident self) | amountPaise, method, paidOn, reference, note?, proofDocumentId, idempotencyKey | `TOO_MANY_CLAIMS`, `VALIDATION_FAILED` |
+| `reviewPaymentProof` | `payment.record` (staff) | paymentId, decision (accept/reject), note (required to reject) | `INVALID_TRANSITION` (already reviewed) |
+| `reversePayment` | `payment.reverse` | paymentId, reason | `ALREADY_REVERSED`, `INVALID_TRANSITION` (an online payment: only a verified provider event reverses it); posts a reversing ledger transaction and releases the allocations |
+| `syncProviderSettlements` | `reconciliation.manage` | from, to (≤ 31 days, not after today) | `VALIDATION_FAILED`, `PROVIDER_UNAVAILABLE`; stores only this organisation's rows |
+| `matchProviderSettlement` | `reconciliation.manage` | settlementId, paymentId | `ALREADY_MATCHED`, `SETTLEMENT_AMOUNT_MISMATCH`, `INVALID_TRANSITION` (an offline payment); renamed from `matchSettlement` (the glossary keeps "settlement" for checkout) |
+
+`AMOUNT_INVALID` is dropped: an invalid amount is `VALIDATION_FAILED` with a field error, as in billing.
 
 ### Checkout and settlement (F10)
 | Action | Perm | Input | Specific errors |
@@ -176,7 +182,10 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `GET /api/health` | none | Liveness, no dependencies | 200 `{"status":"ok"}` |
 | `GET /api/ready` | none | DB + storage reachable | 200 `{"status":"ready","checks":{…}}`, 503 with the failed check |
 | `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
-| `POST /api/webhooks/payments/:provider` | provider signature | Payment events | 200 (processed or duplicate), 400 (malformed), 401 (bad signature) |
+| `POST /api/webhooks/payments/:provider` | provider signature (HMAC on the raw body) | Payment events; only the provider `PAYMENT_PROVIDER` selects is live | 200 `{"status":"applied"\|"no_change"\|"duplicate"\|"ignored"}`, 400 (malformed, or over 64 KB), 401 (bad or missing signature; nothing stored), 404 (unknown or unselected provider), 405 |
+| `GET /api/receipts/:paymentId/pdf?org=<slug>` | session + `authorize(ledger.view)` on the payment's property (staff), or the payment's own resident | 302 to a 60 s presigned attachment `RCT-000123.pdf` (rendered once from the snapshot; a reversed payment has its own REVERSED PDF) | 302; 404 for anything unauthorised or without a receipt, the same body each time; 503 `INTERNAL` when storing failed |
+| `GET /api/payment-proofs/:documentId?org=<slug>` | session + `ledger.view` in the claim's property scope (audited `document.viewed`), or the claim's resident | 302 to a 60 s presigned attachment | 302; 404 for anything else, a support operator included |
+| `POST /api/simulated-provider/checkout/:orderId`, `GET /simulated-checkout/:paymentId` | the signed-in payer | The simulated provider's hosted checkout: Pay, Fail, Pay and send twice; hands a signed event to the webhook handler and answers 303 to `/portal/payments/:id` | 303; 404 unless `PAYMENT_PROVIDER=simulated` and the payment is the payer's; 409 once expired |
 | `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` (constant-time compare) | Process due jobs for ≤ `JOB_BATCH_SECONDS` (ADR-023) | 200 `{"processed":n,"remaining":m}`; 401 with no job touched; **404 when no `JOB_RUNNER_SECRET` is configured** (development, test); 405 for any other method |
 | `GET /api/invoices/:invoiceId/pdf?org=<slug>` | session + `authorize(ledger.view)` on the invoice's property (staff), or the invoice's own resident through the portal context | 302 to a 60 s presigned attachment `INV-000123.pdf` (rendered once from the invoice's snapshot, stored privately; a void invoice has its own VOID-marked PDF) | 302; 404 for anything unauthorised, the same body each time: signed out, without `org`, another organisation, a property outside the scope, a role without `ledger.view`, another resident's invoice, an unknown id; 503 `INTERNAL` when the PDF could not be stored (nothing recorded; a retry works) |
 | `GET /api/ticket-photos/:documentId?org=<slug>` | session + `authorize(ticket.view)` on the owning ticket (staff, or a resident through the portal context) | 302 to a 60 s presigned S3 URL (attachment, nosniff) | 302; 404 for anything unauthorised: signed out, without `org`, another organisation, another resident's ticket, an unassigned maintenance member, a pending upload; `/api/documents/:id` never serves a ticket photo |
@@ -259,6 +268,8 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `ASSIGNEE_NOT_ELIGIBLE`, `RESIDENT_NO_PROPERTY`, `TOO_MANY_PHOTOS` | 409 | The assignee is revoked, not maintenance/warden (task: not owner/admin/warden/maintenance) or not in scope of the property; a resident's profile has no preferred property; a ticket already has `TICKET_MAX_PHOTOS` photos (maintenance) |
 | `AUDIENCE_EMPTY`, `AUDIENCE_TOO_LARGE`, `CANNOT_DISABLE_ESSENTIAL` | 409 | Communications: nobody matches the chosen properties and roles; more than `ANNOUNCEMENT_MAX_RECIPIENTS` recipients; turning off a notification that is essential |
 | `RATE_LIMITED` | 429 | Auth throttles; `Retry-After` set; also more than `ANNOUNCEMENTS_PER_DAY` new announcements in an organisation in 24 hours |
+| `NOTHING_DUE`, `ALREADY_REVERSED`, `ALREADY_MATCHED`, `SETTLEMENT_AMOUNT_MISMATCH` **[added]**, `TOO_MANY_CLAIMS` **[added]** | 409 | Payments: nothing due on the selection; a payment already reversed; a settlement or payment already matched; a settlement whose gross differs from the payment; more than `PAYMENT_CLAIMS_MAX_PENDING` claims waiting |
+| `PROVIDER_UNAVAILABLE` | 503 | The payment provider could not be reached (the offline path is still available) |
 | `TOO_MANY_ROWS` | 409 | An organisation export above `ORG_EXPORT_MAX_ROWS` rows: nothing is stored, "Contact support" (subscriptions part 2) |
 | `MFA_REQUIRED` | 403 | Owner/admin (non-demo) or platform role without TOTP: pages redirect to `/account/security/setup`, actions and routes get this code; also turning TOTP off while the role requires it |
 | `INTERNAL` | 500 | Unexpected; generic message, logged with the request id, never a stack trace |

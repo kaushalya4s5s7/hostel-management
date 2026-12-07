@@ -552,3 +552,43 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   background job for the export (the job runner is another track's, TD100).
 - **Consequences:** a feature that adds a tenant table adds one entry file and one line; purge needs
   no change for it. Free text in retained tables may still name a person (KD100).
+
+## ADR-025: Payment provider details: Payment Links, tenant event log, settlement matching (refines ADR-009)
+
+- **Status:** Accepted (2026-12-07, payments-and-ledger)
+- **Derived from:** ADR-009, ADR-005, ADR-023, ADR-008; doc 04 §4.2.6, §4.5; N11; spec
+  payments-and-ledger D11–D16.
+- **Context:** ADR-009 fixed the adapter (`createOrder`, `verifyWebhook`, `parseEvent`), the two
+  back-ends and tenant routing by order notes. Building it raised four questions:
+  - Doc 04 sketches `payment_events` with an optional `org_id`, which a forced-RLS catalogue can't
+    hold.
+  - Razorpay's Orders API needs `checkout.js` from Razorpay's CDN, which the CSP (`script-src`,
+    `form-action 'self'`) refuses.
+  - Settlements come from one platform test account shared by every tenant.
+  - Abandoned checkouts would stay `pending` for ever.
+- **Decision:**
+  - The adapter is `createCheckout`, `verifyWebhook`, `parseEvent` and `fetchSettlements`. Razorpay
+    uses Payment Links, a hosted page reached by a client-side navigation, so the CSP doesn't
+    change. It is called with `fetch` and Basic auth, with no SDK.
+  - `payment_events` is a tenant table (`org_id NOT NULL`, forced RLS), unique per (organisation,
+    provider, event id). The handler verifies the HMAC first, reads the organisation and payment
+    from the signed notes, and only then enters `withTenant`. Unknown targets answer 200 `ignored`
+    and are logged, not stored. Rows keep parsed fields and a body hash, never the raw payload.
+  - Provider calls never run inside a database transaction. Start is write `pending`, call, store
+    the checkout.
+  - A payment is `succeeded` only from a verified event or a matched provider settlement. A
+    verified success after `failed` is recorded (late capture).
+  - Provider settlements are fetched by hand. Only rows tied to this organisation's payments, or
+    naming it, are stored. A match posts the fee as a `provider_fee` ledger transaction.
+- **Alternatives:** Orders plus `checkout.js` (a CSP exception for a third-party script); a global
+  `payment_events` (breaks ADR-005's catalogue rule); storing raw payloads (payer PII); CSV
+  settlement upload (a parser and an upload flow for the same data); polling the provider for
+  status (extra calls, and still not a confirmation the webhook lacks).
+- **Consequences:**
+  - A webhook costs one tenant transaction.
+  - Live mode stays a credentials change (TD9).
+  - A per-organisation merchant account later needs a credentials lookup, but no schema change.
+  - Doc 04 §4.2.6 changes: `payment_events` gains `org_id NOT NULL`, `outcome` and `body_sha256`
+    and loses `payload`; `provider_settlements` gains `tax_paise` and `notes_org`; `payments`
+    gains `expires_at`, `requested_invoice_ids`, `failure_code`, the reversal fields and the
+    snapshot.

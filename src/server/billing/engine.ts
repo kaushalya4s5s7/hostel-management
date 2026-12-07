@@ -20,6 +20,7 @@ import { invoicePosting, postTransaction } from "../ledger";
 import type { Actor } from "./common";
 import { loadCoverage } from "./coverage";
 import { loadCreditSources, planCredits } from "./credit-plan";
+import { applyCredit, residentsWithCredit, settleAfterAdjustment } from "../payments/allocate";
 import { nextInvoiceNumber } from "./numbers";
 import type { ChunkData, PlannedCredit, PropertyContext, ResidentPlan, StayRow } from "./types";
 
@@ -325,6 +326,8 @@ export interface NewInvoice {
   audit?: boolean;
   /** `max_attempts` of the late-fee job a cycle invoice enqueues. */
   jobMaxAttempts?: number;
+  /** A cycle run applies advance credit once per chunk itself (A110). */
+  skipCredit?: boolean;
 }
 
 export interface IssuedInvoice {
@@ -458,6 +461,22 @@ export async function issueInvoice(tx: Transaction, input: NewInvoice): Promise<
       maxAttempts: input.jobMaxAttempts,
     });
   }
+  // Payments seams (feature 6): an adjustment changes what the invoice it adjusts asks for
+  // (A111), and a new payable invoice takes the resident's advance credit in this property (A110).
+  if (input.kind === "adjustment" && input.adjusts) {
+    await settleAfterAdjustment(
+      tx,
+      {
+        id: input.adjusts.invoiceId,
+        orgId: property.orgId,
+        residentId: input.residentId,
+        propertyId: property.id,
+      },
+      input.actor?.userId ?? null,
+    );
+  } else if (input.kind !== "adjustment" && !input.skipCredit) {
+    await applyCredit(tx, property.orgId, input.residentId, property.id);
+  }
   return {
     id: row!.id,
     number,
@@ -544,6 +563,7 @@ export async function billChunk(
       ledgerType: "charge",
       auditAction: "invoice.issued",
       jobMaxAttempts: target.jobMaxAttempts,
+      skipCredit: true,
     });
     result.invoices += 1;
     result.totalPaise += cycle.totalPaise;
@@ -569,10 +589,20 @@ export async function billChunk(
         lateFee: false,
         ledgerType: "deposit",
         auditAction: "invoice.issued",
+        skipCredit: true,
       });
       result.invoices += 1;
       result.totalPaise += issued.totalPaise;
     }
+  }
+  // Advance credit (A110): one grouped query for the chunk, then only the residents who hold some.
+  for (const residentId of await residentsWithCredit(
+    tx,
+    property.orgId,
+    property.id,
+    residentIds,
+  )) {
+    await applyCredit(tx, property.orgId, residentId, property.id);
   }
   return result;
 }

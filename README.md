@@ -43,6 +43,13 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   invoice PDFs (private, presigned), the staff Billing section and the resident's Invoices in
   the portal. Emergency email now goes through the outbox. Payments, reminders and invoice
   notifications come with their features.
+- **Payments and ledger** (payments-and-ledger): offline payments recorded by staff (cash, bank
+  transfer, UPI) with a live allocation preview, oldest-due-first allocation, partial payments
+  and advance credit that later invoices use, gap-free receipts with a PDF, reversal, a resident
+  statement, online payments through a simulated provider or Razorpay test mode (signed
+  webhooks, duplicates create one payment, an expiry job), resident payment claims with proof
+  review, provider settlements with fees, a reconciliation page of unmatched money, and the
+  resident's Payments page in the portal. No refunds and no live payments.
 - **Communications** (communications, part 1): announcements to chosen properties and roles with
   a live audience preview, an inbox with an unread count for staff and for residents in the
   portal, one email per recipient sent in small batches with a delivery log (counts by status,
@@ -164,7 +171,13 @@ never in the repository.
 | `APPROVAL_THRESHOLD_PAISE` | `2500000` | An adjustment or void at or above this amount (₹25,000) needs a second approver; 0 sends every correction to approval (billing) |
 | `BILLING_CHUNK_SIZE` | `500` | Residents billed per transaction in a cycle run, 1–2000 (billing) |
 | `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |
-| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once; and three billing runs with deposits, a prorated first invoice, the transfer's credit, one adjustment, one correction waiting for approval and one late fee) |
+| `PAYMENT_PROVIDER` | `simulated` | `simulated` (a built-in hosted checkout, no real money) or `razorpay` (test mode; needs the keys below) (payments) |
+| `PAYMENT_WEBHOOK_SECRET` | — (32+ characters; required in production, and when `PAYMENT_PROVIDER=razorpay`) | HMAC secret of the provider webhooks; unset outside production, the simulated provider signs with a random per-process secret (payments) |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | — | Razorpay test-mode keys; required with `PAYMENT_PROVIDER=razorpay`, and the id must start with `rzp_test_` (payments) |
+| `ONLINE_PAYMENT_EXPIRY_MINUTES` | `30` | Minutes before an abandoned online payment is failed, 15–1440 (payments) |
+| `PAYMENT_CLAIMS_MAX_PENDING` | `3` | Most payment claims one resident may have waiting for review, 1–20 (payments) |
+| `SETTLEMENT_EXPECTED_DAYS` | `3` | Days after which a succeeded online payment with no settlement is listed on the reconciliation page, 1–30 (payments) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once; and three billing runs with deposits, a prorated first invoice, the transfer's credit, one adjustment, one correction waiting for approval and one late fee; and payments: a cash payment, a partial UPI payment, an advance a later invoice used, an online payment with its settlement, a reversal and a pending claim. Sign in as the demo resident and use Pay now: the simulated checkout takes no real money) |
 | `ANNOUNCEMENT_MAX_RECIPIENTS` | `20000` | Most recipients of one announcement; above it the publish is refused `AUDIENCE_TOO_LARGE` (communications) |
 | `ANNOUNCEMENTS_PER_DAY` | `20` | New announcements per organisation per rolling 24 hours; the next is `RATE_LIMITED` (communications) |
 | `ANNOUNCEMENT_EMAIL_BATCH` | `30` | Emails sent per send request, claimed with a lease (about 3 s at the rate below) (communications) |

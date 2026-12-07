@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getInvoice, invoicePdfUrl, listInvoices } from "@/server/billing";
 import { withTenant } from "@/server/db/tenant";
+import { listPayments } from "@/server/payments";
+import { receiptPdfUrl } from "@/server/payments/receipt-url";
 import { createLocalStorage } from "@/server/files/local";
 import {
   createProperty,
@@ -62,6 +64,11 @@ async function counts(org: Org) {
           (select count(*)::int from stay_charges) as stay_charges,
           (select count(*)::int from billing_settings) as billing_settings,
           (select count(*)::int from jobs) as jobs,
+          (select count(*)::int from payments) as payments,
+          (select count(*)::int from payment_allocations) as payment_allocations,
+          (select count(*)::int from payment_events) as payment_events,
+          (select count(*)::int from receipt_sequences) as receipt_sequences,
+          (select count(*)::int from provider_settlements) as provider_settlements,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,
@@ -134,6 +141,16 @@ describe("a read-only organisation (AC5)", () => {
     });
     const pdf = await invoicePdfUrl(ctx, { invoiceId: billed.invoiceId }, { ...reading, storage });
     expect(pdf.fileName).toBe("INV-000001.pdf");
+    // payments: the lists and the receipt still work.
+    expect(
+      (await listPayments(ctx, {}, reading)).payments.some((p) => p.id === billed.paymentId),
+    ).toBe(true);
+    const receipt = await receiptPdfUrl(
+      ctx,
+      { paymentId: billed.paymentId },
+      { ...reading, storage },
+    );
+    expect(receipt.fileName).toBe("RCT-000001.pdf");
   });
 
   it("after a renewal writes work again", async () => {

@@ -698,3 +698,17 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
   the name's unique number; the assertion is unchanged.
 - **Permanent fix:** a search test picks a term that matches fewer rows than a page, or asserts
   on the total count rather than on one page.
+
+### R76: a service a demo seed calls must have a system path (payments track)
+- **Problem:** the first `seedDemoPayments` called the real services as the demo accountant and
+  owner, so its audit rows carried actors; `tests/db/demo.test.ts` requires every demo audit row to
+  be the system's, and the services' `recordAudit` took the actor from the caller's context.
+- **Permanent fix:** `recordPaymentInTx` accepts a `SystemCaller` (no permission check, null actor),
+  `reversePaymentInTx` and `matchRow` already take a nullable actor, and the demo seed uses those.
+  A new feature's seed should call the `…InTx` write paths with a system caller from the start.
+
+### R77: raw rows typed `Date` and a new notification kind each broke an old test (payments track)
+- **Problem:** the full run (not the ticket's tests) failed on `raw-timestamps` (snake_case fields
+  typed `Date`, R73) and on the communications tests that pin the preference pages' kinds.
+- **Permanent fix:** none new; both guards worked. Type raw timestamps as `string`, and mark a new
+  notification kind that has nothing to choose `part2: true` until its channels exist.

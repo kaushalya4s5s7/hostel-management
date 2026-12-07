@@ -12,6 +12,8 @@ export const NOTIFICATION_KINDS = [
   "ticket_update",
   // part 2 (scheduled dues reminders)
   "dues_reminder",
+  // payments
+  "payment",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -21,6 +23,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   announcement_urgent: "Urgent",
   ticket_update: "Complaint",
   dues_reminder: "Dues reminder",
+  payment: "Payment",
 };
 
 export const ANNOUNCEMENT_TITLE_MAX = 120;
@@ -126,6 +129,15 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, Catalogue
     in_app: "essential",
     email: "not_offered",
     reasons: { in_app: INBOX_REASON },
+    part2: true,
+  },
+  payment: {
+    label: "Payments",
+    description: "When a payment is received, recorded, reviewed or reversed.",
+    in_app: "essential",
+    email: "not_offered",
+    reasons: { in_app: "Required: the inbox is the record of your payments." },
+    // Not on the preference pages: nothing to choose until email exists (communications part 2).
     part2: true,
   },
 };

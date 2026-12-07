@@ -112,6 +112,8 @@ src/server/<module> services ─► src/server/db, src/server/adapters  src/comp
 | A gate step | `scripts/verify.sh` (and METHODOLOGY §3 if the step is new) |
 | A layer rule | `.dependency-cruiser.cjs` and the table above |
 | Which docs are checked for dead paths | `scripts/check_docs.py` (`GUIDES`, `DESIGN_RECORDS`) |
+| A new payment method | `PAYMENT_METHOD_VALUES` and the checks in `src/server/db/schema.ts` (a migration), `src/lib/payments/labels.ts`, `recordPaymentInTx` in `src/server/payments/record.ts` |
+| A new payment provider | An adapter in `src/server/adapters/payments/` (the `PaymentProvider` contract), `getPaymentProvider` there, a fixture set and an entry in `tests/db/payments-provider-contract.test.ts` |
 | A mutation | Inside `withTenant`: the change, then `recordAudit(tx, …)`, both on `tx` (invariant 6) |
 | A new tenant table | Give it `org_id`; in the same migration enable + force RLS and add the `tenant_isolation` policy (copy `drizzle/0002_tenant_isolation.sql`), **and** its export registry entry in `src/server/<module>/export.ts`; `tests/db/roles.test.ts` and `tests/db/export-registry.test.ts` fail otherwise |
 | The database schema | `src/server/db/schema.ts`, then `pnpm db:generate --name <change>`; commit `drizzle/` (verify fails on drift) |

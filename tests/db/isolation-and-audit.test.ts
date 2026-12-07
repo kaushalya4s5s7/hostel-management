@@ -115,6 +115,24 @@ import {
 } from "@/server/support";
 import { signUpOwner } from "@/server/identity/sign-up";
 import { createLogger } from "@/server/logger";
+import { previewAllocation } from "@/server/payments/queries";
+import { recordOfflinePayment } from "@/server/payments/record";
+import { reversePayment } from "@/server/payments/reverse";
+import {
+  authorizeProofDownload,
+  confirmProofUpload,
+  reviewPaymentProof,
+  submitPaymentClaim,
+} from "@/server/payments/claims";
+import { matchProviderSettlement, syncProviderSettlements } from "@/server/payments/settlements";
+import { claim, claimFixture, uploadProof } from "../support/payments-claims";
+import { getPayment } from "@/server/payments/queries";
+import { getOwnPayment } from "@/server/payments/portal";
+import { receiptPdfUrl } from "@/server/payments/receipt-url";
+import { residentStatement } from "@/server/payments/statement";
+import { adhoc, pay, payResident, paySite, pendingOnline } from "../support/payments";
+import { fakeProvider } from "../support/payments-provider";
+import { startOnlinePayment } from "@/server/payments/online";
 // subscriptions part 2
 import { exportDownload, requestOrgExport } from "@/server/export/service";
 import { reopenOrganisation, requestClosure } from "@/server/subscriptions";
@@ -530,6 +548,8 @@ interface World {
     stayChargeId: string;
     // billing: a correction waiting for approval
     correctionId: string;
+    // payments-and-ledger: a payment of org B
+    paymentId: string;
     // communications
     announcementId: string;
     notificationId: string;
@@ -1302,6 +1322,97 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
       ),
     expected: "NOT_FOUND",
   },
+  /* ===== payments-and-ledger (appended; see docs/plans/PARALLEL.md) ===== */
+  recordOfflinePaymentAction: {
+    foreignIds: (w) =>
+      recordOfflinePayment(
+        w.a.ownerCtx,
+        {
+          residentId: w.b.residentId,
+          propertyId: w.b.propertyId,
+          amountPaise: 100,
+          method: "cash",
+          receivedOn: "2026-12-07",
+          idempotencyKey: randomUUID(),
+        },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  startOnlinePaymentAction: {
+    foreignIds: (w) =>
+      startOnlinePayment(
+        w.a.residentCtx,
+        { invoiceIds: [w.b.invoiceId], idempotencyKey: randomUUID() },
+        {
+          ...billingDeps,
+          limits: { ...billingDeps.limits, ONLINE_PAYMENT_EXPIRY_MINUTES: 30 },
+          provider: fakeProvider(),
+          baseUrl: "http://localhost:3000",
+        },
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestProofUploadAction: {
+    noForeignId:
+      "takes a file name, type and size: the proof belongs to the caller's resident (getCtx)",
+  },
+  confirmProofUploadAction: {
+    foreignIds: (w) =>
+      confirmProofUpload(w.a.residentCtx, { documentId: w.b.documentId }, billingDeps),
+    expected: "NOT_FOUND",
+  },
+  submitPaymentClaimAction: {
+    foreignIds: (w) =>
+      submitPaymentClaim(
+        w.a.residentCtx,
+        {
+          amountPaise: 100,
+          method: "cash",
+          paidOn: "2026-12-07",
+          proofDocumentId: w.b.documentId,
+          idempotencyKey: randomUUID(),
+        },
+        { ...billingDeps, limits: { ...billingDeps.limits, PAYMENT_CLAIMS_MAX_PENDING: 3 } },
+      ),
+    expected: "NOT_FOUND",
+  },
+  reviewPaymentProofAction: {
+    foreignIds: (w) =>
+      reviewPaymentProof(
+        w.a.ownerCtx,
+        { paymentId: w.b.paymentId, decision: "accept" },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  syncProviderSettlementsAction: {
+    noForeignId:
+      "takes a date range; the settlements fetched are the caller's organisation's (getCtx)",
+  },
+  matchProviderSettlementAction: {
+    foreignIds: (w) =>
+      matchProviderSettlement(
+        w.a.ownerCtx,
+        { settlementId: randomUUID(), paymentId: w.b.paymentId },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  reversePaymentAction: {
+    foreignIds: (w) =>
+      reversePayment(w.a.ownerCtx, { paymentId: w.b.paymentId, reason: "Sweep" }, billingDeps),
+    expected: "NOT_FOUND",
+  },
+  previewAllocationAction: {
+    foreignIds: (w) =>
+      previewAllocation(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, propertyId: w.b.propertyId },
+        billingDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -1568,6 +1679,19 @@ describe("tenant isolation of every server action (AC15)", () => {
     );
     const { runId } = await runCycle(b, bOwner, propertyId, "2026-12-01", clockOn("2026-12-07"));
     const invoiceId = (await invoicesOf(b))[0]!.id;
+    // payments-and-ledger: a cash payment of org B's billed resident
+    const { paymentId } = await recordOfflinePayment(
+      bOwner,
+      {
+        residentId: billedResident.residentId,
+        propertyId,
+        amountPaise: 1000,
+        method: "cash",
+        receivedOn: "2026-12-07",
+        idempotencyKey: randomUUID(),
+      },
+      billingDeps,
+    );
     const waiting = await createAdjustment(
       bOwner,
       {
@@ -1630,6 +1754,7 @@ describe("tenant isolation of every server action (AC15)", () => {
         taskId,
         runId,
         invoiceId,
+        paymentId,
         templateId,
         stayId: billedStay.stayId,
         stayChargeId,
@@ -1819,6 +1944,74 @@ describe("tenant isolation of every server action (AC15)", () => {
     } finally {
       await admin.end();
     }
+  });
+
+  // payments-and-ledger (AC25): the new tables are tenant tables with RLS enabled and forced
+  it("the payments tables have RLS enabled and forced with tenant_isolation", async () => {
+    const names = [
+      "payment_allocations",
+      "payment_events",
+      "payments",
+      "provider_settlements",
+      "receipt_sequences",
+    ];
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const { rows } = await admin.query<{
+        name: string;
+        enabled: boolean;
+        forced: boolean;
+        policies: string[];
+      }>(
+        `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}') as policies
+           from pg_class c
+           left join pg_policy p on p.polrelid = c.oid
+          where c.relname = any($1) and c.relkind = 'r'
+          group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+          order by c.relname`,
+        [names],
+      );
+      expect(rows).toEqual(
+        names.map((name) => ({
+          name,
+          enabled: true,
+          forced: true,
+          policies: ["tenant_isolation"],
+        })),
+      );
+    } finally {
+      await admin.end();
+    }
+  });
+
+  // payments-and-ledger (AC25): the reads and routes take org B's ids and answer NOT_FOUND
+  it("receipts, proofs, statements and payment reads with org B's ids are NOT_FOUND, and change nothing", async () => {
+    const before = await snapshotOf(world);
+    const storageDeps = { ...billingDeps, storage };
+    for (const ctx of [world.a.ownerCtx, world.a.residentCtx]) {
+      expect(await codeOf(receiptPdfUrl(ctx, { paymentId: world.b.paymentId }, storageDeps))).toBe(
+        "NOT_FOUND",
+      );
+      expect(await codeOf(authorizeProofDownload(ctx, world.b.documentId, storageDeps))).toBe(
+        "NOT_FOUND",
+      );
+    }
+    expect(
+      await codeOf(
+        residentStatement(world.a.ownerCtx, { residentId: world.b.residentId }, billingDeps),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(getPayment(world.a.ownerCtx, { paymentId: world.b.paymentId }, billingDeps)),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(
+        getOwnPayment(world.a.residentCtx, { paymentId: world.b.paymentId }, billingDeps),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(await snapshotOf(world)).toEqual(before);
   });
 
   // feature 8 (maintenance): the new tables are tenant tables with RLS enabled and forced
@@ -3362,6 +3555,194 @@ const AUDIT_CASES: AuditCase[] = [
           orgId: org.orgId,
           actor: { userId: `platform-sweep-${run}`, role: "platform_admin" as unknown as Role },
           entity: { type: "organization", id: org.orgId },
+        },
+      ];
+    },
+  },
+  // payments-and-ledger
+  {
+    action: "payment.reversed",
+    run: async () => {
+      const site = await paySite("audit-rev", 1);
+      const resident = await payResident(site, 0);
+      const paid = await pay(site, resident.residentId, 500, {}, "2026-12-07");
+      request.id = nextRequestId();
+      await reversePayment(
+        site.accountant,
+        { paymentId: paid.paymentId, reason: "Entered twice" },
+        billingDeps,
+      );
+      return [
+        {
+          orgId: site.org.orgId,
+          actor: { userId: site.accountantId, role: "accountant" as Role },
+          entity: { type: "payment", id: paid.paymentId },
+          reason: "Entered twice",
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.started",
+    run: async () => {
+      const f = await pendingOnline("audit-started", () => {
+        request.id = nextRequestId();
+      });
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.resident.userId, role: "resident" as Role },
+          entity: { type: "payment", id: f.started.paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.succeeded",
+    run: async () => {
+      const f = await pendingOnline("audit-succeeded");
+      request.id = `evt_audit_${randomUUID()}`;
+      await f.send(f.event("payment.succeeded", {}, request.id));
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: null,
+          entity: { type: "payment", id: f.started.paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.failed",
+    run: async () => {
+      const f = await pendingOnline("audit-failed");
+      request.id = `evt_audit_${randomUUID()}`;
+      await f.send(
+        f.event("payment.failed", { amountPaise: null, reasonCode: "DECLINED" }, request.id),
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: null,
+          entity: { type: "payment", id: f.started.paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.claimed",
+    run: async () => {
+      const f = await claimFixture("audit-claim");
+      const doc = await uploadProof(f.site, f.resident.ctx, f.local);
+      request.id = nextRequestId();
+      const { paymentId } = await claim(f, doc);
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.resident.userId, role: "resident" as Role },
+          entity: { type: "payment", id: paymentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.proof_reviewed",
+    run: async () => {
+      const f = await claimFixture("audit-review");
+      const doc = await uploadProof(f.site, f.resident.ctx, f.local);
+      const { paymentId } = await claim(f, doc);
+      request.id = nextRequestId();
+      await reviewPaymentProof(
+        f.site.accountant,
+        { paymentId, decision: "reject", note: "Blurry" },
+        billingDeps,
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.site.accountantId, role: "accountant" as Role },
+          entity: { type: "payment", id: paymentId },
+          reason: "Blurry",
+        },
+      ];
+    },
+  },
+  {
+    action: "provider_settlement.synced",
+    run: async () => {
+      const f = await pendingOnline("audit-sync");
+      request.id = nextRequestId();
+      await syncProviderSettlements(
+        f.site.accountant,
+        { from: "2026-12-05", to: "2026-12-07" },
+        { ...billingDeps, provider: fakeProvider() },
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.site.accountantId, role: "accountant" as Role },
+          entity: { type: "organization", id: f.site.org.orgId },
+        },
+      ];
+    },
+  },
+  {
+    action: "provider_settlement.matched",
+    run: async () => {
+      const f = await pendingOnline("audit-match");
+      const provider = fakeProvider();
+      provider.settlements = [
+        {
+          settlementRef: "s1",
+          providerPaymentId: "pay_lost",
+          grossPaise: 900_000,
+          feePaise: 0,
+          taxPaise: 0,
+          netPaise: 900_000,
+          settledOn: "2026-12-06",
+          notesOrgId: f.site.org.orgId,
+        },
+      ];
+      await syncProviderSettlements(
+        f.site.accountant,
+        { from: "2026-12-05", to: "2026-12-07" },
+        { ...billingDeps, provider },
+      );
+      const settlementId = (
+        await withTenant(
+          f.site.org,
+          (tx) => tx.execute<{ id: string }>(sql`select id from provider_settlements limit 1`),
+          database,
+        )
+      ).rows[0]!.id;
+      request.id = nextRequestId();
+      await matchProviderSettlement(
+        f.site.accountant,
+        { settlementId, paymentId: f.started.paymentId },
+        billingDeps,
+      );
+      return [
+        {
+          orgId: f.site.org.orgId,
+          actor: { userId: f.site.accountantId, role: "accountant" as Role },
+          entity: { type: "provider_settlement", id: settlementId },
+        },
+      ];
+    },
+  },
+  {
+    action: "payment.recorded",
+    run: async () => {
+      const site = await paySite("audit-pay", 1);
+      const resident = await payResident(site, 0);
+      await adhoc(site, resident.residentId, 500, "2026-12-31", "2026-12-07");
+      request.id = nextRequestId();
+      const paid = await pay(site, resident.residentId, 500, {}, "2026-12-07");
+      return [
+        {
+          orgId: site.org.orgId,
+          actor: { userId: site.accountantId, role: "accountant" as Role },
+          entity: { type: "payment", id: paid.paymentId },
         },
       ];
     },

@@ -108,6 +108,16 @@ export default async function PortalInvoicePage({
           </div>
         ) : null}
       </dl>
+      {!voided && invoice.kind !== "adjustment" && invoice.amountDuePaise > 0 ? (
+        <p className="mt-4">
+          <Link
+            href={`/portal/payments?invoice=${invoice.id}`}
+            className="inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-medium hover:bg-muted"
+          >
+            Pay
+          </Link>
+        </p>
+      ) : null}
 
       {invoice.adjustments.length > 0 ? (
         <section aria-labelledby="adjustments" className="mt-8">

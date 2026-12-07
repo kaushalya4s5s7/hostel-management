@@ -13,6 +13,7 @@ import { AppError } from "../errors";
 import type { AuthzCtx } from "../identity/authorize";
 import { reverseTransaction } from "../ledger";
 import { reasonField } from "../inventory/common";
+import { settleAfterAdjustment } from "../payments/allocate";
 import { adjustedTotal, allocatedPaise } from "./balance";
 import {
   PAISE_MAX,
@@ -143,7 +144,7 @@ async function mustBeVoidable(tx: Transaction, invoice: InvoiceRecord): Promise<
       "This invoice has adjustments. Void them first, then void the invoice.",
     );
   }
-  // The seam for payments (feature 6): none are ever allocated before it exists.
+  // Payments (feature 6): an invoice with live allocations is never voided silently.
   if (((await allocatedPaise(tx, [invoice.id])).get(invoice.id) ?? 0) > 0) {
     throw new AppError("HAS_PAYMENTS", "This invoice has payments. Reverse them first.");
   }
@@ -232,6 +233,25 @@ async function applyVoid(
       createdBy: ctx.userId,
       memo: `Void ${invoice.number}`,
     });
+  }
+  // Payments seam: a voided adjustment changes what the invoice it adjusted asks for.
+  if (invoice.kind === "adjustment" && invoice.adjustsInvoiceId) {
+    const [adjusted] = await tx
+      .select({ propertyId: invoices.propertyId })
+      .from(invoices)
+      .where(eq(invoices.id, invoice.adjustsInvoiceId));
+    if (adjusted) {
+      await settleAfterAdjustment(
+        tx,
+        {
+          id: invoice.adjustsInvoiceId,
+          orgId: invoice.orgId,
+          residentId: invoice.residentId,
+          propertyId: adjusted.propertyId,
+        },
+        ctx.userId,
+      );
+    }
   }
 }
 

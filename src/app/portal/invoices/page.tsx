@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS } from "@/lib/billing/labels";
 import { formatPaise } from "@/lib/money";
 import { formatDay } from "@/lib/stays";
@@ -64,6 +65,14 @@ export default async function PortalInvoicesPage() {
                   </span>
                 </span>
               </Link>
+              {invoice.status !== "void" && invoice.amountDuePaise > 0 ? (
+                <Link
+                  href={`/portal/payments?invoice=${invoice.id}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" }) + " mt-2"}
+                >
+                  Pay
+                </Link>
+              ) : null}
             </li>
           ))}
         </ul>

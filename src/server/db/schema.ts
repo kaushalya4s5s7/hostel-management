@@ -779,7 +779,10 @@ export const documents = pgTable(
     unique("documents_storage_key_key").on(table.storageKey),
     index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
     // feature 8 (maintenance): ticket photos are documents owned by a ticket.
-    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident', 'ticket')`),
+    check(
+      "documents_owner_type_valid",
+      sql`${table.ownerType} in ('resident', 'ticket', 'payment')`,
+    ),
     check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
     check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
     check("documents_content_type_valid", oneOf(table.contentType, DOCUMENT_CONTENT_TYPE_VALUES)),
@@ -1398,6 +1401,8 @@ export const LEDGER_TRANSACTION_TYPE_VALUES = [
   "refund",
   "opening_balance",
   "reversal",
+  // payments-and-ledger: a provider's fee posted when a settlement is matched
+  "provider_fee",
 ] as const;
 
 /**
@@ -1895,6 +1900,8 @@ export const NOTIFICATION_KIND_VALUES = [
   "ticket_update",
   // part 2 (scheduled dues reminders)
   "dues_reminder",
+  // payments
+  "payment",
 ] as const;
 
 /**
@@ -2156,3 +2163,270 @@ export const orgExports = pgTable(
   ],
 );
 /* ===== end subscriptions part 2 ===== */
+
+/* ===== payments-and-ledger (appended; see docs/plans/PARALLEL.md) ===== */
+// payments
+
+export const PAYMENT_METHOD_VALUES = ["cash", "bank_transfer", "upi_offline", "online"] as const;
+export const PAYMENT_STATUS_VALUES = ["pending", "succeeded", "failed", "reversed"] as const;
+export const PAYMENT_PROOF_STATUS_VALUES = ["pending", "accepted", "rejected"] as const;
+
+/**
+ * Money received from a resident (F8). An offline payment is `succeeded` at once; an online one
+ * starts `pending` and succeeds only from a verified provider event or a matched settlement; a
+ * claim is `pending` with `proof_status = pending` until staff review the proof. Everything the
+ * receipt shows is in `snapshot`. The database keeps the rules (custom migration
+ * `payments_core_constraints`): only the status, `failure_code` and set-once fields change, the
+ * status follows the state machine, rows are never deleted.
+ */
+export const payments = pgTable(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    residentId: uuid("resident_id").notNull(),
+    method: text("method", { enum: PAYMENT_METHOD_VALUES }).notNull(),
+    provider: text("provider"),
+    providerOrderId: text("provider_order_id"),
+    providerPaymentId: text("provider_payment_id"),
+    checkoutUrl: text("checkout_url"),
+    status: text("status", { enum: PAYMENT_STATUS_VALUES }).notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    receivedOn: date("received_on", { mode: "string" }),
+    requestedInvoiceIds: uuid("requested_invoice_ids").array(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    failureCode: text("failure_code"),
+    reference: text("reference"),
+    note: text("note"),
+    proofDocumentId: uuid("proof_document_id").references(() => documents.id),
+    proofStatus: text("proof_status", { enum: PAYMENT_PROOF_STATUS_VALUES }),
+    reviewNote: text("review_note"),
+    reviewedBy: text("reviewed_by").references(() => user.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    receiptNumber: text("receipt_number"),
+    snapshot: jsonb("snapshot"),
+    ledgerTransactionId: uuid("ledger_transaction_id"),
+    reversedAt: timestamp("reversed_at", { withTimezone: true }),
+    reversedBy: text("reversed_by").references(() => user.id),
+    reverseReason: text("reverse_reason"),
+    pdfStoredAt: timestamp("pdf_stored_at", { withTimezone: true }),
+    reversedPdfStoredAt: timestamp("reversed_pdf_stored_at", { withTimezone: true }),
+    recordedBy: text("recorded_by").references(() => user.id),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "payments_property_fk",
+      columns: [table.propertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    foreignKey({
+      name: "payments_resident_fk",
+      columns: [table.residentId, table.orgId],
+      foreignColumns: [residents.id, residents.orgId],
+    }),
+    foreignKey({
+      name: "payments_ledger_transaction_fk",
+      columns: [table.ledgerTransactionId, table.orgId],
+      foreignColumns: [ledgerTransactions.id, ledgerTransactions.orgId],
+    }),
+    unique("payments_id_org_key").on(table.id, table.orgId),
+    unique("payments_org_idempotency_key").on(table.orgId, table.idempotencyKey),
+    unique("payments_org_receipt_number_key").on(table.orgId, table.receiptNumber),
+    uniqueIndex("payments_provider_payment_key")
+      .on(table.provider, table.providerPaymentId)
+      .where(sql`${table.providerPaymentId} is not null`),
+    // One live online payment per resident (A113).
+    uniqueIndex("payments_one_pending_online")
+      .on(table.orgId, table.residentId)
+      .where(sql`${table.method} = 'online' and ${table.status} = 'pending'`),
+    index("payments_resident_received_idx").on(
+      table.orgId,
+      table.residentId,
+      table.receivedOn.desc(),
+      table.id,
+    ),
+    index("payments_property_received_idx").on(
+      table.orgId,
+      table.propertyId,
+      table.receivedOn.desc(),
+      table.id,
+    ),
+    index("payments_online_status_idx")
+      .on(table.orgId, table.status, table.createdAt)
+      .where(sql`${table.method} = 'online'`),
+    check("payments_method_valid", oneOf(table.method, PAYMENT_METHOD_VALUES)),
+    check("payments_status_valid", oneOf(table.status, PAYMENT_STATUS_VALUES)),
+    check("payments_proof_status_valid", oneOf(table.proofStatus, PAYMENT_PROOF_STATUS_VALUES)),
+    check(
+      "payments_amount_valid",
+      sql`${table.amountPaise} > 0 and ${table.amountPaise} <= 1000000000000`,
+    ),
+    check(
+      "payments_reference_required",
+      sql`${table.method} not in ('bank_transfer', 'upi_offline') or ${table.reference} is not null`,
+    ),
+    check(
+      "payments_receipt_iff_succeeded",
+      sql`(${table.receiptNumber} is not null) = (${table.status} in ('succeeded', 'reversed'))`,
+    ),
+  ],
+);
+
+/**
+ * The part of a payment applied to one invoice (F9.2). Never deleted: a release marks the row
+ * (who, when, why) and a partial release adds a new row for the part that stays.
+ */
+export const paymentAllocations = pgTable(
+  "payment_allocations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    paymentId: uuid("payment_id").notNull(),
+    invoiceId: uuid("invoice_id").notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    createdAt: createdAt(),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+    releasedBy: text("released_by").references(() => user.id),
+    releaseReason: text("release_reason"),
+  },
+  (table) => [
+    foreignKey({
+      name: "payment_allocations_payment_fk",
+      columns: [table.paymentId, table.orgId],
+      foreignColumns: [payments.id, payments.orgId],
+    }),
+    foreignKey({
+      name: "payment_allocations_invoice_fk",
+      columns: [table.invoiceId, table.orgId],
+      foreignColumns: [invoices.id, invoices.orgId],
+    }),
+    index("payment_allocations_invoice_idx").on(table.orgId, table.invoiceId),
+    index("payment_allocations_payment_idx").on(table.orgId, table.paymentId),
+    check("payment_allocations_amount_positive", sql`${table.amountPaise} > 0`),
+    check(
+      "payment_allocations_release_complete",
+      sql`(${table.releasedAt} is null) = (${table.releaseReason} is null)`,
+    ),
+  ],
+);
+
+/** The organisation's receipt counter (`RCT-000001`), gap-free, locked last in a payment write. */
+export const receiptSequences = pgTable(
+  "receipt_sequences",
+  {
+    orgId: uuid("org_id")
+      .primaryKey()
+      .references(() => organizations.id),
+    nextNumber: integer("next_number").notNull().default(1),
+  },
+  (table) => [check("receipt_sequences_next_positive", sql`${table.nextNumber} >= 1`)],
+);
+
+export const PAYMENT_EVENT_OUTCOME_VALUES = ["applied", "no_change", "duplicate", "error"] as const;
+
+/**
+ * One verified provider webhook call (ADR-025): the parsed fields and a SHA-256 of the body,
+ * never the raw payload (Razorpay payloads carry the payer's email and phone). A tenant table:
+ * the organisation comes from the signed notes before the transaction opens. Unique per
+ * (organisation, provider, event id), so a duplicate callback is stored once. Never updated or
+ * deleted (custom migration `payments_events_rls`).
+ */
+export const paymentEvents = pgTable(
+  "payment_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull(),
+    kind: text("kind").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    providerPaymentId: text("provider_payment_id"),
+    amountPaise: bigint("amount_paise", { mode: "number" }),
+    bodySha256: text("body_sha256").notNull(),
+    outcome: text("outcome", { enum: PAYMENT_EVENT_OUTCOME_VALUES }).notNull(),
+    errorCode: text("error_code"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "payment_events_payment_fk",
+      columns: [table.paymentId, table.orgId],
+      foreignColumns: [payments.id, payments.orgId],
+    }),
+    unique("payment_events_org_provider_event_key").on(table.orgId, table.provider, table.eventId),
+    index("payment_events_payment_idx").on(table.orgId, table.paymentId),
+    check("payment_events_outcome_valid", oneOf(table.outcome, PAYMENT_EVENT_OUTCOME_VALUES)),
+    check(
+      "payment_events_error_has_code",
+      sql`(${table.outcome} = 'error') = (${table.errorCode} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * One row of the provider's payout for one provider payment (F9.2, F9.3): gross, fee, tax and net.
+ * Only rows tied to this organisation's payments, or naming it in the notes, are stored. Unique
+ * per (organisation, provider, settlement ref, provider payment id), so fetching again adds
+ * nothing; a payment is matched by at most one row. The match fields are set once (custom
+ * migration `payments_settlements_rls`); a row is never deleted.
+ */
+export const providerSettlements = pgTable(
+  "provider_settlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    provider: text("provider").notNull(),
+    settlementRef: text("settlement_ref").notNull(),
+    providerPaymentId: text("provider_payment_id").notNull(),
+    grossPaise: bigint("gross_paise", { mode: "number" }).notNull(),
+    feePaise: bigint("fee_paise", { mode: "number" }).notNull(),
+    taxPaise: bigint("tax_paise", { mode: "number" }).notNull(),
+    netPaise: bigint("net_paise", { mode: "number" }).notNull(),
+    settledOn: date("settled_on", { mode: "string" }).notNull(),
+    notesOrg: boolean("notes_org").notNull().default(false),
+    matchedPaymentId: uuid("matched_payment_id"),
+    matchedBy: text("matched_by").references(() => user.id),
+    matchedAt: timestamp("matched_at", { withTimezone: true }),
+    feeTransactionId: uuid("fee_transaction_id"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "provider_settlements_payment_fk",
+      columns: [table.matchedPaymentId, table.orgId],
+      foreignColumns: [payments.id, payments.orgId],
+    }),
+    foreignKey({
+      name: "provider_settlements_fee_transaction_fk",
+      columns: [table.feeTransactionId, table.orgId],
+      foreignColumns: [ledgerTransactions.id, ledgerTransactions.orgId],
+    }),
+    unique("provider_settlements_id_org_key").on(table.id, table.orgId),
+    unique("provider_settlements_natural_key").on(
+      table.orgId,
+      table.provider,
+      table.settlementRef,
+      table.providerPaymentId,
+    ),
+    uniqueIndex("provider_settlements_one_per_payment")
+      .on(table.matchedPaymentId)
+      .where(sql`${table.matchedPaymentId} is not null`),
+    index("provider_settlements_org_settled_idx").on(table.orgId, table.settledOn.desc(), table.id),
+    check(
+      "provider_settlements_amounts_valid",
+      sql`${table.grossPaise} > 0 and ${table.feePaise} >= 0 and ${table.taxPaise} >= 0`,
+    ),
+  ],
+);
+/* ===== end payments-and-ledger ===== */

@@ -17,7 +17,9 @@ export type NavIcon =
   | "billing"
   // communications
   | "announcements"
-  | "inbox";
+  | "inbox"
+  // payments
+  | "payments";
 
 export interface NavItem {
   label: string;
@@ -83,6 +85,14 @@ const SECTIONS: readonly Section[] = [
     inOrg: true,
     permission: "ledger.view",
   },
+  // payments
+  {
+    label: "Payments",
+    icon: "payments",
+    path: "/payments",
+    inOrg: true,
+    permission: "ledger.view",
+  },
   // communications
   {
     label: "Announcements",
@@ -121,6 +131,8 @@ export const PORTAL_NAV: readonly NavItem[] = [
   { label: "Complaints", href: "/portal/complaints", icon: "complaints" },
   // billing
   { label: "Invoices", href: "/portal/invoices", icon: "billing" },
+  // payments
+  { label: "Payments", href: "/portal/payments", icon: "payments" },
   // communications
   { label: "Inbox", href: "/portal/inbox", icon: "inbox" },
   { label: "Profile", href: "/portal/profile", icon: "profile" },

@@ -93,7 +93,17 @@ describe("committed migrations on an empty database", () => {
       "ledger_transactions",
       "stay_charges",
     ];
-    expect(rows.map((row) => row.table_name)).toEqual([...existing, ...billingTables].sort());
+    // payments-and-ledger: one entry per ticket that adds a table.
+    const paymentsTables = [
+      "payment_allocations",
+      "payment_events",
+      "payments",
+      "provider_settlements",
+      "receipt_sequences",
+    ];
+    expect(rows.map((row) => row.table_name)).toEqual(
+      [...existing, ...billingTables, ...paymentsTables].sort(),
+    );
   });
 
   // AC8
