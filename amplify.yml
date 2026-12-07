@@ -33,6 +33,9 @@ frontend:
         # false unless set to true. When true, the demo organisation is seeded or restored
         # (idempotent) as the app (app_rw, under RLS) with the runtime configuration above.
         - printf 'DEMO_MODE=%s\n' "${DEMO_MODE:-false}" >> .env.production
+        # Resident documents (ADR-011, residents-03): private bucket, presigned POST/GET; the SSR
+        # compute role hostel-amplify-compute holds s3:PutObject/GetObject on org/*.
+        - printf 'STORAGE_BACKEND=s3\nS3_BUCKET=hostel-mgmt-docs-453722413402\nAWS_REGION=ap-south-1\n' >> .env.production
         - if [ "${DEMO_MODE:-false}" = "true" ]; then node --env-file=.env.production --import ./scripts/ts-paths.mjs scripts/seed-demo.ts; fi
         - pnpm build
   artifacts:

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -11,7 +12,7 @@ import { fakeClock } from "@/server/adapters/clock";
 import { AUDIT_ACTIONS } from "@/server/audit/actions";
 import { AppError } from "@/server/errors";
 import { createAuth } from "@/server/identity/auth";
-import { resolveCtx, type Ctx } from "@/server/identity/ctx";
+import { resolvePortalCtx, resolveCtx, type Ctx } from "@/server/identity/ctx";
 import {
   acceptInvitation,
   inviteStaff,
@@ -45,6 +46,14 @@ import {
   upsertRoomType,
 } from "@/server/inventory/rooms";
 import { boardFor } from "@/server/inventory/board";
+// --- track A (residents) ---
+import { createResident, updateResident } from "@/server/residents/residents";
+import { createLocalStorage } from "@/server/files/local";
+import { authorizeDownload, confirmUpload, requestUpload } from "@/server/residents/documents";
+import { setVerificationStatus } from "@/server/residents/verification";
+import { inviteResident, type ResidentInvitationMail } from "@/server/residents/invite";
+import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
+// --- end track A ---
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { endSession } from "@/server/identity/sessions";
@@ -119,6 +128,98 @@ const memberDeps: MemberDeps = {
 };
 
 const inventoryDeps = { database, limits: { MAX_BEDS_PER_ROOM: 20 } };
+// --- track A (residents) ---
+const storage = createLocalStorage({
+  dir: mkdtempSync(join(tmpdir(), "hostel-sweep-")),
+  secret: "test-only-secret-0123456789abcdef-sweep",
+});
+const residentDeps = {
+  database,
+  storage,
+  limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100, MAX_UPLOAD_BYTES: 5_242_880 },
+};
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+
+const residentMails: ResidentInvitationMail[] = [];
+const inviteDeps = {
+  ...residentDeps,
+  clock,
+  limits: { ...residentDeps.limits, INVITATION_VALID_DAYS: 7 },
+  deliver: async (mail: ResidentInvitationMail) => {
+    residentMails.push(mail);
+    return true;
+  },
+};
+
+/** A resident with an email in `org`, invited and accepted: their portal context and ids. */
+async function acceptedResident(org: Org, owner: Ctx) {
+  const email = freshEmail("resident");
+  const { residentId } = await createResident(
+    owner,
+    { fullName: "Portal Person", phone: `9${String(next()).padStart(9, "5")}`, email },
+    residentDeps,
+  );
+  await inviteResident(
+    { ...owner, orgName: "Sweep PG", isDemo: false },
+    { residentId },
+    inviteDeps,
+  );
+  const mail = residentMails.findLast((m) => m.to === email)!;
+  const token = decodeURIComponent(new URL(mail.link).pathname.split("/").pop()!);
+  await acceptInvitation(
+    { token, name: "Portal Person", password: PASSWORD },
+    { userId: null, client: `198.18.9.${next()}` },
+    invitationDeps,
+  );
+  const [account] = await database
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.email, email));
+  const portal = await resolvePortalCtx(database, {
+    sessionId: `s-${account!.id}`,
+    userId: account!.id,
+    name: "p",
+    email,
+    emailVerified: true,
+    twoFactorEnabled: false,
+    activeMembershipId: null,
+  });
+  if (portal.status !== "ok") throw new Error("no portal ctx");
+  void org;
+  return { residentId, email, userId: account!.id, ctx: portal.ctx };
+}
+
+const STEP1 = {
+  step: 1 as const,
+  phone: "9845011111",
+  emergencyName: "",
+  emergencyPhone: "",
+  emergencyRelation: "",
+};
+
+/** An uploaded, confirmed document of `residentId` (the browser's upload done by hand). */
+async function uploadedDocument(
+  ctx: Ctx,
+  residentId: string,
+  kind: "id_proof" | "agreement" | "photo" = "id_proof",
+  confirm = true,
+): Promise<string> {
+  const ticket = await requestUpload(
+    ctx,
+    {
+      residentId,
+      kind,
+      fileName: "scan.png",
+      contentType: "image/png",
+      sizeBytes: PNG_BYTES.length,
+    },
+    residentDeps,
+  );
+  await storage.acceptUpload(ticket.upload.fields.token!, "image/png", PNG_BYTES);
+  if (confirm) await confirmUpload(ctx, { documentId: ticket.documentId }, residentDeps);
+  return ticket.documentId;
+}
+// --- end track A ---
 const PROPERTY = {
   name: "Sweep House",
   code: "SWEEP-1",
@@ -226,7 +327,13 @@ afterAll(() => pool.end());
 
 /** Org A (the caller) and org B (the target), with something of B's for each action. */
 interface World {
-  a: Org & { ownerCtx: Ctx; ownerSessionId: string };
+  a: Org & {
+    ownerCtx: Ctx;
+    ownerSessionId: string;
+    // --- track A (residents): a signed-in resident of org A ---
+    residentCtx: Ctx;
+    // --- end track A ---
+  };
   b: Org & {
     wardenId: string;
     wardenMembershipId: string;
@@ -236,6 +343,10 @@ interface World {
     bedId: string;
     invitationId: string;
     ownerSessionId: string;
+    // --- track A (residents) ---
+    residentId: string;
+    documentId: string;
+    // --- end track A ---
   };
 }
 
@@ -399,6 +510,108 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
   rememberPendingVerificationAction: { noForeignId: "stores an email in the caller's cookie" },
   rememberPendingResetAction: { noForeignId: "stores an email in the caller's cookie" },
   totpSetupAction: { noForeignId: "renders the caller's own otpauth URI; no id is taken" },
+  // --- track A (residents) ---
+  createResidentAction: {
+    // A preferred property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      createResident(
+        w.a.ownerCtx,
+        { fullName: "Sweep", phone: "9000000009", preferredPropertyId: w.b.propertyId },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  updateResidentAction: {
+    foreignIds: (w) =>
+      updateResident(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, fullName: "Sweep", phone: "9000000009" },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestUploadAction: {
+    foreignIds: (w) =>
+      requestUpload(
+        w.a.ownerCtx,
+        {
+          residentId: w.b.residentId,
+          kind: "photo",
+          fileName: "a.png",
+          contentType: "image/png",
+          sizeBytes: 10,
+        },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmUploadAction: {
+    foreignIds: (w) => confirmUpload(w.a.ownerCtx, { documentId: w.b.documentId }, residentDeps),
+    expected: "NOT_FOUND",
+  },
+  inviteResidentAction: {
+    foreignIds: (w) =>
+      inviteResident(
+        { ...w.a.ownerCtx, orgName: "Alpha", isDemo: false },
+        { residentId: w.b.residentId },
+        inviteDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  saveOnboardingStepAction: {
+    // Org A's own resident, signed in, pointing at org B's resident.
+    foreignIds: (w) =>
+      saveOnboardingStep(
+        w.a.residentCtx,
+        { residentId: w.b.residentId, step: 3, rulesAccepted: true },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  updateOwnProfileAction: {
+    foreignIds: (w) =>
+      updateOwnProfile(
+        w.a.residentCtx,
+        {
+          residentId: w.b.residentId,
+          phone: "9000000009",
+          emergencyName: "",
+          emergencyPhone: "",
+          emergencyRelation: "",
+        },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestOwnUploadAction: {
+    foreignIds: (w) =>
+      requestUpload(
+        w.a.residentCtx,
+        {
+          residentId: w.b.residentId,
+          kind: "photo",
+          fileName: "a.png",
+          contentType: "image/png",
+          sizeBytes: 10,
+        },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmOwnUploadAction: {
+    foreignIds: (w) => confirmUpload(w.a.residentCtx, { documentId: w.b.documentId }, residentDeps),
+    expected: "NOT_FOUND",
+  },
+  setVerificationStatusAction: {
+    foreignIds: (w) =>
+      setVerificationStatus(
+        w.a.ownerCtx,
+        { residentId: w.b.residentId, status: "verified" },
+        residentDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  // --- end track A ---
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -447,6 +660,18 @@ async function snapshotOf(w: World) {
         .orderBy(asc(schema.beds.id)),
       blocks: await tx.select().from(schema.blocks).where(eq(schema.blocks.orgId, orgId)),
       floors: await tx.select().from(schema.floors).where(eq(schema.floors.orgId, orgId)),
+      // --- track A (residents) ---
+      residents: await tx
+        .select()
+        .from(schema.residents)
+        .where(eq(schema.residents.orgId, orgId))
+        .orderBy(asc(schema.residents.id)),
+      documents: await tx
+        .select()
+        .from(schema.documents)
+        .where(eq(schema.documents.orgId, orgId))
+        .orderBy(asc(schema.documents.id)),
+      // --- end track A ---
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -490,8 +715,23 @@ describe("tenant isolation of every server action (AC15)", () => {
       { email: freshEmail("beta-invitee"), role: "accountant" },
       invitationDeps,
     );
+    // --- track A (residents) ---
+    const { residentId } = await createResident(
+      bOwner,
+      { fullName: "Beta Resident", phone: "9876543210", preferredPropertyId: propertyId },
+      residentDeps,
+    );
+    const documentId = await uploadedDocument(bOwner, residentId);
+    const aOwner = await ctxOf(a.ownerId, a.slug);
+    const aResident = await acceptedResident(a, aOwner);
+    // --- end track A ---
     world = {
-      a: { ...a, ownerCtx: await ctxOf(a.ownerId, a.slug, ownerSessionId), ownerSessionId },
+      a: {
+        ...a,
+        ownerCtx: await ctxOf(a.ownerId, a.slug, ownerSessionId),
+        ownerSessionId,
+        residentCtx: aResident.ctx,
+      },
       b: {
         ...b,
         wardenId,
@@ -501,6 +741,8 @@ describe("tenant isolation of every server action (AC15)", () => {
         roomId: room.roomId,
         bedId: room.bedIds[0]!,
         invitationId,
+        residentId,
+        documentId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -540,6 +782,16 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(await codeOf(c.foreignIds(world))).toBe(c.expected);
     expect(await snapshotOf(world)).toEqual(before);
   });
+
+  // --- track A (residents): GET /api/documents/:id is not a server action, so it is listed here ---
+  it("GET /api/documents/:id (authorizeDownload) with org B's document is NOT_FOUND", async () => {
+    const before = await snapshotOf(world);
+    expect(
+      await codeOf(authorizeDownload(world.a.ownerCtx, world.b.documentId, residentDeps)),
+    ).toBe("NOT_FOUND");
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+  // --- end track A ---
 });
 
 // AC10 (properties-and-inventory): the reads behind the pages take ids too. Another
@@ -982,6 +1234,167 @@ const AUDIT_CASES: AuditCase[] = [
     action: "session.ended",
     run: () => userLevel("session.ended"),
   },
+  // --- track A (residents) ---
+  {
+    action: "resident.created",
+    run: async () => {
+      const org = await auditOrg();
+      const { residentId } = await createResident(
+        await ctxOf(org.ownerId, org.slug),
+        { fullName: "Audit Resident", phone: "9000000010" },
+        residentDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  {
+    action: "resident.updated",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Resident", phone: "9000000010" },
+        residentDeps,
+      );
+      request.id = nextRequestId();
+      await updateResident(
+        owner,
+        { residentId, fullName: "Audit Renamed", phone: "9000000010" },
+        residentDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  {
+    action: "resident.duplicate_confirmed",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      await createResident(owner, { fullName: "Audit Twin", phone: "9000000011" }, residentDeps);
+      request.id = nextRequestId();
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Twin", phone: "9000000011", confirmDuplicate: true },
+        residentDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  {
+    action: "document.uploaded",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Doc", phone: "9000000012" },
+        residentDeps,
+      );
+      const documentId = await uploadedDocument(owner, residentId, "agreement", false);
+      request.id = nextRequestId();
+      await confirmUpload(owner, { documentId }, residentDeps);
+      return [ownerRow(org, "document", documentId)];
+    },
+  },
+  {
+    action: "document.viewed",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit View", phone: "9000000013" },
+        residentDeps,
+      );
+      const documentId = await uploadedDocument(owner, residentId);
+      request.id = nextRequestId();
+      await authorizeDownload(owner, documentId, residentDeps);
+      return [ownerRow(org, "document", documentId)];
+    },
+  },
+  {
+    action: "resident.invited",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Invite", phone: "9000000015", email: freshEmail("invite") },
+        residentDeps,
+      );
+      request.id = nextRequestId();
+      await inviteResident(
+        { ...owner, orgName: "Sweep PG", isDemo: false },
+        { residentId },
+        inviteDeps,
+      );
+      return [ownerRow(org, "resident", residentId)];
+    },
+  },
+  {
+    action: "resident.onboarding_saved",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const resident = await acceptedResident(org, owner);
+      request.id = nextRequestId();
+      await saveOnboardingStep(
+        resident.ctx,
+        { residentId: resident.residentId, ...STEP1 },
+        residentDeps,
+      );
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: resident.userId, role: "resident" as Role },
+          entity: { type: "resident", id: resident.residentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "resident.onboarding_submitted",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const resident = await acceptedResident(org, owner);
+      const { residentId, ctx } = resident;
+      await saveOnboardingStep(ctx, { residentId, ...STEP1 }, residentDeps);
+      await uploadedDocument(ctx, residentId, "id_proof");
+      await uploadedDocument(ctx, residentId, "agreement");
+      await saveOnboardingStep(ctx, { residentId, step: 2, idDocType: "none" }, residentDeps);
+      request.id = nextRequestId();
+      await saveOnboardingStep(ctx, { residentId, step: 3, rulesAccepted: true }, residentDeps);
+      return [
+        {
+          orgId: org.orgId,
+          actor: { userId: resident.userId, role: "resident" as Role },
+          entity: { type: "resident", id: residentId },
+        },
+      ];
+    },
+  },
+  {
+    action: "resident.verification_changed",
+    run: async () => {
+      const org = await auditOrg();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { residentId } = await createResident(
+        owner,
+        { fullName: "Audit Verify", phone: "9000000014" },
+        residentDeps,
+      );
+      request.id = nextRequestId();
+      await setVerificationStatus(
+        owner,
+        { residentId, status: "rejected", reason: "Blurred" },
+        residentDeps,
+      );
+      return [{ ...ownerRow(org, "resident", residentId), reason: "Blurred" }];
+    },
+  },
+  // --- end track A ---
 ];
 
 /** Organisations for the audit cases (one each, so rows can't mix). */

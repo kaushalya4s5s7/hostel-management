@@ -37,6 +37,44 @@ export const MEMBERSHIP_STATUS_VALUES = ["active", "revoked"] as const;
 export const PROPERTY_MODE_VALUES = ["pg", "hostel", "coliving"] as const;
 export const PROPERTY_STATUS_VALUES = ["active", "archived"] as const;
 export const BED_CONDITION_VALUES = ["ready", "cleaning", "maintenance", "blocked"] as const;
+// --- track A (residents) ---
+export const ID_DOC_TYPE_VALUES = [
+  "none",
+  "passport",
+  "driving_licence",
+  "voter_id",
+  "pan",
+  "other",
+] as const;
+export const RESIDENT_STATUS_VALUES = ["prospect", "active", "notice", "checked_out"] as const;
+export const ONBOARDING_STATUS_VALUES = [
+  "not_invited",
+  "invited",
+  "in_progress",
+  "submitted",
+] as const;
+export const VERIFICATION_STATUS_VALUES = ["pending", "verified", "rejected"] as const;
+export const DOCUMENT_KIND_VALUES = [
+  "id_proof",
+  "agreement",
+  "photo",
+  "receipt",
+  "payment_proof",
+  "evidence",
+] as const;
+export const DOCUMENT_STATUS_VALUES = [
+  "pending_upload",
+  "uploaded",
+  "verified",
+  "rejected",
+] as const;
+export const DOCUMENT_CONTENT_TYPE_VALUES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+// --- end track A ---
 
 /** `column in ('a', 'b')` for a check constraint over a fixed list of words. */
 function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
@@ -367,6 +405,9 @@ export const invitations = pgTable(
       .notNull()
       .default(sql`'{}'::uuid[]`),
     tokenHash: text("token_hash").notNull().unique(),
+    // --- track A (residents): a resident invitation points at the resident it onboards ---
+    residentId: uuid("resident_id").references((): AnyPgColumn => residents.id),
+    // --- end track A ---
     invitedBy: text("invited_by").references(() => user.id),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
@@ -621,3 +662,128 @@ export const beds = pgTable(
     check("beds_condition_valid", oneOf(table.condition, BED_CONDITION_VALUES)),
   ],
 );
+
+// --- track A (residents) -------------------------------------------------------------------
+/*
+ * Residents and documents (doc 04 §4.2.3, spec residents). Tenant tables: RLS enabled + forced
+ * with the `tenant_isolation` policy in the custom migration `residents_rls`. Never a full ID
+ * number (N6): only the last 4 characters.
+ */
+
+/** A person who lives, or will live, in the organisation's properties. Never deleted. */
+export const residents = pgTable(
+  "residents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    // Set when the person accepts the invitation (an account in this organisation).
+    userId: text("user_id").references(() => user.id),
+    fullName: text("full_name").notNull(),
+    // Lower case, collapsed spaces, no diacritics: duplicate review (F4.4).
+    nameNormalized: text("name_normalized").notNull(),
+    email: text("email"),
+    phoneE164: text("phone_e164").notNull(),
+    emergencyName: text("emergency_name"),
+    emergencyPhoneE164: text("emergency_phone_e164"),
+    emergencyRelation: text("emergency_relation"),
+    idDocType: text("id_doc_type", { enum: ID_DOC_TYPE_VALUES }).notNull().default("none"),
+    idDocLast4: text("id_doc_last4"),
+    preferredPropertyId: uuid("preferred_property_id"),
+    notes: text("notes"),
+    status: text("status", { enum: RESIDENT_STATUS_VALUES }).notNull().default("prospect"),
+    onboardingStatus: text("onboarding_status", { enum: ONBOARDING_STATUS_VALUES })
+      .notNull()
+      .default("not_invited"),
+    // Steps finished in the self-onboarding wizard (0 to 3): where a resumed session continues.
+    onboardingStep: integer("onboarding_step").notNull().default(0),
+    rulesAckAt: timestamp("rules_ack_at", { withTimezone: true }),
+    verificationStatus: text("verification_status", { enum: VERIFICATION_STATUS_VALUES })
+      .notNull()
+      .default("pending"),
+    verificationReason: text("verification_reason"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "residents_preferred_property_fk",
+      columns: [table.preferredPropertyId, table.orgId],
+      foreignColumns: [properties.id, properties.orgId],
+    }),
+    unique("residents_id_org_key").on(table.id, table.orgId),
+    // One resident record per account in an organisation: the claim of a concurrent acceptance.
+    uniqueIndex("residents_org_user_key")
+      .on(table.orgId, table.userId)
+      .where(sql`${table.userId} is not null`),
+    index("residents_org_created_idx").on(table.orgId, table.createdAt),
+    index("residents_org_property_idx").on(table.orgId, table.preferredPropertyId),
+    // Duplicate review inside the organisation (F4.4, doc 04 §4.2.3).
+    index("residents_org_phone_idx").on(table.orgId, table.phoneE164),
+    index("residents_org_email_idx").on(table.orgId, table.email),
+    index("residents_org_name_last4_idx").on(table.orgId, table.nameNormalized, table.idDocLast4),
+    check("residents_name_not_blank", sql`length(btrim(${table.fullName})) > 0`),
+    check("residents_phone_e164", sql`${table.phoneE164} ~ '^[+][1-9][0-9]{7,14}$'`),
+    check(
+      "residents_emergency_phone_e164",
+      sql`${table.emergencyPhoneE164} is null or ${table.emergencyPhoneE164} ~ '^[+][1-9][0-9]{7,14}$'`,
+    ),
+    check(
+      "residents_email_normalized",
+      sql`${table.email} is null or ${table.email} = lower(btrim(${table.email}))`,
+    ),
+    check("residents_id_last4_length", sql`length(${table.idDocLast4}) <= 4`),
+    check("residents_id_doc_type_valid", oneOf(table.idDocType, ID_DOC_TYPE_VALUES)),
+    check("residents_status_valid", oneOf(table.status, RESIDENT_STATUS_VALUES)),
+    check(
+      "residents_onboarding_status_valid",
+      oneOf(table.onboardingStatus, ONBOARDING_STATUS_VALUES),
+    ),
+    check("residents_onboarding_step_valid", sql`${table.onboardingStep} between 0 and 3`),
+    check(
+      "residents_verification_status_valid",
+      oneOf(table.verificationStatus, VERIFICATION_STATUS_VALUES),
+    ),
+  ],
+);
+
+/**
+ * A file's record (the bytes live in private storage under `storage_key`, never in the
+ * database). Never deleted. `owner_type`/`owner_id` name what it belongs to (now: a resident).
+ */
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    ownerType: text("owner_type").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    kind: text("kind", { enum: DOCUMENT_KIND_VALUES }).notNull(),
+    // `org/<orgId>/<uuid>`: never a file name.
+    storageKey: text("storage_key").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type", { enum: DOCUMENT_CONTENT_TYPE_VALUES }).notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    status: text("status", { enum: DOCUMENT_STATUS_VALUES }).notNull().default("pending_upload"),
+    uploadedBy: text("uploaded_by").references(() => user.id),
+    createdAt: createdAt(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("documents_storage_key_key").on(table.storageKey),
+    index("documents_org_owner_idx").on(table.orgId, table.ownerType, table.ownerId),
+    check("documents_owner_type_valid", sql`${table.ownerType} in ('resident')`),
+    check("documents_kind_valid", oneOf(table.kind, DOCUMENT_KIND_VALUES)),
+    check("documents_status_valid", oneOf(table.status, DOCUMENT_STATUS_VALUES)),
+    check("documents_content_type_valid", oneOf(table.contentType, DOCUMENT_CONTENT_TYPE_VALUES)),
+    check("documents_size_valid", sql`${table.sizeBytes} between 1 and 5242880`),
+    check(
+      "documents_storage_key_shape",
+      sql`${table.storageKey} ~ '^org/[0-9a-f-]{36}/[0-9a-f-]{36}$'`,
+    ),
+  ],
+);
+// --- end track A ---

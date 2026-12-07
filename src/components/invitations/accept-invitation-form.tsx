@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/auth/password-field";
 import { TextField } from "@/components/auth/text-field";
 
-type Accepted = { orgSlug: string; newAccount: boolean };
+type Accepted = { orgSlug: string; newAccount: boolean; portal?: true };
 type Input = { token: string; name?: string; password?: string };
 type Fields = { name: string; password: string };
 type FieldErrors = Partial<Record<keyof Fields | "_form", string>>;
@@ -37,7 +37,7 @@ export function AcceptInvitationForm({
   const formRef = useRef<HTMLFormElement>(null);
   const [fields, setFields] = useState<Fields>({ name: "", password: "" });
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ orgSlug: string; portal: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -46,8 +46,10 @@ export function AcceptInvitationForm({
     startTransition(async () => {
       const result = await submit(newAccount ? { token, ...fields } : { token });
       if (result.ok) {
-        if (result.data.newAccount) setCreated(result.data.orgSlug);
-        else router.push(`/o/${result.data.orgSlug}`);
+        const portal = result.data.portal === true;
+        if (result.data.newAccount) setCreated({ orgSlug: result.data.orgSlug, portal });
+        // A resident continues in the portal's onboarding (F4.3), staff in the organisation.
+        else router.push(portal ? "/portal/onboarding" : `/o/${result.data.orgSlug}`);
         return;
       }
       const next: FieldErrors = {};
@@ -70,7 +72,9 @@ export function AcceptInvitationForm({
         <p className="font-medium">Your account is ready.</p>
         <p className="text-muted-foreground">Sign in with your email and new password.</p>
         <Button asChild>
-          <Link href={signInPath(`/o/${created}`)}>Sign in</Link>
+          <Link href={signInPath(created.portal ? "/portal/onboarding" : `/o/${created.orgSlug}`)}>
+            Sign in
+          </Link>
         </Button>
       </div>
     );

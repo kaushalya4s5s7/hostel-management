@@ -3,7 +3,12 @@ import { ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
+import { OwnProfileForm } from "@/components/residents/own-profile-form";
+import { ONBOARDING_LABELS, VERIFICATION_LABELS } from "@/lib/residents";
+import { AppError } from "@/server/errors";
 import { getPageUser, getPortalCtx } from "@/server/identity";
+import { getOwnResident, ownResidentId } from "@/server/residents";
+import { updateOwnProfileAction } from "../onboarding/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -12,8 +17,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The resident's profile: who is signed in, account security, theme and sign-out. */
 export default async function PortalProfilePage() {
-  await getPortalCtx();
+  const ctx = await getPortalCtx();
   const user = await getPageUser();
+  // The resident's own record, when an invitation has linked one (F4.3).
+  const resident = await getOwnResident(ctx, { residentId: await ownResidentId(ctx) }).catch(
+    (error: unknown) => {
+      if (error instanceof AppError && error.code === "NOT_FOUND") return null;
+      throw error;
+    },
+  );
   return (
     <>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">Profile</h1>
@@ -23,6 +35,33 @@ export default async function PortalProfilePage() {
         <dt className="mt-3 text-sm text-muted-foreground">Email</dt>
         <dd className="font-medium break-words">{user.email}</dd>
       </dl>
+      {resident ? (
+        <section aria-labelledby="my-details" className="mt-8">
+          <h2 id="my-details" className="font-semibold">
+            My details
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Registration: {ONBOARDING_LABELS[resident.onboardingStatus]} · Verification:{" "}
+            {VERIFICATION_LABELS[resident.verificationStatus]}
+            {resident.verificationStatus === "rejected" && resident.verificationReason
+              ? ` (${resident.verificationReason})`
+              : ""}
+          </p>
+          <OwnProfileForm
+            residentId={resident.id}
+            initial={{
+              phone: resident.phone,
+              emergencyName: resident.emergencyName ?? "",
+              emergencyPhone: resident.emergencyPhone ?? "",
+              emergencyRelation: resident.emergencyRelation ?? "",
+            }}
+            submit={updateOwnProfileAction}
+          />
+          <p className="mt-3 text-sm text-muted-foreground">
+            To change your email, ask the warden.
+          </p>
+        </section>
+      ) : null}
       <ul className="mt-6 flex flex-col gap-3">
         <li>
           <Link

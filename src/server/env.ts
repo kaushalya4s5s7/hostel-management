@@ -64,6 +64,20 @@ const schema = z
     // Invitation acceptance attempts per client address and window (stored in the database).
     INVITE_ACCEPT_MAX_ATTEMPTS: positiveInt.default(10),
     INVITE_ACCEPT_WINDOW_MINUTES: positiveInt.default(15),
+    // --- track A (residents): private file storage (ADR-011) ---
+    // `local` keeps files under .storage/ (development and test); production needs `s3`.
+    STORAGE_BACKEND: z.enum(["local", "s3"]).default("local"),
+    S3_BUCKET: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, { error: "must be an S3 bucket name" })
+      .optional(),
+    AWS_REGION: z
+      .string()
+      .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, { error: "must be an AWS region like ap-south-1" })
+      .default("ap-south-1"),
+    // Largest accepted upload (5 MB: below the 6 MB platform limit, doc 02).
+    MAX_UPLOAD_BYTES: positiveInt.default(5_242_880),
+    // --- end track A ---
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])
@@ -88,6 +102,16 @@ const schema = z
     path: ["BETTER_AUTH_URL"],
     error: "is required when APP_ENV=production",
   })
+  // --- track A (residents): AC9 ---
+  .refine((env) => env.APP_ENV !== "production" || env.STORAGE_BACKEND === "s3", {
+    path: ["STORAGE_BACKEND"],
+    error: "must be s3 when APP_ENV=production",
+  })
+  .refine((env) => env.STORAGE_BACKEND !== "s3" || env.S3_BUCKET !== undefined, {
+    path: ["S3_BUCKET"],
+    error: "is required when STORAGE_BACKEND=s3",
+  })
+  // --- end track A ---
   .refine((env) => env.MAIL_BACKEND !== "ses" || env.MAIL_FROM !== undefined, {
     path: ["MAIL_FROM"],
     error: "is required when MAIL_BACKEND=ses",

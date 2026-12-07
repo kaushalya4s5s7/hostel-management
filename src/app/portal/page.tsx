@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { House } from "lucide-react";
+import Link from "next/link";
+import { AppError } from "@/server/errors";
 import { getPortalCtx } from "@/server/identity";
+import { getOwnResident, ownResidentId } from "@/server/residents";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -13,9 +16,29 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function PortalHomePage() {
   const ctx = await getPortalCtx();
+  const resident = await getOwnResident(ctx, { residentId: await ownResidentId(ctx) }).catch(
+    (error: unknown) => {
+      if (error instanceof AppError && error.code === "NOT_FOUND") return null;
+      throw error;
+    },
+  );
   return (
     <>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">Home</h1>
+      {resident && resident.onboardingStatus !== "submitted" ? (
+        <div className="mt-6 rounded-lg border bg-card p-5">
+          <p className="font-medium">Finish your registration</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            It takes a few minutes, and your progress is saved.
+          </p>
+          <Link
+            href="/portal/onboarding"
+            className="mt-3 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {resident.stepsDone > 0 ? "Continue" : "Start"}
+          </Link>
+        </div>
+      ) : null}
       <div className="mt-6 flex gap-4 rounded-lg border border-dashed bg-card p-5">
         <House aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
         <div>

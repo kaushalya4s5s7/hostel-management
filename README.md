@@ -19,6 +19,10 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (`bedAllocatable` for allocation), the occupancy board with physical and sellable counts, archive
   instead of delete.
 
+- **Residents** (residents): resident profiles with duplicate review, private document storage
+  (S3 in production) with ID verification by owner and admin, a resumable invitation and
+  three-step self-onboarding in the resident portal, and demo data (a property, 30 beds, 8
+  residents) for the demo organisation.
 - **Landing page** (landing-redesign): a premium public `/` with a feature showcase, plans (indicative), FAQ and
   footer; own fonts, self-hosted photos and a scoped palette, light and dark.
 
@@ -105,7 +109,10 @@ never in the repository.
 | `MFA_MAX_FAILURES` / `MFA_LOCKOUT_MINUTES` | `10` / `15` | Wrong TOTP or backup codes in a row (any challenge, any address) before the account's second step locks, and for how long |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies after CloudFront that append to `x-forwarded-for`; the client address is that many entries from the right (KD4) |
 | `INVITE_ACCEPT_MAX_ATTEMPTS` / `INVITE_ACCEPT_WINDOW_MINUTES` | `10` / `15` | Invitation acceptance attempts per client address within the window (counted in the database) |
-| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` |
+| `STORAGE_BACKEND` | `local` | `s3` stores documents in the private bucket `S3_BUCKET`; `local` keeps them in `.storage/` (dev and test). Production refuses anything but `s3` (residents) |
+| `S3_BUCKET` / `AWS_REGION` | — / `ap-south-1` | The private documents bucket (required with `STORAGE_BACKEND=s3`) and its region |
+| `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds and 8 residents, once) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.
