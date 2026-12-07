@@ -1285,3 +1285,47 @@ export const tasks = pgTable(
   ],
 );
 /* ===== end feature 8 (maintenance) ===== */
+
+/* ===== feature 5 (billing): jobs (appended; see docs/plans/PARALLEL.md) ===== */
+// billing
+
+export const JOB_STATUS_VALUES = ["queued", "running", "succeeded", "failed", "dead"] as const;
+
+/**
+ * The outbox and background work (ADR-010, ADR-B5): a tenant row written in the caller's
+ * transaction by `enqueue()` and run by the job runner. The payload holds ids only. The type is
+ * a format check, not a list, so a feature adds a job type without a migration. RLS (forced)
+ * lives in the custom migration `billing_jobs_rls`.
+ */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    type: text("type").notNull(),
+    payload: jsonb("payload")
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    dedupKey: text("dedup_key"),
+    status: text("status", { enum: JOB_STATUS_VALUES }).notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull(),
+    runAfter: timestamp("run_after", { withTimezone: true }).notNull().defaultNow(),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("jobs_org_dedup_key")
+      .on(table.orgId, table.dedupKey)
+      .where(sql`${table.dedupKey} is not null`),
+    index("jobs_org_status_run_after_idx").on(table.orgId, table.status, table.runAfter),
+    check("jobs_status_valid", oneOf(table.status, JOB_STATUS_VALUES)),
+    check("jobs_type_format", sql`${table.type} ~ '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$'`),
+    check("jobs_attempts_valid", sql`${table.attempts} >= 0 and ${table.maxAttempts} >= 1`),
+  ],
+);
+/* ===== end feature 5 (billing): jobs ===== */

@@ -19,7 +19,7 @@ import { withTenant, type Transaction } from "../db/tenant";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { loadEligibleMember, TICKET_ASSIGNEE_ROLES } from "./assignees";
-import { routeEmergency, sendEmergencyMail, type PendingMail } from "./emergency";
+import { kickEmergencyMail, routeEmergency } from "./emergency";
 import {
   clockOf,
   forbidden,
@@ -480,7 +480,7 @@ export async function setTicketPriority(
 ): Promise<TicketChange> {
   const input = setTicketPrioritySchema.parse(rawInput);
   requireTriage(ctx);
-  let mails: PendingMail[] = [];
+  let jobIds: string[] = [];
   const change = await withTenant(
     ctx,
     async (tx) => {
@@ -507,13 +507,13 @@ export async function setTicketPriority(
         after: snapshotOf(after!),
       });
       // Raised to emergency from anything else: routed in this transaction (the event), mailed
-      // after it. Lowering and raising again routes again.
-      if (input.priority === "emergency") mails = await routeEmergency(tx, ctx, after!, deps);
+      // by the jobs after it. Lowering and raising again routes again.
+      if (input.priority === "emergency") jobIds = await routeEmergency(tx, ctx, after!, deps);
       return { ticketId: ticket.id, status: after!.status, changed: true };
     },
     deps.database ?? db(),
   );
-  await sendEmergencyMail(mails, deps);
+  await kickEmergencyMail(ctx.orgId, jobIds, deps);
   return change;
 }
 

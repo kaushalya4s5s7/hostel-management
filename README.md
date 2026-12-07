@@ -132,6 +132,10 @@ never in the repository.
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
 | `TICKET_MAX_PHOTOS` | `3` | Most photos on one maintenance ticket (maintenance) |
 | `TICKET_REOPEN_DAYS` | `7` | Days after a ticket is resolved or closed during which it can be reopened (maintenance) |
+| `JOB_RUNNER_SECRET` | — (32+ characters; required in production) | Bearer secret of `POST /api/jobs/run`, the scheduler's call; unset makes the route 404 (billing) |
+| `JOB_BATCH_SECONDS` | `40` | Longest one runner call works, 5–50 seconds; a claimed job is leased for twice this |
+| `JOB_KICK_SECONDS` | `10` | Longest the in-request kick works after a commit that enqueued jobs, 1–20 seconds |
+| `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |
 | `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the

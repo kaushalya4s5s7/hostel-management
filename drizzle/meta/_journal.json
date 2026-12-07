@@ -218,6 +218,20 @@
       "when": 1796617913459,
       "tag": "0030_maintenance_tasks_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796621555090,
+      "tag": "0031_billing_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796621564957,
+      "tag": "0032_billing_jobs_rls",
+      "breakpoints": true
     }
   ]
 }

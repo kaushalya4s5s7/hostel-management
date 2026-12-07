@@ -270,6 +270,8 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   `JobRunner` seam); in-request work (timeouts); Vercel-style cron (not our platform).
 - **Consequences:** No extra infrastructure at Stage 0; correctness never depends on the
   scheduler (P39).
+- **Refined by ADR-B5** (billing-01): jobs are tenant rows behind RLS, the runner walks
+  organisations, and a bounded in-request kick runs a request's own jobs after commit.
 
 ## ADR-011: Files in private S3 with presigned URLs
 - **Status:** Accepted (2026-12-06, Phase 1 design approved by the human)

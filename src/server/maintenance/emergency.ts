@@ -1,48 +1,38 @@
 import "server-only";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { TICKET_CATEGORY_LABELS } from "@/lib/maintenance";
-import { beds, memberships, organizations, properties, rooms, user } from "../db/schema";
+import { memberships, user } from "../db/schema";
 import type { Transaction } from "../db/tenant";
-import { env } from "../env";
-import { requestLogger } from "../logger";
-import { sendMail, ticketEmergencyMail, type MailMessage } from "../mail";
+import { kickJobs } from "../jobs";
+import { enqueue } from "../jobs/queue";
 import type { AuthzCtx } from "../identity/authorize";
 import { SCOPE_COVERS } from "./assignees";
 import { insertEvent, type MaintenanceDeps, type TicketRecord } from "./common";
+import { EMERGENCY_MAIL_JOB } from "./emergency-job";
 
 /*
  * Emergency routing (F12.2, spec maintenance): when a ticket is created as `emergency` or
  * raised to it, the people who need to know are worked out inside the transaction (an
- * `emergency_routed` event records how many, never who), and one mail each goes out after
- * commit through `sendMail()`, which never throws. KD70: until the outbox exists (feature 5),
- * a crash between the commit and the send loses the mail; the event is the durable trace.
+ * `emergency_routed` event records how many, never who) and one `maintenance.emergency_mail`
+ * job per recipient is written to the outbox in the same transaction (KD70, ADR-B5). A kick
+ * after commit sends them; if it doesn't, the next runner call does. A rolled-back ticket
+ * leaves no job, and a failed send is retried by the runner.
  */
 
 /** Wardens and above are told about every emergency of their properties. */
 const MANAGER_ROLES = ["owner", "admin", "warden"] as const;
 
-/** Mail the transaction decided on, to be handed to delivery after it commits. */
-export type PendingMail = MailMessage;
-
-function origin(deps: MaintenanceDeps): string {
-  return (
-    deps.limits?.BETTER_AUTH_URL ??
-    (deps.limits ? "http://localhost:3000" : (env().BETTER_AUTH_URL ?? "http://localhost:3000"))
-  );
-}
-
 /**
  * The active owners, admins and wardens whose scope covers the ticket's property, plus the
- * assignee, as distinct users with an address; writes the `emergency_routed` event; returns the
- * mail to send after commit. An accountant, an unassigned maintenance member and a resident are
- * never recipients.
+ * assignee, as distinct users with an address; writes the `emergency_routed` event and one
+ * mail job each; returns the job ids to kick after commit. An accountant, an unassigned
+ * maintenance member and a resident are never recipients.
  */
 export async function routeEmergency(
   tx: Transaction,
   ctx: AuthzCtx,
   ticket: TicketRecord,
   deps: MaintenanceDeps,
-): Promise<PendingMail[]> {
+): Promise<string[]> {
   const recipients = await tx
     .select({ userId: user.id, email: user.email })
     .from(memberships)
@@ -66,81 +56,48 @@ export async function routeEmergency(
     ([, email]) => Boolean(email),
   );
 
-  const [place] = await tx
-    .select({
-      orgName: organizations.name,
-      orgSlug: organizations.slug,
-      isDemo: organizations.isDemo,
-      propertyName: properties.name,
-      roomNumber: rooms.number,
-      bedCode: beds.code,
-    })
-    .from(properties)
-    .innerJoin(organizations, eq(organizations.id, properties.orgId))
-    .leftJoin(rooms, eq(rooms.id, ticket.roomId ?? sql`null`))
-    .leftJoin(beds, eq(beds.id, ticket.bedId ?? sql`null`))
-    .where(and(eq(properties.id, ticket.propertyId), eq(properties.orgId, ctx.orgId)));
-
   const count = distinct.length;
   await insertEvent(tx, ctx, ticket.id, {
     type: "emergency_routed",
     note: `Emergency alert sent to ${count} ${count === 1 ? "person" : "people"}`,
   });
 
-  const location = [
-    place!.roomNumber ? `Room ${place!.roomNumber}` : null,
-    place!.bedCode ? `Bed ${place!.bedCode}` : null,
-    ticket.locationNote,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const link = new URL(`/o/${place!.orgSlug}/maintenance/${ticket.id}`, origin(deps)).toString();
-  const content = ticketEmergencyMail({
-    organizationName: place!.orgName,
-    propertyName: place!.propertyName,
-    location: location || "Not given",
-    category: TICKET_CATEGORY_LABELS[ticket.category],
-    title: ticket.title,
-    link,
-  });
-  return distinct.map(([, email]) => ({
-    ...content,
-    to: email,
-    orgId: ctx.orgId,
-    // ADR-021: mail of the demo organisation is captured, never sent.
-    demo: place!.isDemo,
-  }));
+  // Lowering a ticket and raising it again routes again: the dedup key carries which routing
+  // this is (the event just written is the nth), so only a retry of one routing is a no-op.
+  const { rows } = await tx.execute<{ n: string }>(
+    sql`select count(*)::text as n from ticket_events
+         where org_id = ${ctx.orgId} and ticket_id = ${ticket.id} and type = 'emergency_routed'`,
+  );
+  const routing = Number(rows[0]?.n ?? 1);
+  const jobIds: string[] = [];
+  for (const [userId] of distinct) {
+    jobIds.push(
+      await enqueue(tx, {
+        orgId: ctx.orgId,
+        type: EMERGENCY_MAIL_JOB,
+        payload: { ticketId: ticket.id, userId },
+        dedupKey: `emergency:${ticket.id}:${routing}:${userId}`,
+        maxAttempts: deps.limits?.JOB_MAX_ATTEMPTS,
+      }),
+    );
+  }
+  return jobIds;
 }
 
 /**
- * Hands the mail to delivery after commit. `sendMail` never throws; a delivery function from a
- * test may, and a failure is logged (kind and organisation, never an address) without undoing
- * the ticket.
+ * Sends the mail of a committed emergency by kicking its jobs for at most `JOB_KICK_SECONDS`.
+ * It never throws: the jobs are durable, so a failed or skipped send is finished later by the
+ * runner (the logger and the mail delivery already swallow their own failures).
  */
-export async function sendEmergencyMail(
-  mails: readonly PendingMail[],
+export async function kickEmergencyMail(
+  orgId: string,
+  jobIds: readonly string[],
   deps: MaintenanceDeps,
 ): Promise<void> {
-  const deliver = deps.deliver ?? sendMail;
-  await Promise.all(
-    mails.map(async (mail) => {
-      try {
-        await deliver(mail);
-      } catch (error) {
-        try {
-          (await requestLogger()).error(
-            {
-              reason: "mail.send_failed",
-              kind: mail.kind,
-              orgId: mail.orgId,
-              errorName: error instanceof Error ? error.name : typeof error,
-            },
-            "mail send failed",
-          );
-        } catch {
-          // Logging must not undo the ticket either.
-        }
-      }
-    }),
-  );
+  await kickJobs(orgId, jobIds, {
+    database: deps.database,
+    clock: deps.clock,
+    limits: deps.limits,
+    services: { deliver: deps.deliver, baseUrl: deps.limits?.BETTER_AUTH_URL },
+  });
 }

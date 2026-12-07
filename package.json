@@ -19,6 +19,7 @@
     "db:drift": "scripts/db/check-drift.sh",
     "db:bootstrap": "node --env-file-if-exists=.env.local scripts/db/bootstrap.ts",
     "db:seed-demo": "node --env-file-if-exists=.env.local --import ./scripts/ts-paths.mjs scripts/seed-demo.ts",
+    "jobs:run": "node --env-file-if-exists=.env.local --import ./scripts/ts-paths.mjs scripts/run-jobs.ts",
     "platform:grant": "node --env-file-if-exists=.env.local --import ./scripts/ts-paths.mjs scripts/platform-grant.ts",
     "test:e2e": "playwright test"
   },

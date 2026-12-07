@@ -27,10 +27,14 @@ export interface MaintenanceDeps {
     TICKET_MAX_PHOTOS?: number;
     TICKET_REOPEN_DAYS?: number;
     BETTER_AUTH_URL?: string;
+    // billing (jobs and outbox, KD70)
+    JOB_MAX_ATTEMPTS?: number;
+    JOB_BATCH_SECONDS?: number;
+    JOB_KICK_SECONDS?: number;
   };
   /** File storage (ticket photos); tests pass the local backend. */
   storage?: FileStorage;
-  /** Post-commit mail delivery (emergency routing); tests pass a capture or a throwing one. */
+  /** Mail delivery by the emergency-mail job; tests pass a capture or a throwing one. */
   deliver?: (message: MailMessage) => Promise<boolean>;
 }
 

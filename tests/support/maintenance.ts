@@ -33,6 +33,10 @@ export const maintenanceDeps: MaintenanceDeps = {
     TICKET_MAX_PHOTOS: 3,
     TICKET_REOPEN_DAYS: 7,
     BETTER_AUTH_URL: "http://127.0.0.1:3000",
+    // billing (jobs and outbox): emergency mail now goes through jobs (KD70).
+    JOB_MAX_ATTEMPTS: 5,
+    JOB_BATCH_SECONDS: 40,
+    JOB_KICK_SECONDS: 10,
   },
 };
 

@@ -39,7 +39,7 @@ describe("committed migrations on an empty database", () => {
       `select table_name from information_schema.tables
         where table_schema = 'public' order by table_name`,
     );
-    expect(rows.map((row) => row.table_name)).toEqual([
+    const existing = [
       "account",
       "audit_log",
       "auth_throttles",
@@ -72,7 +72,10 @@ describe("committed migrations on an empty database", () => {
       "two_factor",
       "user",
       "verification",
-    ]);
+    ];
+    // billing: the tables of feature 5, one entry per ticket (kept apart so merges are a union).
+    const billingTables = ["jobs"];
+    expect(rows.map((row) => row.table_name)).toEqual([...existing, ...billingTables].sort());
   });
 
   // AC8

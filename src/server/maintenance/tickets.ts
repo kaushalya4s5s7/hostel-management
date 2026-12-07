@@ -37,7 +37,7 @@ import {
   type MaintenanceDeps,
   type TicketRecord,
 } from "./common";
-import { routeEmergency, sendEmergencyMail, type PendingMail } from "./emergency";
+import { kickEmergencyMail, routeEmergency } from "./emergency";
 import { photosOf, type TicketPhoto } from "./photos";
 import { ticketActions, type TicketActions } from "./workflow";
 
@@ -233,7 +233,7 @@ export async function createTicket(
       ctx,
       async (tx) => {
         const [first] = await existing(tx);
-        if (first) return { ticketId: first.id, created: false, mails: [] as PendingMail[] };
+        if (first) return { ticketId: first.id, created: false, jobIds: [] as string[] };
 
         const place = isResident ? await residentPlace(tx, ctx) : await staffPlace(tx, ctx, input);
 
@@ -276,14 +276,15 @@ export async function createTicket(
           propertyId: row!.propertyId,
           after: snapshotOf(row!),
         });
-        // An emergency is routed in the same transaction (the event); the mail goes out after.
-        const mails =
+        // An emergency is routed in the same transaction (the event and the outbox jobs); the
+        // kick below sends the mail after commit.
+        const jobIds =
           row!.priority === "emergency" ? await routeEmergency(tx, ctx, row!, deps) : [];
-        return { ticketId: row!.id, created: true, mails };
+        return { ticketId: row!.id, created: true, jobIds };
       },
       database,
     );
-    await sendEmergencyMail(done.mails, deps);
+    await kickEmergencyMail(ctx.orgId, done.jobIds, deps);
     return { ticketId: done.ticketId, created: done.created };
   } catch (error) {
     // A concurrent retry with the same key won the insert: return its ticket.
