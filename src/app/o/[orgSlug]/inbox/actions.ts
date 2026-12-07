@@ -1,7 +1,13 @@
 "use server";
 
 import { z } from "zod";
-import { markNotificationsRead, markNotificationsReadSchema } from "@/server/communications";
+import {
+  markNotificationsRead,
+  markNotificationsReadSchema,
+  setNotificationPreference,
+  setNotificationPreferenceSchema,
+  type PreferenceChange,
+} from "@/server/communications";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
 
@@ -23,4 +29,19 @@ export async function markNotificationsReadAction(
   input: unknown,
 ): Promise<Result<{ marked: number }>> {
   return markRead(input);
+}
+
+const setPreference = action(
+  setNotificationPreferenceSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => setNotificationPreference(await getCtx(orgSlug), input),
+);
+
+/**
+ * `setNotificationPreference` (self, this organisation): errors `CANNOT_DISABLE_ESSENTIAL`,
+ * `VALIDATION_FAILED` (unknown kind or channel, or a channel not offered). Audited.
+ */
+export async function setNotificationPreferenceAction(
+  input: unknown,
+): Promise<Result<PreferenceChange>> {
+  return setPreference(input);
 }

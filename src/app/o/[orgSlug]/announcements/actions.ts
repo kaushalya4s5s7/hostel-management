@@ -2,8 +2,8 @@
 
 import { z } from "zod";
 import {
-  audienceSchema,
   previewAudience,
+  previewAudienceSchema,
   publishAnnouncement,
   retryFailedEmails,
   retryFailedEmailsSchema,
@@ -40,7 +40,7 @@ export async function publishAnnouncementAction(
   return publish(input);
 }
 
-const preview = action(audienceSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+const preview = action(previewAudienceSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
   previewAudience(await getCtx(orgSlug), input),
 );
 

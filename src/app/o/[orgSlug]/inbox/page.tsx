@@ -59,6 +59,9 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/o/
         >
           Unread only
         </Link>
+        <Link href={`${base}/preferences`} className={LINK_CLASS}>
+          Preferences
+        </Link>
       </nav>
       <InboxList items={inbox.items} base={base} unreadOnly={unreadOnly} />
       {lastPage > 1 ? (

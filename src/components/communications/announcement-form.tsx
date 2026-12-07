@@ -65,7 +65,7 @@ export function AnnouncementForm({
     if (propertyIds.length === 0 || roles.length === 0) return;
     let current = true;
     const timer = setTimeout(async () => {
-      const result = await preview({ orgSlug, propertyIds, roles });
+      const result = await preview({ orgSlug, propertyIds, roles, urgent });
       if (!current) return;
       if (result.ok) {
         setCounts(result.data);
@@ -79,7 +79,7 @@ export function AnnouncementForm({
       current = false;
       clearTimeout(timer);
     };
-  }, [orgSlug, preview, propertyIds, roles]);
+  }, [orgSlug, preview, propertyIds, roles, urgent]);
 
   const shownCounts = propertyIds.length > 0 && roles.length > 0 ? counts : null;
   const toggle = <T extends string>(list: T[], value: T): T[] =>

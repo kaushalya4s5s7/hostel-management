@@ -61,3 +61,81 @@ export const DELIVERY_ERROR_LABELS: Record<string, string> = {
 export function deliveryErrorLabel(code: string | null): string {
   return (code && DELIVERY_ERROR_LABELS[code]) || "Unknown reason";
 }
+
+export const NOTIFICATION_CHANNELS = ["in_app", "email"] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = {
+  in_app: "In the app",
+  email: "By email",
+};
+
+/**
+ * What a user may do with a kind and channel (spec F13.3): `essential` is always on and can't be
+ * turned off, `optional` is on by default and the user may turn it off, `not_offered` doesn't
+ * exist (yet).
+ */
+export type ChannelRule = "essential" | "optional" | "not_offered";
+
+export interface CatalogueEntry {
+  label: string;
+  description: string;
+  in_app: ChannelRule;
+  email: ChannelRule;
+  /** Why an essential channel can't be turned off, in words (shown beside the disabled switch). */
+  reasons: Partial<Record<NotificationChannel, string>>;
+  /** Listed in the catalogue but not on the pages yet (part 2 decides its channels). */
+  part2?: boolean;
+}
+
+const INBOX_REASON = "Required: the inbox is the record of what your hostel told you.";
+
+/**
+ * The notification catalogue (spec F13.3): in code, pure, used by the server and the pages. System
+ * mail (verification and reset codes, invitations, emergency ticket alerts) is deliberately not
+ * here: the account and safety need it.
+ */
+export const NOTIFICATION_CATALOGUE: Readonly<Record<NotificationKind, CatalogueEntry>> = {
+  announcement: {
+    label: "Announcements",
+    description: "Notices your hostel publishes to your property.",
+    in_app: "essential",
+    email: "optional",
+    reasons: { in_app: INBOX_REASON },
+  },
+  announcement_urgent: {
+    label: "Urgent announcements",
+    description: "Safety and service disruption: water, power, security.",
+    in_app: "essential",
+    email: "essential",
+    reasons: {
+      in_app: INBOX_REASON,
+      email: "Required: urgent safety and service messages.",
+    },
+  },
+  ticket_update: {
+    label: "Complaint updates",
+    description: "When a complaint is assigned, resolved, closed or reopened.",
+    in_app: "essential",
+    email: "not_offered",
+    reasons: { in_app: INBOX_REASON },
+  },
+  dues_reminder: {
+    label: "Dues reminders",
+    description: "Reminders before and after a due date.",
+    in_app: "essential",
+    email: "not_offered",
+    reasons: { in_app: INBOX_REASON },
+    part2: true,
+  },
+};
+
+/** The rule of one kind and channel pair. */
+export function channelRule(kind: NotificationKind, channel: NotificationChannel): ChannelRule {
+  return NOTIFICATION_CATALOGUE[kind][channel];
+}
+
+/** The kinds shown on the preference pages, in catalogue order (part 2's are left out). */
+export const PREFERENCE_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.filter(
+  (kind) => !NOTIFICATION_CATALOGUE[kind].part2,
+);

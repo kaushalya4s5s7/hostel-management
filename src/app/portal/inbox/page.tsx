@@ -53,6 +53,9 @@ export default async function PortalInboxPage({ searchParams }: PageProps<"/port
         >
           Unread only
         </Link>
+        <Link href="/portal/inbox/preferences" className={LINK_CLASS}>
+          Preferences
+        </Link>
       </nav>
       <div className="mt-4">
         <InboxList items={inbox.items} base="/portal/inbox" unreadOnly={unreadOnly} />

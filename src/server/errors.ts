@@ -64,6 +64,7 @@ const ERROR_STATUS = {
   // communications
   AUDIENCE_EMPTY: 409,
   AUDIENCE_TOO_LARGE: 409,
+  CANNOT_DISABLE_ESSENTIAL: 409,
   INTERNAL: 500,
 } as const;
 

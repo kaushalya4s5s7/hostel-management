@@ -1,5 +1,5 @@
 import "server-only";
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
@@ -8,6 +8,7 @@ import { env } from "../env";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { announcementMail, deliverMail, type MailMessage } from "../mail";
 import { loadAnnouncement } from "./access";
+import { wantsEmailSql } from "./preferences";
 import { audienceSql } from "./audience";
 import { clockOf, idField, pageSizeOf, type CommunicationsDeps } from "./common";
 
@@ -27,14 +28,6 @@ function limitsOf(deps: CommunicationsDeps) {
     perSecond: deps.limits?.MAIL_MAX_PER_SECOND ?? env().MAIL_MAX_PER_SECOND,
     maxAttempts: deps.limits?.MAIL_MAX_ATTEMPTS ?? env().MAIL_MAX_ATTEMPTS,
   };
-}
-
-/**
- * Whether the user wants this kind of email, as SQL over `user_id` (the seam of ticket 03:
- * always true until preferences exist).
- */
-export function wantsEmailSql(): SQL {
-  return sql`true`;
 }
 
 export interface QueuedEmails {
@@ -59,7 +52,7 @@ export async function queueAnnouncementEmails(
   },
 ): Promise<QueuedEmails> {
   const kind = input.urgent ? "announcement_urgent" : "announcement";
-  const wants = wantsEmailSql();
+  const wants = wantsEmailSql(input.orgId, sql`a.user_id`, sql`${kind}`);
   const { rows } = await tx.execute<{ queued: number; skipped: number }>(sql`
     with inserted as (
       insert into email_deliveries
@@ -202,7 +195,7 @@ export async function sendAnnouncementEmails(
                exists (select 1 from memberships m
                         where m.org_id = d.org_id and m.user_id = d.user_id
                           and m.status = 'active') as active,
-               ${wantsEmailSql()} as wants
+               ${wantsEmailSql(ctx.orgId, sql`d.user_id`, sql`d.kind`)} as wants
           from email_deliveries d
           join "user" u on u.id = d.user_id
          where d.org_id = ${ctx.orgId}::uuid and d.id in (${ids})`);

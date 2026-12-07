@@ -70,6 +70,7 @@ export const AUDIT_ACTIONS = {
   // communications
   "announcement.published": "Announcement published",
   "announcement.emails_retried": "Announcement emails retried",
+  "notification.preference_changed": "Notification preference changed",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

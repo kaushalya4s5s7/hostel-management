@@ -1,7 +1,13 @@
 "use server";
 
 import { z } from "zod";
-import { markNotificationsRead, markNotificationsReadSchema } from "@/server/communications";
+import {
+  markNotificationsRead,
+  markNotificationsReadSchema,
+  setNotificationPreference,
+  setNotificationPreferenceSchema,
+  type PreferenceChange,
+} from "@/server/communications";
 import { action, type Result } from "@/server/errors";
 import { getPortalCtx } from "@/server/identity";
 
@@ -21,4 +27,15 @@ export async function markPortalNotificationsReadAction(
   input: unknown,
 ): Promise<Result<{ marked: number }>> {
   return markRead(input);
+}
+
+const setPreference = action(setNotificationPreferenceSchema, async (input) =>
+  setNotificationPreference(await getPortalCtx(), input),
+);
+
+/** `setNotificationPreference` for a resident: errors `CANNOT_DISABLE_ESSENTIAL`, `VALIDATION_FAILED`. */
+export async function setPortalNotificationPreferenceAction(
+  input: unknown,
+): Promise<Result<PreferenceChange>> {
+  return setPreference(input);
 }

@@ -13,7 +13,20 @@ export {
   type AnnouncementSummary,
   type PublishedAnnouncement,
 } from "./announcements";
-export { audienceSchema, previewAudience, type AudiencePreview } from "./audience";
+export {
+  audienceSchema,
+  previewAudience,
+  previewAudienceSchema,
+  type AudiencePreview,
+} from "./audience";
+export {
+  listPreferences,
+  setNotificationPreference,
+  setNotificationPreferenceSchema,
+  type PreferenceChange,
+  type PreferenceChannel,
+  type PreferenceRow,
+} from "./preferences";
 export {
   getNotification,
   listInbox,

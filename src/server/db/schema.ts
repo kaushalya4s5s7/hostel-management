@@ -1484,4 +1484,37 @@ export const emailDeliveries = pgTable(
     check("email_deliveries_attempts_valid", sql`${table.attempts} >= 0`),
   ],
 );
+export const NOTIFICATION_CHANNEL_VALUES = ["in_app", "email"] as const;
+
+/**
+ * A user's choice for one kind and channel in one organisation (F13.3, the consent record: every
+ * change is audited). A missing row means the default (on). Essential pairs are never stored.
+ * Upserted, never deleted.
+ */
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    kind: text("kind", { enum: NOTIFICATION_KIND_VALUES }).notNull(),
+    channel: text("channel", { enum: NOTIFICATION_CHANNEL_VALUES }).notNull(),
+    enabled: boolean("enabled").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "notification_preferences_user_org_kind_channel_key",
+      columns: [table.userId, table.orgId, table.kind, table.channel],
+    }),
+    check("notification_preferences_kind_valid", oneOf(table.kind, NOTIFICATION_KIND_VALUES)),
+    check(
+      "notification_preferences_channel_valid",
+      oneOf(table.channel, NOTIFICATION_CHANNEL_VALUES),
+    ),
+  ],
+);
 /* ===== end feature 11 (communications) ===== */

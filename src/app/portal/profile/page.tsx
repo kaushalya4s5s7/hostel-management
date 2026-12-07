@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ShieldCheck } from "lucide-react";
+import { Bell, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
@@ -71,6 +71,15 @@ export default async function PortalProfilePage() {
           >
             <ShieldCheck aria-hidden="true" className="size-5 text-primary" />
             Account security
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/portal/inbox/preferences"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
+          >
+            <Bell aria-hidden="true" className="size-5 text-primary" />
+            Notification preferences
           </Link>
         </li>
       </ul>

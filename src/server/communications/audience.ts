@@ -8,6 +8,7 @@ import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { loadProperty } from "../inventory/common";
 import { idField, notFound, UUID, type CommunicationsDeps } from "./common";
+import { wantsEmailSql } from "./preferences";
 
 /*
  * The audience of an announcement (spec F13.1, A90), resolved inside the publish transaction:
@@ -29,6 +30,9 @@ export const audienceSchema = z.strictObject({
     .refine((roles) => new Set(roles).size === roles.length, "Choose each role once."),
 });
 export type AudienceInput = z.output<typeof audienceSchema>;
+
+/** The preview also needs to know whether it is urgent: urgent email reaches everyone. */
+export const previewAudienceSchema = audienceSchema.extend({ urgent: z.boolean().default(false) });
 
 const list = (values: readonly string[]): SQL =>
   sql.join(
@@ -138,6 +142,21 @@ export async function countAudience(
   return { staff, residents, total: staff + residents };
 }
 
+/** How many recipients will also get an email: everyone for an urgent one, else those who want it. */
+export async function countEmails(
+  tx: Transaction,
+  orgId: string,
+  input: AudienceInput & { urgent: boolean },
+): Promise<number> {
+  const kind = input.urgent ? "announcement_urgent" : "announcement";
+  const { rows } = await tx.execute<{ n: number }>(
+    sql`select count(*)::int as n
+          from (${audienceSql(orgId, input.propertyIds, input.roles)}) a
+         where ${wantsEmailSql(orgId, sql`a.user_id`, sql`${kind}`)}`,
+  );
+  return rows[0]?.n ?? 0;
+}
+
 /** Residents of the chosen properties who have no portal account (nothing can reach them). */
 export async function countWithoutPortal(
   tx: Transaction,
@@ -164,10 +183,10 @@ export async function countWithoutPortal(
  */
 export async function previewAudience(
   ctx: AuthzCtx,
-  rawInput: z.input<typeof audienceSchema>,
+  rawInput: z.input<typeof previewAudienceSchema>,
   deps: CommunicationsDeps = {},
 ): Promise<AudiencePreview> {
-  const input = audienceSchema.parse(rawInput);
+  const input = previewAudienceSchema.parse(rawInput);
   authorize(ctx, "announcement.publish");
   return withTenant(
     ctx,
@@ -179,7 +198,7 @@ export async function previewAudience(
         residents: counts.residents,
         total: counts.total,
         withoutPortal: await countWithoutPortal(tx, ctx.orgId, input),
-        emails: counts.total,
+        emails: await countEmails(tx, ctx.orgId, input),
       };
     },
     deps.database ?? db(),
