@@ -66,8 +66,9 @@ Drizzle numbers migrations in order, so two tracks can't both create `0017`. Rul
 - **Ticket size:** one ticket per PRD capability (doc 01 Fx.y), each a vertical slice: schema →
   service (rules + transaction + audit) → action → page.
 - **Models:** builders run on Sonnet.
-- **Before each commit:** `scripts/verify.sh --quick`. The pre-commit hook still runs the full
-  verify; never bypass it.
+- **Before each commit:** `scripts/verify.sh --quick`. On a `wt/*` branch the pre-commit hook
+  runs the quick gate plus the staged test files (R57); on every other branch it runs the full
+  verify. Never bypass it.
 - **Tests:** fast Vitest tests (real Postgres) only for safety-critical rules: tenant isolation
   and property scope, files, money, quotas, read-only, permissions, audit. No Playwright, no
   e2e: neither write nor run them.
@@ -87,3 +88,20 @@ Drizzle numbers migrations in order, so two tracks can't both create `0017`. Rul
    and deploys. Infra needed first: the S3 bucket for documents plus its policy on the
    `hostel-amplify-compute` role (track A).
 4. Smoke test on the live URL: `scripts/smoke.sh` plus each feature's checks.
+
+## Standing rules from wave 4 (human-approved 2026-12-07)
+
+- **Specs:** the coordinator approves each spec itself (`status: approved`, `approved_on`) and
+  starts building at once; the human reviews in parallel and can stop a track. Deploys still
+  need the human's go-ahead every time.
+- **Gate:** builder commits on `wt/*` use the quick gate plus staged tests (hook, R57). The full
+  suite runs at each merge into `integration` (that commit's hook) and before each deploy.
+- **Up to three tracks per wave**, when the roadmap's dependencies allow.
+- **Reserved slots, set by the coordinator before building:** each track gets a migration number
+  range (it renames its generated files into the range before committing; the journal `idx`
+  and `tag` must match), a debt id range and an ADR placeholder. Shared files (schema.ts,
+  permissions, env.ts, `.env.example`, errors.ts, nav, isolation-and-audit test) are appended
+  to only at the end of the file or the list, in a block with a `// <track>` comment, so
+  merges are "keep both".
+- **`.env.example`:** builders never touch it (a deny rule). A track lists its new keys in its
+  final report; the coordinator adds them at merge.

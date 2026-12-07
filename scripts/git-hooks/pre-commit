@@ -25,7 +25,24 @@ git checkout-index --all --prefix="$SNAP/"
 # needs no secrets, and untracked-but-not-ignored files are exactly what this commit forgets.
 [ -d "$ROOT/node_modules" ] && ln -s "$ROOT/node_modules" "$SNAP/node_modules"
 
-if ! env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE "$SNAP/scripts/verify.sh" >"$LOG" 2>&1; then
+# Builder worktrees (branches wt/*, PARALLEL.md, retro R57) commit on the quick gate plus the
+# staged test files; the full suite runs when the track merges into integration and before
+# every deploy. Every other branch (integration, main, feature/*) gets the full gate.
+BRANCH="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+case "$BRANCH" in
+  wt/*)
+    STAGED_TESTS="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.test\.tsx?$' | tr '\n' ' ' || true)"
+    gate() {
+      "$SNAP/scripts/verify.sh" --quick || return 1
+      [ -z "${STAGED_TESTS// /}" ] && return 0
+      # shellcheck disable=SC2086 # one word per test path (paths have no spaces)
+      (cd "$SNAP" && pnpm exec vitest run $STAGED_TESTS)
+    }
+    ;;
+  *) gate() { "$SNAP/scripts/verify.sh"; } ;;
+esac
+
+if ! (unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE; gate) >"$LOG" 2>&1; then
   tail -n 40 "$LOG"
   echo "pre-commit: scripts/verify.sh is RED on the staged files; commit refused." >&2
   echo "pre-commit: unstaged edits are not checked. Stage the fix (git add), then commit." >&2

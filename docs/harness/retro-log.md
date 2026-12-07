@@ -543,3 +543,13 @@ gap, doc rot, env, weak test. Layers: sensor (best) → guide → prompt.
 - **Permanent fix:** a seed that touches an organisation other tests assert on greps those
   tests for the slug first. The demo residents use direct inserts under `withTenant`, covered by
   `seedDemo`'s single `demo.seeded` audit row. The test was not changed.
+
+### R57: the full suite on every builder commit was the slowest part of a parallel wave
+- **Problem:** in wave 3 each ticket commit in each builder worktree ran the full suite (about
+  1,000 tests) through the pre-commit hook. Three builders did that at once on one Postgres.
+  That froze Docker (R52), and the gate dominated wall-clock time; the merge commit then ran the
+  same suite again.
+- **Permanent fix (human-approved):** on `wt/*` branches the hook runs `verify.sh --quick` plus
+  the staged test files. The full suite still gates every commit on `integration`, `main` and
+  `feature/*`, so nothing reaches a deploy without it. Rules in docs/plans/PARALLEL.md
+  ("Standing rules from wave 4").
