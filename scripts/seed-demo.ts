@@ -9,6 +9,7 @@
  */
 import { db, pool } from "../src/server/db/client.ts";
 import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identity/demo.ts";
+import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
 
@@ -33,6 +34,18 @@ try {
     console.log(
       `  property ${extra.propertyCreated ? "created" : "kept"}, ${extra.residentsCreated} residents added`,
     );
+  }
+  // feature 8 (maintenance): tickets in every status and three tasks, once.
+  const maintenance = result.accounts.find((account) => account.role === "maintenance");
+  const warden = result.accounts.find((account) => account.role === "warden");
+  if (resident && maintenance && warden) {
+    const work = await seedDemoMaintenance(db(), {
+      orgId: result.orgId,
+      maintenanceUserId: maintenance.userId,
+      wardenUserId: warden.userId,
+      residentUserId: resident.userId,
+    });
+    console.log(`  ${work.ticketsCreated} tickets and ${work.tasksCreated} tasks added`);
   }
   logger().info({ reason: "demo.seeded", orgId: result.orgId }, "demo organisation seeded");
 } catch (error) {

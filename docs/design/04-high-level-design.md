@@ -128,9 +128,9 @@ read revenue accounts only, so deposits never count as revenue (F11.3).
 | Table | Key columns | Constraints |
 |---|---|---|
 | `expense_categories`, `expenses` | property_id, category_id, vendor, amount_paise, spent_on, mode, receipt_document_id | amount > 0 |
-| `tickets` | property_id, room_id?, bed_id?, resident_id?, category, title, description, `priority` (low/normal/high/emergency), `status` (open/assigned/in_progress/resolved/closed/reopened), assignee_membership_id, team, resolved_at, closed_at | Transitions in one table (P32) |
-| `ticket_events` | ticket_id, type, from_status, to_status, note, actor_id | Append-only (trigger) (F12.2) |
-| `tasks` | property_id, title, assignee_membership_id, due_at, status, ticket_id? | Assignee must hold a membership with the property in scope |
+| `tickets` | property_id, room_id?, bed_id?, resident_id?, category, title, description, `priority` (low/normal/high/emergency), `status` (open/assigned/in_progress/resolved/closed/reopened), assignee_membership_id, team, resolved_at, closed_at, `location_note` (≤ 200 characters), `raised_by_user_id`, `raised_by_role`, `idempotency_key` | Transitions in one table (P32); `UNIQUE(org_id, idempotency_key)`; `UNIQUE(id, property_id)` (a task's ticket); room belongs to the property by composite FK; never deleted (maintenance) |
+| `ticket_events` | ticket_id, type, from_status, to_status, note, actor_user_id, actor_role | Append-only (trigger, and no UPDATE/DELETE/TRUNCATE grant for `app_rw`) (F12.2); types include `emergency_routed` and `priority_changed` |
+| `tasks` | property_id, title, details?, assignee_membership_id, `due_on` (date, the property's calendar), status (open/done/cancelled), ticket_id?, created_by_user_id, completed_at, `idempotency_key` | Assignee must hold a membership with the property in scope (checked by the service); `UNIQUE(org_id, idempotency_key)`; the ticket is in the task's property (composite FK to `tickets(id, property_id)`); never deleted (maintenance, ticket 04: `due_at` became the date `due_on`) |
 | `announcements` | property_ids[], audience_roles[], title, body, publish_at | — |
 | `notifications` | user_id, kind, title, body, link, read_at, `dedup_key` | **`UNIQUE(org_id, user_id, dedup_key)`** (one per intended event, F13 AC) |
 | `notification_preferences` | user_id, org_id, kind, channel, enabled | `UNIQUE(user_id, org_id, kind, channel)` |

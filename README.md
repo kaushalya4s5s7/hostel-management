@@ -23,6 +23,10 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (S3 in production) with ID verification by owner and admin, a resumable invitation and
   three-step self-onboarding in the resident portal, and demo data (a property, 30 beds, 8
   residents) for the demo organisation.
+- **Maintenance** (maintenance): tickets raised by staff or by residents from the portal, a queue
+  (emergency first) with assignment and responsible team, a status timeline with close and
+  reopen, append-only history, JPEG/PNG/WebP photos, emergency email to the property's managers,
+  staff tasks with "My work" for maintenance, and demo tickets and tasks.
 - **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform

@@ -54,6 +54,23 @@ import { setVerificationStatus } from "@/server/residents/verification";
 import { inviteResident, type ResidentInvitationMail } from "@/server/residents/invite";
 import { saveOnboardingStep, updateOwnProfile } from "@/server/residents/onboarding";
 // --- end track A ---
+// feature 8 (maintenance)
+import { listAssignees } from "@/server/maintenance/assignees";
+import {
+  authorizeTicketPhotoDownload,
+  confirmTicketPhotoUpload,
+  requestTicketPhotoUpload,
+} from "@/server/maintenance/photos";
+import { createTask, listTasks, updateTask } from "@/server/maintenance/tasks";
+import { createTicket, getTicket, listTickets } from "@/server/maintenance/tickets";
+import {
+  assignTicket,
+  closeTicket,
+  confirmResolution,
+  reopenTicket,
+  setTicketPriority,
+  updateTicketStatus,
+} from "@/server/maintenance/workflow";
 import { setBedCondition } from "@/server/inventory/conditions";
 import { listStructure, upsertBlock, upsertFloor } from "@/server/inventory/structure";
 import { changePlan, extendTrial, recordRenewal, setSubscriptionStatus } from "@/server/platform";
@@ -230,6 +247,41 @@ async function uploadedDocument(
   return ticket.documentId;
 }
 // --- end track A ---
+
+// feature 8 (maintenance)
+const maintenanceDeps = {
+  database,
+  storage,
+  clock,
+  limits: {
+    PAGE_SIZE: 20,
+    MAX_PAGE_SIZE: 100,
+    MAX_UPLOAD_BYTES: 5_242_880,
+    TICKET_MAX_PHOTOS: 3,
+    TICKET_REOPEN_DAYS: 7,
+    BETTER_AUTH_URL: "http://127.0.0.1:3000",
+  },
+  // Emergency mail is not sent by the sweep.
+  deliver: async () => true,
+};
+const TICKET = {
+  category: "plumbing" as const,
+  priority: "normal" as const,
+  title: "Sweep ticket",
+  description: "Something to repair.",
+};
+
+/** A confirmed photo on a ticket (the browser's upload done by hand). */
+async function uploadedTicketPhoto(ctx: Ctx, ticketId: string): Promise<string> {
+  const upload = await requestTicketPhotoUpload(
+    ctx,
+    { ticketId, fileName: "a.png", contentType: "image/png", sizeBytes: PNG_BYTES.length },
+    maintenanceDeps,
+  );
+  await storage.acceptUpload(upload.upload.fields.token!, "image/png", PNG_BYTES);
+  await confirmTicketPhotoUpload(ctx, { documentId: upload.documentId }, maintenanceDeps);
+  return upload.documentId;
+}
 const PROPERTY = {
   name: "Sweep House",
   code: "SWEEP-1",
@@ -361,6 +413,10 @@ interface World {
     caseId: string;
     grantId: string;
     // --- end track B ---
+    // feature 8 (maintenance)
+    ticketId: string;
+    ticketPhotoId: string;
+    taskId: string;
   };
 }
 
@@ -731,6 +787,136 @@ const SERVER_ACTIONS: Record<string, IsolationCase> = {
     expected: "NOT_FOUND",
   },
   // --- end track A ---
+  // feature 8 (maintenance)
+  createTicketAction: {
+    // A property of org B is unknown to org A's owner.
+    foreignIds: (w) =>
+      createTicket(
+        w.a.ownerCtx,
+        { ...TICKET, propertyId: w.b.propertyId, idempotencyKey: randomUUID() },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  assignTicketAction: {
+    foreignIds: (w) =>
+      assignTicket(
+        w.a.ownerCtx,
+        {
+          ticketId: w.b.ticketId,
+          assigneeMembershipId: w.b.wardenMembershipId,
+          fromStatus: "open",
+        },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  setTicketPriorityAction: {
+    foreignIds: (w) =>
+      setTicketPriority(
+        w.a.ownerCtx,
+        { ticketId: w.b.ticketId, priority: "emergency" },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  updateTicketStatusAction: {
+    foreignIds: (w) =>
+      updateTicketStatus(
+        w.a.ownerCtx,
+        { ticketId: w.b.ticketId, fromStatus: "open", action: "start" },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  closeTicketAction: {
+    foreignIds: (w) =>
+      closeTicket(
+        w.a.ownerCtx,
+        { ticketId: w.b.ticketId, fromStatus: "open", reason: "duplicate" },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  reopenTicketAction: {
+    foreignIds: (w) =>
+      reopenTicket(
+        w.a.ownerCtx,
+        { ticketId: w.b.ticketId, fromStatus: "closed", reason: "Again" },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestTicketPhotoUploadAction: {
+    foreignIds: (w) =>
+      requestTicketPhotoUpload(
+        w.a.ownerCtx,
+        { ticketId: w.b.ticketId, fileName: "a.png", contentType: "image/png", sizeBytes: 10 },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmTicketPhotoUploadAction: {
+    foreignIds: (w) =>
+      confirmTicketPhotoUpload(w.a.ownerCtx, { documentId: w.b.ticketPhotoId }, maintenanceDeps),
+    expected: "NOT_FOUND",
+  },
+  createTaskAction: {
+    foreignIds: (w) =>
+      createTask(
+        w.a.ownerCtx,
+        {
+          propertyId: w.b.propertyId,
+          title: "Sweep",
+          assigneeMembershipId: w.b.wardenMembershipId,
+          dueOn: "2026-12-10",
+          idempotencyKey: randomUUID(),
+        },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  updateTaskAction: {
+    foreignIds: (w) =>
+      updateTask(w.a.ownerCtx, { taskId: w.b.taskId, action: "cancel" }, maintenanceDeps),
+    expected: "NOT_FOUND",
+  },
+  createComplaintAction: {
+    noForeignId: "takes no id: the property is the resident's own profile's (getPortalCtx)",
+  },
+  confirmResolutionAction: {
+    // Org A's own resident, signed in, pointing at org B's ticket.
+    foreignIds: (w) =>
+      confirmResolution(
+        w.a.residentCtx,
+        { ticketId: w.b.ticketId, fromStatus: "resolved" },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  reopenComplaintAction: {
+    foreignIds: (w) =>
+      reopenTicket(
+        w.a.residentCtx,
+        { ticketId: w.b.ticketId, fromStatus: "closed", reason: "Again" },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  requestComplaintPhotoUploadAction: {
+    foreignIds: (w) =>
+      requestTicketPhotoUpload(
+        w.a.residentCtx,
+        { ticketId: w.b.ticketId, fileName: "a.png", contentType: "image/png", sizeBytes: 10 },
+        maintenanceDeps,
+      ),
+    expected: "NOT_FOUND",
+  },
+  confirmComplaintPhotoUploadAction: {
+    foreignIds: (w) =>
+      confirmTicketPhotoUpload(w.a.residentCtx, { documentId: w.b.ticketPhotoId }, maintenanceDeps),
+    expected: "NOT_FOUND",
+  },
 };
 
 /** Exported functions of every `"use server"` module under src/app. */
@@ -791,6 +977,22 @@ async function snapshotOf(w: World) {
         .where(eq(schema.documents.orgId, orgId))
         .orderBy(asc(schema.documents.id)),
       // --- end track A ---
+      // feature 8 (maintenance)
+      tickets: await tx
+        .select()
+        .from(schema.tickets)
+        .where(eq(schema.tickets.orgId, orgId))
+        .orderBy(asc(schema.tickets.id)),
+      ticketEvents: await tx
+        .select()
+        .from(schema.ticketEvents)
+        .where(eq(schema.ticketEvents.orgId, orgId))
+        .orderBy(asc(schema.ticketEvents.id)),
+      tasks: await tx
+        .select()
+        .from(schema.tasks)
+        .where(eq(schema.tasks.orgId, orgId))
+        .orderBy(asc(schema.tasks.id)),
       invitations: await tx
         .select()
         .from(schema.invitations)
@@ -857,6 +1059,24 @@ describe("tenant isolation of every server action (AC15)", () => {
       supportAccessDeps,
     );
     // --- end track B ---
+    // feature 8 (maintenance): a ticket with a photo, and a task, in org B
+    const { ticketId } = await createTicket(
+      bOwner,
+      { ...TICKET, propertyId, idempotencyKey: randomUUID() },
+      maintenanceDeps,
+    );
+    const ticketPhotoId = await uploadedTicketPhoto(bOwner, ticketId);
+    const { taskId } = await createTask(
+      bOwner,
+      {
+        propertyId,
+        title: "Beta task",
+        assigneeMembershipId: wardenMembershipId,
+        dueOn: "2026-12-10",
+        idempotencyKey: randomUUID(),
+      },
+      maintenanceDeps,
+    );
     world = {
       a: {
         ...a,
@@ -877,6 +1097,9 @@ describe("tenant isolation of every server action (AC15)", () => {
         documentId,
         caseId,
         grantId,
+        ticketId,
+        ticketPhotoId,
+        taskId,
         ownerSessionId: await newSession(b.ownerId),
       },
     };
@@ -926,6 +1149,67 @@ describe("tenant isolation of every server action (AC15)", () => {
     expect(await snapshotOf(world)).toEqual(before);
   });
   // --- end track A ---
+
+  // feature 8 (maintenance): GET /api/ticket-photos/:id is not a server action either
+  it("GET /api/ticket-photos/:id (authorizeTicketPhotoDownload) with org B's photo is NOT_FOUND", async () => {
+    const before = await snapshotOf(world);
+    for (const ctx of [world.a.ownerCtx, world.a.residentCtx]) {
+      expect(
+        await codeOf(authorizeTicketPhotoDownload(ctx, world.b.ticketPhotoId, maintenanceDeps)),
+      ).toBe("NOT_FOUND");
+    }
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // feature 8 (maintenance): the reads behind the pages take ids too
+  it("the maintenance reads with org B's ids are NOT_FOUND, and the lists never show org B's work", async () => {
+    const before = await snapshotOf(world);
+    expect(
+      await codeOf(getTicket(world.a.ownerCtx, { ticketId: world.b.ticketId }, maintenanceDeps)),
+    ).toBe("NOT_FOUND");
+    expect(
+      await codeOf(
+        listAssignees(world.a.ownerCtx, { propertyId: world.b.propertyId }, maintenanceDeps),
+      ),
+    ).toBe("NOT_FOUND");
+    const found = await listTickets(world.a.ownerCtx, { status: "all" }, maintenanceDeps);
+    expect(found.tickets.map((t) => t.id)).not.toContain(world.b.ticketId);
+    const tasks = await listTasks(world.a.ownerCtx, { status: "all" }, maintenanceDeps);
+    expect(tasks.tasks.map((t) => t.id)).not.toContain(world.b.taskId);
+    expect(await snapshotOf(world)).toEqual(before);
+  });
+
+  // feature 8 (maintenance): the new tables are tenant tables with RLS enabled and forced
+  it("tickets, ticket_events and tasks have RLS enabled and forced with tenant_isolation", async () => {
+    const admin = new Client({ connectionString: adminDatabaseUrl() });
+    await admin.connect();
+    try {
+      const { rows } = await admin.query<{
+        name: string;
+        enabled: boolean;
+        forced: boolean;
+        policies: string[];
+      }>(
+        `select c.relname as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+                coalesce(array_agg(p.polname::text) filter (where p.polname is not null), '{}') as policies
+           from pg_class c
+           left join pg_policy p on p.polrelid = c.oid
+          where c.relname in ('tickets', 'ticket_events', 'tasks') and c.relkind = 'r'
+          group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+          order by c.relname`,
+      );
+      expect(rows).toEqual(
+        ["tasks", "ticket_events", "tickets"].map((name) => ({
+          name,
+          enabled: true,
+          forced: true,
+          policies: ["tenant_isolation"],
+        })),
+      );
+    } finally {
+      await admin.end();
+    }
+  });
 });
 
 // AC10 (properties-and-inventory): the reads behind the pages take ids too. Another
@@ -1621,6 +1905,129 @@ const AUDIT_CASES: AuditCase[] = [
     },
   },
   // --- end track A ---
+  // feature 8 (maintenance)
+  {
+    action: "ticket.created",
+    run: async () => {
+      const { org, propertyId } = await propertyOf();
+      const owner = await ctxOf(org.ownerId, org.slug);
+      const { ticketId } = await createTicket(
+        owner,
+        { ...TICKET, propertyId, idempotencyKey: randomUUID() },
+        maintenanceDeps,
+      );
+      return [ownerRow(org, "ticket", ticketId)];
+    },
+  },
+  {
+    action: "ticket.assigned",
+    run: async () => {
+      const { org, ticketId, owner, warden } = await ticketOf();
+      await assignTicket(
+        owner,
+        { ticketId, assigneeMembershipId: warden, fromStatus: "open" },
+        maintenanceDeps,
+      );
+      return [ownerRow(org, "ticket", ticketId)];
+    },
+  },
+  {
+    action: "ticket.priority_changed",
+    run: async () => {
+      const { org, ticketId, owner } = await ticketOf();
+      await setTicketPriority(owner, { ticketId, priority: "high" }, maintenanceDeps);
+      return [ownerRow(org, "ticket", ticketId)];
+    },
+  },
+  {
+    action: "ticket.status_changed",
+    run: async () => {
+      const { org, ticketId, owner, warden } = await ticketOf();
+      await assignTicket(
+        owner,
+        { ticketId, assigneeMembershipId: warden, fromStatus: "open" },
+        maintenanceDeps,
+      );
+      request.id = nextRequestId();
+      await updateTicketStatus(
+        owner,
+        { ticketId, fromStatus: "assigned", action: "start" },
+        maintenanceDeps,
+      );
+      return [ownerRow(org, "ticket", ticketId)];
+    },
+  },
+  {
+    action: "ticket.reopened",
+    run: async () => {
+      const { org, ticketId, owner } = await ticketOf();
+      await closeTicket(
+        owner,
+        { ticketId, fromStatus: "open", reason: "withdrawn" },
+        maintenanceDeps,
+      );
+      request.id = nextRequestId();
+      await reopenTicket(
+        owner,
+        { ticketId, fromStatus: "closed", reason: "It came back" },
+        maintenanceDeps,
+      );
+      return [ownerRow(org, "ticket", ticketId)];
+    },
+  },
+  {
+    action: "ticket.photo_added",
+    run: async () => {
+      const { org, ticketId, owner } = await ticketOf();
+      const upload = await requestTicketPhotoUpload(
+        owner,
+        { ticketId, fileName: "a.png", contentType: "image/png", sizeBytes: PNG_BYTES.length },
+        maintenanceDeps,
+      );
+      await storage.acceptUpload(upload.upload.fields.token!, "image/png", PNG_BYTES);
+      request.id = nextRequestId();
+      await confirmTicketPhotoUpload(owner, { documentId: upload.documentId }, maintenanceDeps);
+      return [ownerRow(org, "ticket", ticketId)];
+    },
+  },
+  {
+    action: "task.created",
+    run: async () => {
+      const { org, propertyId, owner, warden } = await ticketOf();
+      const { taskId } = await createTask(
+        owner,
+        {
+          propertyId,
+          title: "Audit task",
+          assigneeMembershipId: warden,
+          dueOn: "2026-12-10",
+          idempotencyKey: randomUUID(),
+        },
+        maintenanceDeps,
+      );
+      return [ownerRow(org, "task", taskId)];
+    },
+  },
+  {
+    action: "task.updated",
+    run: async () => {
+      const { org, propertyId, owner, warden } = await ticketOf();
+      const { taskId } = await createTask(
+        owner,
+        {
+          propertyId,
+          title: "Audit task",
+          assigneeMembershipId: warden,
+          dueOn: "2026-12-10",
+          idempotencyKey: randomUUID(),
+        },
+        maintenanceDeps,
+      );
+      request.id = nextRequestId();
+      await updateTask(owner, { taskId, action: "done" }, maintenanceDeps);
+      return [ownerRow(org, "task", taskId)];
+    },
+  },
 ];
 
 /** Organisations for the audit cases (one each, so rows can't mix). */
@@ -1651,6 +2058,22 @@ async function propertyOf(): Promise<{ org: Org; propertyId: string }> {
   );
   request.id = nextRequestId();
   return { org, propertyId };
+}
+
+// feature 8 (maintenance)
+/** An organisation with a property, an open ticket and a warden, and a fresh request id. */
+async function ticketOf() {
+  const { org, propertyId } = await propertyOf();
+  const owner = await ctxOf(org.ownerId, org.slug);
+  const wardenUser = await newPerson("audit-warden");
+  const warden = await addMembership(org.orgId, wardenUser, "warden");
+  const { ticketId } = await createTicket(
+    owner,
+    { ...TICKET, propertyId, idempotencyKey: randomUUID() },
+    maintenanceDeps,
+  );
+  request.id = nextRequestId();
+  return { org, propertyId, ticketId, owner, warden };
 }
 
 function ownerRow(org: Org, type: string, id: string): Expected {
