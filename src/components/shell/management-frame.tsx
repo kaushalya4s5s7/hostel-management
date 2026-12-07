@@ -12,6 +12,7 @@ import { NavItemIcon } from "./nav-icon";
 import { isCurrent, type NavItem } from "./nav-items";
 import { UnreadCount } from "./unread-count";
 import { RoleSwitcher, type SwitchRole } from "./role-switcher";
+import { HeaderSignOut } from "./header-sign-out";
 import { UserMenu } from "./user-menu";
 
 const PANEL_ID = "management-sections";
@@ -98,7 +99,10 @@ export function ManagementFrame({
             )}
             <span className="max-[359px]:sr-only">Menu</span>
           </button>
-          <Wordmark href="/orgs" className="hidden md:inline-flex" />
+          <div className="hidden items-center justify-between gap-2 md:flex">
+            <Wordmark href="/orgs" />
+            <HeaderSignOut always />
+          </div>
           <div className="min-w-0 flex-1 px-1 py-1.5 md:flex-none md:rounded-2xl md:border md:bg-card md:px-3.5 md:py-3">
             <p className="truncate font-heading text-base leading-tight font-semibold tracking-tight">
               {orgName}
@@ -115,8 +119,9 @@ export function ManagementFrame({
               </p>
             )}
           </div>
-          <div className="md:hidden">
+          <div className="flex items-center md:hidden">
             <UserMenu name={user.name} email={user.email} links={menuLinks} />
+            <HeaderSignOut />
           </div>
         </div>
 

@@ -98,7 +98,7 @@ test.describe("with APP_ENV=production", () => {
     const html = await response.text();
     expect(html).toContain("Page not found");
     // Nothing on the production 404 names the mailbox: not the content, not the title (R15).
-    expect(html).toContain("<title>Page not found | Hostel Management</title>");
+    expect(html).toContain("<title>Page not found | Jostel</title>");
     expect(html).not.toContain("Dev mailbox");
     expect(html).not.toContain("Mail captured instead of sent");
   });

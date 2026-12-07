@@ -1,7 +1,7 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import { BedBoardExample } from "./bed-board-example";
 import { SectionLabel } from "./buttons";
+import { InvoiceSlip, PhoneFrame, ReceiptSlip, TicketTimeline } from "./motifs";
 import { ShowcaseTabs, type ShowcaseTab } from "./showcase-tabs";
 
 function Panel({
@@ -42,7 +42,7 @@ function Panel({
 /** A small illustrative record: the landing page has no tenant data (it is public). */
 function Sample({ title, rows }: { title: string; rows: readonly (readonly [string, string])[] }) {
   return (
-    <figure className="rounded-[28px] bg-[var(--ld-mint)] p-6 text-[var(--ld-mint-fg)] sm:p-8">
+    <figure className="rounded-[20px] bg-[var(--ld-mint)] p-6 text-[var(--ld-mint-fg)] sm:p-8">
       <figcaption className="flex items-baseline justify-between gap-4">
         <span className="text-lg font-medium">{title}</span>
         <span className="text-[13px] text-[var(--ld-mint-muted)]">Example</span>
@@ -56,30 +56,6 @@ function Sample({ title, rows }: { title: string; rows: readonly (readonly [stri
         ))}
       </dl>
     </figure>
-  );
-}
-
-function Photo({
-  src,
-  alt,
-  width,
-  height,
-}: {
-  src: string;
-  alt: string;
-  width: number;
-  height: number;
-}) {
-  return (
-    <Image
-      src={src}
-      alt={alt}
-      width={width}
-      height={height}
-      loading="lazy"
-      sizes="(min-width: 1280px) 600px, (min-width: 1024px) 45vw, calc(100vw - 40px)"
-      className="aspect-[4/3] w-full rounded-[28px] object-cover"
-    />
   );
 }
 
@@ -110,14 +86,7 @@ const TABS: readonly ShowcaseTab[] = [
           "Collect only the identity details your policy needs",
           "Documents stay private to your organisation",
         ]}
-        visual={
-          <Photo
-            src="/landing/resident.webp"
-            alt="A resident in a checked shirt smiling and holding a phone on a waterfront promenade"
-            width={1600}
-            height={1067}
-          />
-        }
+        visual={<PhoneFrame />}
       />
     ),
   },
@@ -132,17 +101,7 @@ const TABS: readonly ShowcaseTab[] = [
           "One invoice per resident per period",
           "Corrections show as separate adjustment lines",
         ]}
-        visual={
-          <Sample
-            title="Invoice, March"
-            rows={[
-              ["Rent, bed 203-B", "₹7,500"],
-              ["Electricity share", "₹320"],
-              ["Adjustment", "-₹200"],
-              ["Total due", "₹7,620"],
-            ]}
-          />
-        }
+        visual={<InvoiceSlip />}
       />
     ),
   },
@@ -157,17 +116,7 @@ const TABS: readonly ShowcaseTab[] = [
           "Amounts are whole paise, never rounded floats",
           "Retrying a payment returns the first result",
         ]}
-        visual={
-          <Sample
-            title="Dues this week"
-            rows={[
-              ["Paid by UPI", "₹7,620"],
-              ["Paid in cash", "₹4,000"],
-              ["Part-paid", "₹3,500 of ₹7,500"],
-              ["Overdue", "2 residents"],
-            ]}
-          />
-        }
+        visual={<ReceiptSlip />}
       />
     ),
   },
@@ -204,14 +153,7 @@ const TABS: readonly ShowcaseTab[] = [
           "Priority, assignee and a visible history",
           "Beds under maintenance show on the board",
         ]}
-        visual={
-          <Photo
-            src="/landing/dorm.webp"
-            alt="A shared hostel room with wooden bunk beds, a fan and a window looking out to the sea"
-            width={2400}
-            height={1556}
-          />
-        }
+        visual={<TicketTimeline />}
       />
     ),
   },
@@ -228,10 +170,11 @@ export function Showcase() {
         <SectionLabel>Everything under one roof</SectionLabel>
         <h2
           id="features-heading"
-          className="mt-4 max-w-[20ch] font-heading text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance"
+          className="mt-4 max-w-[20ch] font-display text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-normal tracking-[-0.02em] text-balance"
         >
           Every part of running a property, without the spreadsheet.
         </h2>
+        <span aria-hidden="true" className="ld-rule mt-6" />
       </div>
       <div data-reveal className="mt-10">
         <ShowcaseTabs tabs={TABS} />

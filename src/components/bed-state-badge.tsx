@@ -34,6 +34,11 @@ export function bedStateLabel(state: BedState): string {
   return STYLE[state].label;
 }
 
+/** The icon, label and tone classes of a state, for compact tiles that still pair icon and label. */
+export function bedStateStyle(state: BedState) {
+  return STYLE[state];
+}
+
 /** Label + colour + icon, never colour alone (PRD §11, doc 05 §5.12). */
 export function BedStateBadge({ state, className }: { state: BedState; className?: string }) {
   const { label, Icon, className: tone } = STYLE[state];

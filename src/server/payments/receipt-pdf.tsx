@@ -71,8 +71,8 @@ function ReceiptDocument({ snapshot, reversed }: { snapshot: ReceiptSnapshot; re
       title={snapshot.number}
       author={snapshot.organization.name}
       subject={`Receipt ${snapshot.number}`}
-      creator="Hostel Management"
-      producer="Hostel Management"
+      creator="Jostel"
+      producer="Jostel"
       creationDate={new Date(`${snapshot.receivedOn}T00:00:00Z`)}
       modificationDate={new Date(`${snapshot.receivedOn}T00:00:00Z`)}
     >

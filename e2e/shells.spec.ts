@@ -174,7 +174,7 @@ test("resident: lands in the portal with Home and Profile; /o/<slug> is a 404", 
 
     const response = await page.goto(`/o/${slug}`);
     expect(response?.status()).toBe(404);
-    await expect(page).toHaveTitle("Page not found | Hostel Management");
+    await expect(page).toHaveTitle("Page not found | Jostel");
     await expect(page.getByText(orgName)).toHaveCount(0);
   } finally {
     await context.close();

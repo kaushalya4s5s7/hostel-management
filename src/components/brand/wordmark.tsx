@@ -1,13 +1,11 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** The wordmark's 3×3 bed-grid mark: nine rounded cells, three of them tinted. */
+/**
+ * The mark: a doorway in the primary colour with a J cut into it (stroked in the foreground
+ * colour) whose terminal is a brass ball, like a key on a hook. Fixed-colour copy: `app/icon.svg`.
+ */
 export function WordmarkMark({ className }: { className?: string }) {
-  const tinted = new Map([
-    [1, "fill-primary"],
-    [5, "fill-primary/55"],
-    [6, "fill-primary/55"],
-  ]);
   return (
     <svg
       aria-hidden="true"
@@ -15,17 +13,15 @@ export function WordmarkMark({ className }: { className?: string }) {
       viewBox="0 0 24 24"
       className={cn("size-6", className)}
     >
-      {Array.from({ length: 9 }, (_, index) => (
-        <rect
-          key={index}
-          x={(index % 3) * 9}
-          y={Math.floor(index / 3) * 9}
-          width={6}
-          height={6}
-          rx={1.6}
-          className={tinted.get(index) ?? "fill-foreground/20"}
-        />
-      ))}
+      <path d="M4 22V10a8 8 0 0 1 16 0v12z" className="fill-primary" />
+      <path
+        d="M14.5 7.5v7.2a3 3 0 0 1-6 0"
+        fill="none"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        className="stroke-primary-foreground"
+      />
+      <circle cx="8.5" cy="14.6" r="1.55" className="fill-brass" />
     </svg>
   );
 }
@@ -34,8 +30,8 @@ export function WordmarkMark({ className }: { className?: string }) {
 export function Wordmark({ href = "/", className }: { href?: string | null; className?: string }) {
   const content = (
     <>
-      <WordmarkMark />
-      <span className="font-heading text-lg font-semibold tracking-tight">Hostel Management</span>
+      <WordmarkMark className="size-7" />
+      <span className="font-display text-[1.65rem] leading-none tracking-tight">Jostel</span>
     </>
   );
   const classes = cn("inline-flex items-center gap-2.5 rounded-lg", className);

@@ -19,24 +19,22 @@ function sourceFiles(dir: string): string[] {
 const files = sourceFiles(root);
 
 describe("one type system (AC1)", () => {
-  for (const needle of [
-    "IBM_Plex",
-    "Plex",
-    "Instrument_Serif",
-    "font-style: italic",
-    "ld-serif",
-    "font-landing",
-  ]) {
+  for (const needle of ["IBM_Plex", "Plex", "font-style: italic", "ld-serif", "font-landing"]) {
     it(`src/ has no "${needle}"`, () => {
       const hits = files.filter((file) => readFileSync(file, "utf8").includes(needle));
       expect(hits).toEqual([]);
     });
   }
 
-  it("has no italic utility class", () => {
-    const hits = files.filter((file) =>
-      /(^|[\s"'`:])italic(?=[\s"'`])/.test(readFileSync(file, "utf8")),
-    );
+  // brand-jostel AC3: the landing hero's second line may be italic (display face, whole line).
+  it("has no italic utility class outside the landing hero", () => {
+    const hits = files
+      .filter((file) => /(^|[\s"'`:])italic(?=[\s"'`])/.test(readFileSync(file, "utf8")))
+      .filter(
+        (file) =>
+          !file.endsWith(join("components", "landing", "hero.tsx")) &&
+          !file.endsWith(join("app", "layout.tsx")), // the font loader names the style
+      );
     expect(hits).toEqual([]);
   });
 
@@ -44,6 +42,7 @@ describe("one type system (AC1)", () => {
     const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
     expect(layout).toContain("Instrument_Sans");
     expect(layout).toContain("Bricolage_Grotesque");
+    expect(layout).toContain("Instrument_Serif");
     const loaders = files.filter((file) => readFileSync(file, "utf8").includes("next/font/google"));
     expect(loaders).toEqual([join(root, "app/layout.tsx")]);
   });

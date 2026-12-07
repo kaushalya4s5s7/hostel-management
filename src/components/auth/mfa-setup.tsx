@@ -151,7 +151,7 @@ export function MfaSetup({
         </p>
         <div
           role="img"
-          aria-label="QR code to add Hostel Management to your authenticator app"
+          aria-label="QR code to add Jostel to your authenticator app"
           className="size-56 self-center rounded-xl bg-white p-2"
           // Server-rendered by the qrcode package: paths only, no script or style (CSP-safe).
           dangerouslySetInnerHTML={{ __html: step.setup.qrSvg }}

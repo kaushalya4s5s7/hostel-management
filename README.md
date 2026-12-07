@@ -1,10 +1,10 @@
 <div align="center">
 
-# Hostel Management
+# Jostel
 
 **One reliable record of beds, residents, dues and payments for hostels and paying-guest (PG) operators.**
 
-A multi-tenant SaaS covering the whole stay: setup, allocation, check-in, billing, payments,
+Jostel is a multi-tenant SaaS covering the whole stay: setup, allocation, check-in, billing, payments,
 maintenance, communication and checkout, with a mobile-first resident portal.
 
 [Live app](https://main.d1szi60yyemdty.amplifyapp.com) ·

@@ -6,7 +6,7 @@ import type { MailContent } from "./message";
  * (doc 02 §2.8). Templates stay free of configuration so a test can build the same message.
  */
 
-const PRODUCT = "Hostel Management";
+const PRODUCT = "Jostel";
 
 function escapeHtml(value: string): string {
   return value

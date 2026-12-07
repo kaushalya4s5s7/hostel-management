@@ -287,3 +287,9 @@ before, on the due day and 3 days after, each sent once and stopped on payment) 
 | A162 | [added] | Balance confirmation (F5.4) = the person types the count and total from the old system and the commit refuses a different figure (`TOTALS_MISMATCH`); a batch needs a cutover date, a source and a note | PRD "imported totals match approved source" | — |
 | A163 | [added] | A batch can be cancelled before it commits (its file is deleted and the same file may be uploaded again); a committed batch's file is deleted at once and its hash stays, so a repeat is still recognised | PRD "repeat batch idempotent" | ADR-008 |
 | A164 | [added] | Part 2 (after payments): `occupancy` checks a resident in from a cutover date, bills from the cutover and records deposits already held and advances as opening payments | PRD FR-05 balance import | — |
+| A190 | [added] | The product is named Jostel in every user-facing place; the repo, package, database and env names keep the old name | brand-jostel AC1 | — |
+| A191 | [added] | Logo: a doorway with a J whose terminal is a brass ball; the tab icon is `src/app/icon.svg` | brand-jostel AC2 | — |
+| A192 | [added] | A second typeface (Instrument Serif, `font-display`) is used only for the wordmark and large landing type | brand-jostel AC3 | — |
+| A193 | [added] | Brass is a fine-detail colour (rules, terminal, small figures), never a fill behind text | brand-jostel AC4 | — |
+| A194 | [added] | Frosted glass is used in exactly three places: the landing header, the hero card and the auth form panel | brand-jostel AC5, AC7, AC9 | — |
+| A195 | [added] | Sign out is a visible button at the top right of the staff and portal headers | brand-jostel AC8 | — |

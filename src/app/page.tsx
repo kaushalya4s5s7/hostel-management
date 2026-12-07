@@ -1,10 +1,12 @@
 import {
   ClosingCta,
+  Day,
   Faq,
   HowItWorks,
   Plans,
   Promise as PromiseSection,
 } from "@/components/landing/sections";
+import { PhotoBand } from "@/components/landing/photo-band";
 import { Hero } from "@/components/landing/hero";
 import { RevealOnScroll } from "@/components/landing/reveal-on-scroll";
 import { Showcase } from "@/components/landing/showcase";
@@ -20,8 +22,10 @@ export default function Home() {
       <SiteHeader demo={demo} />
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
+        <PhotoBand />
         <Showcase />
         <HowItWorks />
+        <Day />
         <PromiseSection />
         <Plans />
         <Faq />

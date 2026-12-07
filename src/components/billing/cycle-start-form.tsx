@@ -1,5 +1,6 @@
 "use client";
 
+import { INLINE_SUBMIT_CLASS } from "@/components/inventory/field-class";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import type { BillingSettingsChange } from "@/server/billing";
@@ -61,7 +62,7 @@ export function CycleStartForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-wrap items-end gap-3">
+    <form onSubmit={onSubmit} noValidate className="flex flex-wrap items-start gap-3">
       <div className="min-w-48 flex-1">
         <FormAlert message={errors._form} />
         <SelectField
@@ -74,7 +75,11 @@ export function CycleStartForm({
           error={errors.cycleStartMonth}
         />
       </div>
-      <Button type="submit" disabled={pending || month === String(current)}>
+      <Button
+        type="submit"
+        disabled={pending || month === String(current)}
+        className={INLINE_SUBMIT_CLASS}
+      >
         {pending ? "Saving…" : "Save"}
       </Button>
     </form>

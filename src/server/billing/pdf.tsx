@@ -82,8 +82,8 @@ function InvoiceDocument({ snapshot, voided }: { snapshot: InvoiceSnapshot; void
       title={snapshot.number}
       author={snapshot.organization.name}
       subject={`${INVOICE_KIND_LABELS[snapshot.kind]} ${snapshot.number}`}
-      creator="Hostel Management"
-      producer="Hostel Management"
+      creator="Jostel"
+      producer="Jostel"
       creationDate={new Date(`${snapshot.issueDate}T00:00:00Z`)}
       modificationDate={new Date(`${snapshot.issueDate}T00:00:00Z`)}
     >

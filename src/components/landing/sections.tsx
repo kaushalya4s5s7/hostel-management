@@ -1,6 +1,8 @@
 import Image from "next/image";
 import { Accordion, type AccordionItem } from "./accordion";
 import { Pill, SectionLabel } from "./buttons";
+import { DayCarousel, type DaySlide } from "./day-carousel";
+import { FloorBoard, PhoneFrame, ReceiptSlip } from "./motifs";
 
 function Heading({
   id,
@@ -16,10 +18,11 @@ function Heading({
       <SectionLabel>{label}</SectionLabel>
       <h2
         id={id}
-        className="mt-4 max-w-[22ch] font-heading text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance"
+        className="mt-4 max-w-[22ch] font-display text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-normal tracking-[-0.02em] text-balance"
       >
         {children}
       </h2>
+      <span aria-hidden="true" className="ld-rule mt-6" />
     </div>
   );
 }
@@ -55,7 +58,7 @@ export function HowItWorks() {
           <li key={step.title}>
             <span
               aria-hidden="true"
-              className="font-heading text-6xl leading-none font-semibold tracking-[-0.03em] text-[var(--ld-accent)]"
+              className="font-display text-7xl leading-none font-normal text-[var(--ld-brass)]"
             >
               {index + 1}
             </span>
@@ -64,6 +67,70 @@ export function HowItWorks() {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+const OWNER_BOARD = (
+  <div className="w-full max-w-[22rem] rounded-[20px] bg-[#12201b] p-5">
+    <FloorBoard />
+  </div>
+);
+
+const DAY: readonly DaySlide[] = [
+  {
+    id: "owner",
+    role: "Owner, in the morning",
+    title: "Which beds are free?",
+    text: "Open the board and see every bed's state and who owes rent before the first phone call of the day.",
+    panel: OWNER_BOARD,
+  },
+  {
+    id: "warden",
+    role: "Warden, at midday",
+    title: "Rooms and complaints",
+    text: "Check a resident in, move someone between rooms and assign the complaint about the fan to whoever is on duty.",
+    panel: (
+      <Image
+        src="/landing/dorm.webp"
+        alt="A shared hostel room with wooden bunk beds, a fan and a window looking out to the sea"
+        width={1200}
+        height={778}
+        loading="lazy"
+        sizes="(min-width: 1024px) 380px, 90vw"
+        className="h-72 w-full rounded-[20px] object-cover"
+      />
+    ),
+  },
+  {
+    id: "accountant",
+    role: "Accountant, in the evening",
+    title: "The day's money",
+    text: "Record the cash and UPI received against each invoice, issue the receipt and see what is still due.",
+    panel: (
+      <div className="w-full max-w-[22rem]">
+        <ReceiptSlip />
+      </div>
+    ),
+  },
+  {
+    id: "resident",
+    role: "Resident, any time",
+    title: "Everything on the phone",
+    text: "See the room, the dues and the receipts, and raise a complaint without installing anything.",
+    panel: <PhoneFrame />,
+  },
+];
+
+export function Day() {
+  return (
+    <section id="day" aria-labelledby="day-heading" className={SECTION}>
+      <Heading id="day-heading" label="Four roles, one record">
+        A day with Jostel.
+      </Heading>
+      <div data-reveal className="mt-12">
+        <DayCarousel slides={DAY} />
+      </div>
     </section>
   );
 }
@@ -115,7 +182,7 @@ export function Promise() {
           <div>
             <p
               aria-hidden="true"
-              className="font-heading text-[clamp(6rem,16vw,11rem)] leading-[0.85] font-semibold tracking-[-0.04em] text-[var(--ld-accent)]"
+              className="font-display text-[clamp(6rem,16vw,11rem)] leading-[0.85] font-normal tracking-[-0.03em] text-[var(--ld-accent)]"
             >
               0
             </p>
@@ -167,16 +234,28 @@ export function Plans() {
         Indicative monthly prices, before any taxes and not final. Security, export and resident
         records are never paywalled, and there is no surprise auto-renewal.
       </p>
-      <ul data-reveal className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {PLANS.map((plan) => (
+      <ul
+        data-reveal
+        className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] lg:items-stretch"
+      >
+        {PLANS.map((plan, index) => (
           <li
             key={plan.name}
-            className="flex flex-col rounded-[28px] border border-[var(--ld-line)] p-7"
+            className={`flex flex-col rounded-[20px] border border-[var(--ld-line)] ${
+              index === 0 ? "p-8 sm:col-span-2 lg:col-span-1" : "p-6"
+            }`}
           >
-            <h3 className="font-heading text-xl font-semibold">{plan.name}</h3>
-            <p className="mt-6 text-5xl tracking-[-0.03em] text-[var(--ld-accent)]">
+            <span aria-hidden="true" className="ld-rule" />
+            <h3 className="mt-5 font-heading text-xl font-semibold">{plan.name}</h3>
+            <p
+              className={`mt-6 font-display leading-none tracking-[-0.02em] text-[var(--ld-accent)] ${
+                index === 0 ? "text-7xl" : "text-5xl"
+              }`}
+            >
               {plan.price}
-              <span className="ml-1 text-base tracking-normal text-[var(--ld-muted)]">/ month</span>
+              <span className="ml-1 font-sans text-base tracking-normal text-[var(--ld-muted)]">
+                / month
+              </span>
             </p>
             <p className="mt-6 font-medium">{plan.scope}</p>
             <p className="mt-2 text-[var(--ld-muted)]">{plan.note}</p>
@@ -260,7 +339,7 @@ export function ClosingCta({ demo }: { demo: boolean }) {
         <div className="relative flex min-h-[26rem] flex-col justify-end gap-8 p-6 text-white sm:p-10 lg:p-14">
           <h2
             id="cta-heading"
-            className="max-w-[16ch] font-heading text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance"
+            className="max-w-[16ch] font-display text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[1.02] font-normal tracking-[-0.02em] text-balance"
           >
             Ready to know where every bed stands?
           </h2>

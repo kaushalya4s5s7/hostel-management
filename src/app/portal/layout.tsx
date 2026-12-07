@@ -1,5 +1,6 @@
 import { WordmarkMark } from "@/components/brand/wordmark";
 import { DemoBanner } from "@/components/shell/demo-banner";
+import { HeaderSignOut } from "@/components/shell/header-sign-out";
 import { PortalNav } from "@/components/shell/portal-nav";
 import { unreadCount } from "@/server/communications";
 import { ClosedNotice } from "@/components/subscriptions/closed-notice";
@@ -20,9 +21,10 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
       <header className="border-b bg-sidebar">
         <div className="mx-auto flex min-h-14 w-full max-w-xl items-center px-4 sm:px-6">
           <WordmarkMark className="mr-3 shrink-0" />
-          <p className="truncate font-heading text-lg font-semibold tracking-tight">
+          <p className="min-w-0 flex-1 truncate font-heading text-lg font-semibold tracking-tight">
             {ctx.orgName}
           </p>
+          <HeaderSignOut className="-mr-2 shrink-0" />
         </div>
       </header>
       <main

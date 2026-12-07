@@ -2,7 +2,7 @@ import "server-only";
 import QRCode from "qrcode";
 
 /** The issuer every authenticator app shows for this product's TOTP entries (AC6). */
-export const TOTP_ISSUER = "Hostel Management";
+export const TOTP_ISSUER = "Jostel";
 
 const MAX_URI_LENGTH = 512;
 const BASE32 = /^[A-Z2-7]{16,128}$/;

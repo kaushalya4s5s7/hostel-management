@@ -243,7 +243,7 @@ function session(userId: string, overrides: Partial<SessionUser> = {}): SessionU
 afterAll(() => pool.end());
 
 describe("enrolment (AC6)", () => {
-  // AC6: a TOTP authenticator for "Hostel Management", 10 one-time backup codes; nothing is on
+  // AC6: a TOTP authenticator for "Jostel", 10 one-time backup codes; nothing is on
   // until a correct code proves the authenticator works.
   it("turns two-step sign-in on only after a correct code from the authenticator", async () => {
     const { userId, email } = await createOwner();
@@ -256,7 +256,7 @@ describe("enrolment (AC6)", () => {
     };
     const uri = new URL(totpURI);
     expect(uri.protocol).toBe("otpauth:");
-    expect(uri.searchParams.get("issuer")).toBe("Hostel Management");
+    expect(uri.searchParams.get("issuer")).toBe("Jostel");
     expect(decodeURIComponent(uri.pathname)).toContain(email);
     expect(backupCodes).toHaveLength(10);
     expect(new Set(backupCodes).size).toBe(10);

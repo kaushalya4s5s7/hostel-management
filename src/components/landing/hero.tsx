@@ -1,24 +1,18 @@
 import Image from "next/image";
-import { Pill, SectionLabel } from "./buttons";
+import { Pill } from "./buttons";
+import { FloorBoard } from "./motifs";
 
+/**
+ * The hero: one photograph, the headline in the display face over it and, on the photo, the
+ * page's one frosted card: the product's own bed board for one floor (brand-jostel AC5).
+ */
 export function Hero() {
   return (
     <section
       aria-labelledby="hero-heading"
-      className="mx-auto w-full max-w-[1280px] px-5 pt-12 sm:px-8 sm:pt-16"
+      className="mx-auto w-full max-w-[1280px] px-5 pt-6 sm:px-8 sm:pt-8"
     >
-      <div className="ld-rise">
-        <SectionLabel>Hostel and PG operations</SectionLabel>
-      </div>
-      <h1
-        id="hero-heading"
-        className="mt-5 max-w-[16ch] font-heading text-[clamp(2.5rem,7.2vw,5.5rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance sm:max-w-[20ch]"
-      >
-        <span className="ld-rise ld-rise-2 block">Every bed, every resident, every rupee,</span>
-        <span className="ld-rise ld-rise-3 block">finally in one place.</span>
-      </h1>
-
-      <div className="ld-rise ld-rise-4 relative mt-10 min-h-[30rem] overflow-hidden rounded-[28px] bg-[#1b1a17] sm:mt-14 sm:min-h-[34rem] lg:min-h-[38rem]">
+      <div className="ld-rise relative overflow-hidden rounded-[28px] bg-[#1b1a17]">
         <Image
           src="/landing/hero-room.webp"
           alt="A bunk bed with patterned bedding beside a study desk and a window with green curtains in a PG room"
@@ -30,36 +24,37 @@ export function Hero() {
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/10 lg:bg-gradient-to-r lg:from-black/80 lg:via-black/40 lg:to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/50 to-black/25 lg:bg-gradient-to-r lg:from-black/80 lg:via-black/45 lg:to-black/10"
         />
-        <div className="relative flex min-h-[30rem] flex-col justify-end gap-6 p-6 text-white sm:min-h-[34rem] sm:p-10 lg:min-h-[38rem] lg:max-w-[46rem] lg:p-14">
-          <h2 className="font-heading text-[clamp(1.75rem,3.6vw,3rem)] leading-[1.08] font-semibold tracking-[-0.025em]">
-            Know which bed is free, who owes rent and what needs fixing.
-          </h2>
-          <p className="max-w-[34rem] text-base leading-relaxed text-white/90 sm:text-lg">
-            One record for owners, wardens and accountants. Allocate beds, bill monthly rent, record
-            payments and settle checkouts, with every change kept in an audit trail.
-          </p>
-          <ul className="flex flex-wrap gap-2" aria-label="Who it is for">
-            {["Hostels", "PGs", "Co-living"].map((chip) => (
-              <li
-                key={chip}
-                className="rounded-full border border-white/60 px-3.5 py-1 text-[13px] font-medium text-white"
-              >
-                {chip}
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center gap-3">
-            <Pill href="/sign-up" variant="light">
-              Get started
-            </Pill>
-            <a
-              href="#features"
-              className="px-3 py-2 text-[15px] text-white underline underline-offset-4"
+        <div className="relative grid min-h-[44rem] items-end gap-10 p-6 text-white sm:p-10 lg:min-h-[46rem] lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:p-14">
+          <div className="flex flex-col gap-6 pt-16 lg:pt-0">
+            <p className="text-sm font-medium text-white/90">Hostel and PG operations</p>
+            <h1
+              id="hero-heading"
+              className="font-display text-[clamp(2.75rem,6vw,5.25rem)] leading-[0.98] font-normal tracking-[-0.025em] text-balance"
             >
-              See what it covers
-            </a>
+              <span className="ld-rise ld-rise-2 block">
+                Every bed, every resident, every rupee,
+              </span>
+              <span className="ld-rise ld-rise-3 block italic">finally in one place.</span>
+            </h1>
+            <h2 className="max-w-[34rem] font-sans text-lg leading-snug font-normal tracking-normal sm:text-xl">
+              Know which bed is free, who owes rent and what needs fixing.
+            </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <Pill href="/sign-up" variant="light">
+                Get started
+              </Pill>
+              <a
+                href="#features"
+                className="px-3 py-2 text-[15px] text-white underline underline-offset-4"
+              >
+                See what it covers
+              </a>
+            </div>
+          </div>
+          <div className="ld-glass-card ld-rise ld-rise-4 w-full max-w-[26rem] rounded-[20px] border border-white/20 p-5 sm:p-6 lg:justify-self-end">
+            <FloorBoard />
           </div>
         </div>
       </div>

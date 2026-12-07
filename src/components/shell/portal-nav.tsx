@@ -15,7 +15,7 @@ export function PortalNav({ unread = 0 }: { unread?: number }) {
   return (
     <nav
       aria-label="Portal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)]"
     >
       <ul
         className="mx-auto grid max-w-xl"

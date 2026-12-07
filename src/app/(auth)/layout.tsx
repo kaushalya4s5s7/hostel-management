@@ -1,48 +1,67 @@
 import Image from "next/image";
-import { BedGrid } from "@/components/brand/bed-grid";
 import { Wordmark } from "@/components/brand/wordmark";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
 
+const PLAIN = "group-has-[[data-auth-plain]]/auth";
+
 /**
  * Account pages: sign-in, sign-up, verification, password reset, invitations and the signed-in
- * account security pages. Two columns from 1024 px (form left, photo panel right), one below.
- * A page that renders `<AuthPlain />` (the account security pages) drops the photo panel and
- * gets a wider column.
+ * account security pages (brand-jostel AC9). From 1024 px a photograph fills the page, the
+ * wordmark and one line on its left and the form on a frosted panel on its right; below that the
+ * photograph is a slim band above the form (dropped under 640 px so the form stays above the
+ * fold). A page that renders `<AuthPlain />` (the account security pages) drops the photograph
+ * and gets a wider column.
  */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="group/auth flex flex-1 lg:p-4">
-      <div className="flex min-w-0 flex-1 flex-col px-5 py-6 sm:px-10 lg:px-14 lg:py-8">
-        <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col group-has-[[data-auth-plain]]/auth:max-w-xl">
-          <header>
-            <Wordmark />
-          </header>
-          <main
-            id="main-content"
-            tabIndex={-1}
-            className="flex flex-1 flex-col justify-center py-10 outline-none sm:py-14"
-          >
-            {children}
-          </main>
-          <footer className="flex items-center justify-between gap-4">
-            <ThemeSwitch />
-          </footer>
-        </div>
-      </div>
-      <div
-        aria-hidden="true"
-        className="relative hidden w-1/2 shrink-0 overflow-hidden rounded-banner bg-[#0b2a24] lg:block lg:group-has-[[data-auth-plain]]/auth:hidden"
+    <div className="group/auth relative flex flex-1 flex-col lg:flex-row">
+      <header
+        className={`relative hidden h-32 shrink-0 overflow-hidden bg-[#0b2a24] text-white sm:block lg:absolute lg:inset-0 lg:h-auto ${PLAIN}:hidden`}
       >
-        <Image src="/landing/hero-room.webp" alt="" fill sizes="50vw" className="object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0b2a24]/90 via-[#0f3d34]/55 to-[#1f6b5c]/35" />
-        <BedGrid
-          className="absolute inset-0 [mask-image:linear-gradient(to_top,black_35%,transparent_85%)] text-white/[0.12]"
-          tintA="fill-[#9fe0cf]/45"
-          tintB="fill-[#9fe0cf]/80"
+        <Image
+          src="/landing/hero-room.webp"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover"
         />
-        <p className="absolute right-12 bottom-12 left-12 max-w-[22ch] font-heading text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-white xl:text-5xl">
-          Every bed, every resident, in one place.
-        </p>
+        <div aria-hidden="true" className="absolute inset-0 bg-black/55 lg:bg-black/45" />
+        <div className="relative flex h-full flex-col justify-between px-10 py-6 lg:w-1/2 lg:px-14 lg:py-12">
+          <Wordmark className="text-white" />
+          <p className="hidden max-w-[22ch] font-heading text-5xl leading-[1.02] font-semibold tracking-[-0.03em] lg:block xl:text-6xl">
+            Every bed, every resident, in one place.
+          </p>
+          <p className="text-sm text-white/90 lg:hidden">
+            Jostel keeps beds, residents, billing and maintenance for hostels and PGs in one place.
+          </p>
+        </div>
+      </header>
+      <div
+        className={`relative flex min-w-0 flex-1 flex-col lg:ml-auto lg:flex-none lg:basis-1/2 lg:items-center lg:justify-center lg:p-6 ${PLAIN}:lg:basis-full ${PLAIN}:lg:p-0`}
+      >
+        <div
+          className={`flex w-full flex-1 flex-col px-5 py-6 sm:px-10 lg:max-w-[30rem] lg:flex-none lg:rounded-banner lg:border lg:border-border/60 lg:px-10 lg:py-8 group-not-has-[[data-auth-plain]]/auth:lg:bg-background/85 group-not-has-[[data-auth-plain]]/auth:lg:backdrop-blur-xl ${PLAIN}:lg:max-w-none ${PLAIN}:lg:flex-1 ${PLAIN}:lg:border-0`}
+        >
+          <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col group-has-[[data-auth-plain]]/auth:max-w-xl">
+            <div className={`sm:hidden ${PLAIN}:hidden`}>
+              <Wordmark />
+            </div>
+            <div className={`hidden ${PLAIN}:block`}>
+              <Wordmark />
+            </div>
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex flex-1 flex-col justify-center py-10 outline-none sm:py-14 lg:py-8"
+            >
+              {children}
+            </main>
+            <footer className="flex items-center justify-between gap-4">
+              <ThemeSwitch />
+            </footer>
+          </div>
+        </div>
       </div>
     </div>
   );

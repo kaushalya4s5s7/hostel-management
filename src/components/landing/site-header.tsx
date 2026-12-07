@@ -3,6 +3,7 @@
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Wordmark } from "@/components/brand/wordmark";
 import { Pill } from "./buttons";
 
 const LINKS = [
@@ -21,23 +22,9 @@ export function SiteHeader({ demo }: { demo: boolean }) {
   const close = () => setOpen(false);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--ld-line)] bg-[var(--ld-bg)]/90 backdrop-blur">
+    <header className="ld-glass-header sticky top-0 z-30 border-b border-[var(--ld-line)]">
       <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between gap-4 px-5 sm:px-8">
-        <Link
-          href="/"
-          className="flex items-center gap-2 font-heading text-lg font-semibold tracking-tight"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 text-[var(--ld-accent)]">
-            <path
-              d="M3 11.5 12 4l9 7.5V20H3z M9 20v-5h6v5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Hostel Management
-        </Link>
+        <Wordmark />
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
           {LINKS.map((link) => (
@@ -77,7 +64,11 @@ export function SiteHeader({ demo }: { demo: boolean }) {
         </button>
       </div>
 
-      <div id="landing-menu" hidden={!open} className="border-t border-[var(--ld-line)] md:hidden">
+      <div
+        id="landing-menu"
+        hidden={!open}
+        className="border-t border-[var(--ld-line)] bg-[var(--ld-bg)] md:hidden"
+      >
         <nav aria-label="Mobile" className="mx-auto flex max-w-[1280px] flex-col gap-1 px-5 py-4">
           {LINKS.map((link) => (
             <a key={link.href} href={link.href} onClick={close} className={`${LINK_CLASS} py-3`}>

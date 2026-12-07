@@ -639,7 +639,7 @@ export function createAuth({
   });
 
   const options = {
-    appName: "Hostel Management",
+    appName: "Jostel",
     secret: config.BETTER_AUTH_SECRET,
     ...(config.BETTER_AUTH_URL ? { baseURL: config.BETTER_AUTH_URL } : {}),
     database: drizzleAdapter(database, {

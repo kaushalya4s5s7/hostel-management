@@ -56,7 +56,7 @@ test("an owner gets their organisation, and the same 404 for another one as for 
 
     // AC8: not a member → the not-found page, naming nothing of the organisation.
     await page.goto(`/o/${other.slug}`);
-    await expect(page).toHaveTitle("Page not found | Hostel Management");
+    await expect(page).toHaveTitle("Page not found | Jostel");
     await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
     await expect(page.getByText(other.orgName)).toHaveCount(0);
 
@@ -68,7 +68,7 @@ test("an owner gets their organisation, and the same 404 for another one as for 
     // The resident portal is for residents only.
     const portal = await page.goto("/portal");
     expect(portal?.status()).toBe(404);
-    await expect(page).toHaveTitle("Page not found | Hostel Management");
+    await expect(page).toHaveTitle("Page not found | Jostel");
   } finally {
     await asha.close();
     await bob.close();

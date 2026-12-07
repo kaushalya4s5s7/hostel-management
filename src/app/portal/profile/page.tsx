@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Bell, BedDouble, FileText, Phone, ShieldCheck, DoorOpen } from "lucide-react";
 import Link from "next/link";
-import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ThemeSwitch } from "@/components/theme/theme-switch";
 import { OwnProfileForm } from "@/components/residents/own-profile-form";
 import { ONBOARDING_LABELS, VERIFICATION_LABELS } from "@/lib/residents";
@@ -134,7 +133,6 @@ export default async function PortalProfilePage() {
         </h2>
         <ThemeSwitch className="mt-2 w-fit" />
       </section>
-      <SignOutButton className="mt-8" />
     </>
   );
 }

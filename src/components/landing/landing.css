@@ -16,10 +16,13 @@
   --ld-mint-fg: #0e2a24;
   --ld-mint-muted: #3b524b;
   --ld-mint-hover: #c5e8df;
-  --ld-footer: #f6f3ee;
-  --ld-footer-fg: #1a1d1b;
-  --ld-footer-muted: #5b5a55;
-  --ld-focus: #1f6b5c;
+  --ld-brass: #9a7b3f;
+  --ld-glass: rgb(255 255 255 / 0.74);
+  --ld-glass-dark: rgb(10 18 15 / 0.68);
+  --ld-footer: #123d35;
+  --ld-footer-fg: #eef6f3;
+  --ld-footer-muted: #b9d3cb;
+  --ld-focus: #2a9a82;
 
   background: var(--ld-bg);
   color: var(--ld-fg);
@@ -38,7 +41,10 @@
   --ld-mint-fg: #e6f4f0;
   --ld-mint-muted: #a9c9c1;
   --ld-mint-hover: #1f4a41;
-  --ld-footer: #151a17;
+  --ld-brass: #c9a45c;
+  --ld-glass: rgb(13 18 16 / 0.72);
+  --ld-glass-dark: rgb(10 18 15 / 0.7);
+  --ld-footer: #0a110e;
   --ld-footer-fg: #eef2ef;
   --ld-footer-muted: #aab3ad;
   --ld-focus: #5fc4ae;
@@ -92,7 +98,62 @@
     color 0.15s ease;
 }
 
+/* Frosted glass (brand-jostel AC5, AC7, AC9): the header, the hero card, the auth form panel.
+   The solid colour is the fallback; text on it keeps 4.5:1 over the lightest and darkest photo. */
+.landing .ld-glass-header {
+  background: var(--ld-bg);
+}
+.ld-glass-card {
+  background: rgb(10 18 15 / 0.82);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .landing .ld-glass-header {
+    background: var(--ld-glass);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+  .ld-glass-card {
+    background: rgb(10 18 15 / 0.66);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    backdrop-filter: blur(18px) saturate(1.3);
+  }
+}
+
+/* Brass: a one-pixel rule under section headings (decorative only). */
+.landing .ld-rule {
+  display: block;
+  height: 1px;
+  width: 4.5rem;
+  background: var(--ld-brass);
+}
+
+/* The day carousel: scroll-snap, no autoplay; buttons and keys scroll it. */
+.landing .ld-track {
+  display: flex;
+  gap: 1.25rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  padding-bottom: 0.25rem;
+}
+.landing .ld-track::-webkit-scrollbar {
+  display: none;
+}
+.landing .ld-slide {
+  flex: 0 0 min(100%, 34rem);
+  scroll-snap-align: start;
+}
+@media (min-width: 1024px) {
+  .landing .ld-slide {
+    flex-basis: calc((100% - 2.5rem) / 3);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .landing .ld-track {
+    scroll-behavior: auto;
+  }
   .landing .ld-rise {
     animation: none;
   }

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
+import { Bricolage_Grotesque, Instrument_Sans, Instrument_Serif } from "next/font/google";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -22,8 +22,17 @@ const bricolage = Bricolage_Grotesque({
   variable: "--font-heading-src",
 });
 
+// The display face: the wordmark and the landing page's large type only (brand-jostel AC3).
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--font-display-src",
+});
+
 export const metadata: Metadata = {
-  title: { default: "Hostel Management", template: "%s | Hostel Management" },
+  title: { default: "Jostel", template: "%s | Jostel" },
   description:
     "Run hostels and PGs from one record: beds, residents, monthly billing, payments, checkout and maintenance.",
 };
@@ -46,7 +55,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en-IN"
       // next-themes sets the theme class before React hydrates.
       suppressHydrationWarning
-      className={`${instrumentSans.variable} ${bricolage.variable}`}
+      className={`${instrumentSans.variable} ${bricolage.variable} ${instrumentSerif.variable}`}
     >
       <body className="flex min-h-dvh flex-col">
         <a

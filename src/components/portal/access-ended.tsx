@@ -1,5 +1,4 @@
 import { ContactsCard, type ContactsCardProps } from "@/components/portal/contacts-card";
-import { SignOutButton } from "@/components/auth/sign-out-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { formatDay } from "@/lib/stays";
 
@@ -32,7 +31,6 @@ export function AccessEnded({
           <ContactsCard {...property} />
         </div>
       ) : null}
-      <SignOutButton className="mt-8" />
     </>
   );
 }
