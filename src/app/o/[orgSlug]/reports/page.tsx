@@ -38,6 +38,24 @@ export default async function ReportsIndexPage({ params }: PageProps<"/o/[orgSlu
       detail: "Every bed that can be let today, with its room type and rate.",
       allowed: holdsAll(ctx, METRIC_PERMISSIONS.vacancy),
     },
+    {
+      href: `${base}/arrivals`,
+      title: "Arrivals",
+      detail: "Residents expected to check in soon, late ones first.",
+      allowed: holdsAll(ctx, METRIC_PERMISSIONS.arrivals),
+    },
+    {
+      href: `${base}/overdue`,
+      title: "Overdue dues",
+      detail: "Invoices past their due date that still have an amount due.",
+      allowed: holdsAll(ctx, METRIC_PERMISSIONS.overdue),
+    },
+    {
+      href: `${base}/tickets`,
+      title: "Open tickets",
+      detail: "Maintenance tickets that are not resolved yet, emergencies first.",
+      allowed: holdsAll(ctx, METRIC_PERMISSIONS.tickets),
+    },
   ].filter((list) => list.allowed);
 
   return (

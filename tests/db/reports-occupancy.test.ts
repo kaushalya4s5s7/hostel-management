@@ -33,7 +33,7 @@ import {
 afterAll(() => pool.end());
 
 const clock = reportClock();
-const rd = () => ({ ...reportDeps(clock), limits: { PAGE_SIZE: 3, MAX_PAGE_SIZE: 100 } });
+const rd = () => ({ ...reportDeps(clock), limits: { ...reportDeps().limits, PAGE_SIZE: 3 } });
 
 describe("occupancy (AC1)", () => {
   let org: Org;
@@ -113,11 +113,7 @@ describe("occupancy (AC1)", () => {
   });
 
   it("lists one row per occupied stay in property, room, bed order with the check-in date", async () => {
-    const list = await listOccupancy(
-      org.ownerCtx,
-      {},
-      { ...rd(), limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100 } },
-    );
+    const list = await listOccupancy(org.ownerCtx, {}, { ...rd(), limits: reportDeps().limits });
     expect(list.total).toBe(3);
     expect(list.rows.map((row) => row.propertyName.slice(-4))).toEqual(["OC-1", "OC-1", "OC-2"]);
     expect(list.rows[0]).toMatchObject({ checkedInOn: "2027-01-01" });
@@ -207,12 +203,12 @@ describe("sellable vacancy (AC2)", () => {
       const board = await boardFor(
         org.ownerCtx,
         { propertyId: property.propertyId },
-        reportDeps(clock),
+        { database, clock },
       );
       const vacantBeds = await listVacantBeds(
         org.ownerCtx,
         { propertyId: property.propertyId },
-        reportDeps(clock),
+        { database, clock },
       );
       const centre = await commandCentre(org.ownerCtx, { propertyId: property.propertyId }, rd());
       expect(centre.metrics.vacancy!.vacant).toBe(board.summary.byState.vacant);
@@ -226,7 +222,7 @@ describe("sellable vacancy (AC2)", () => {
     const list = await listVacancy(
       org.ownerCtx,
       { propertyId: p1.propertyId },
-      { ...rd(), limits: { PAGE_SIZE: 20, MAX_PAGE_SIZE: 100 } },
+      { ...rd(), limits: reportDeps().limits },
     );
     expect(list.total).toBe(2);
     expect(list.rows.map((row) => row.bedId).sort()).toEqual([p1.bedIds[5]!, p1.bedIds[7]!].sort());
@@ -318,5 +314,3 @@ describe("scope and filters (AC7)", () => {
     expect(await codeOf(listVacancy(maintenance.ctx, {}, rd()))).toBe("FORBIDDEN");
   });
 });
-
-void database;

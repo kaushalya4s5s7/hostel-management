@@ -1,6 +1,7 @@
 import { Label } from "@/components/ui/label";
 import { buttonVariants } from "@/components/ui/button";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { formatPaise } from "@/lib/money";
 import { hrefWith } from "@/lib/reports/params";
 import type { CommandCentre } from "@/server/reports";
 import { MetricTile } from "./metric-tile";
@@ -23,6 +24,8 @@ export function TodayBlock({ orgSlug, centre }: { orgSlug: string; centre: Comma
   const link = (list: string) => hrefWith(`/o/${orgSlug}/reports/${list}`, { property: filter });
   const occupancy = metrics.occupancy;
   const vacancy = metrics.vacancy;
+  const { arrivals, overdue, tickets } = metrics;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <section aria-labelledby="today-heading" className="flex flex-col gap-4">
@@ -74,6 +77,33 @@ export function TodayBlock({ orgSlug, centre }: { orgSlug: string; centre: Comma
             value={vacancy.vacant}
             hint={`of ${vacancy.sellable} sellable beds`}
             summary={`${vacancy.vacant} of ${vacancy.sellable} sellable beds vacant`}
+          />
+        ) : null}
+        {arrivals ? (
+          <MetricTile
+            href={link("arrivals")}
+            label="Arrivals"
+            value={arrivals.count}
+            hint={`${arrivals.late} late · next ${arrivals.windowDays} days`}
+            summary={`${plural(arrivals.count, "arrival", "arrivals")} expected in the next ${plural(arrivals.windowDays, "day", "days")}, ${arrivals.late} late`}
+          />
+        ) : null}
+        {overdue ? (
+          <MetricTile
+            href={link("overdue")}
+            label="Overdue dues"
+            value={formatPaise(overdue.totalPaise)}
+            hint={`${plural(overdue.invoices, "invoice", "invoices")} · ${plural(overdue.residents, "resident", "residents")}`}
+            summary={`${formatPaise(overdue.totalPaise)} overdue across ${plural(overdue.invoices, "invoice", "invoices")} and ${plural(overdue.residents, "resident", "residents")}`}
+          />
+        ) : null}
+        {tickets ? (
+          <MetricTile
+            href={link("tickets")}
+            label="Open tickets"
+            value={tickets.count}
+            hint={`${tickets.emergency} emergency`}
+            summary={`${plural(tickets.count, "open ticket", "open tickets")}, ${tickets.emergency} emergency`}
           />
         ) : null}
       </div>

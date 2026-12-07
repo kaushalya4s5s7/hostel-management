@@ -8,11 +8,15 @@ import {
   holdsAll,
   propertyIdField,
   scopedActiveProperties,
+  windowDaysOf,
   type ReportsDeps,
   type ScopedProperty,
 } from "./common";
 import { occupancyMetric, type OccupancyMetric } from "./metrics/occupancy";
 import { vacancyMetric, type VacancyMetric } from "./metrics/vacancy";
+import { arrivalsMetric, type ArrivalsMetric } from "./metrics/arrivals";
+import { overdueAll, overdueMetric, type OverdueMetric } from "./metrics/overdue";
+import { ticketsMetric, type TicketsMetric } from "./metrics/tickets";
 
 /*
  * The command centre (F16.2): the metrics part of the Overview page. Every metric of one view is
@@ -26,6 +30,9 @@ export const commandCentreSchema = z.strictObject({ propertyId: propertyIdField 
 export const METRIC_PERMISSIONS = {
   occupancy: ["report.operations", "property.view"],
   vacancy: ["report.operations", "property.view"],
+  arrivals: ["report.operations", "resident.view"],
+  overdue: ["report.operations", "ledger.view"],
+  tickets: ["report.operations", "ticket.view"],
 } as const;
 
 export interface CommandCentre {
@@ -37,6 +44,9 @@ export interface CommandCentre {
   metrics: {
     occupancy?: OccupancyMetric;
     vacancy?: VacancyMetric;
+    arrivals?: ArrivalsMetric;
+    overdue?: OverdueMetric;
+    tickets?: TicketsMetric;
   };
 }
 
@@ -63,7 +73,11 @@ export async function commandCentre(
   const wants = {
     occupancy: holdsAll(ctx, METRIC_PERMISSIONS.occupancy),
     vacancy: holdsAll(ctx, METRIC_PERMISSIONS.vacancy),
+    arrivals: holdsAll(ctx, METRIC_PERMISSIONS.arrivals),
+    overdue: holdsAll(ctx, METRIC_PERMISSIONS.overdue),
+    tickets: holdsAll(ctx, METRIC_PERMISSIONS.tickets),
   };
+  const windowDays = windowDaysOf(deps);
   return withTenant(
     ctx,
     async (tx) => {
@@ -71,6 +85,9 @@ export async function commandCentre(
       const metrics: CommandCentre["metrics"] = {};
       if (wants.occupancy) metrics.occupancy = await occupancyMetric(tx, counted);
       if (wants.vacancy) metrics.vacancy = await vacancyMetric(tx, counted, now);
+      if (wants.arrivals) metrics.arrivals = await arrivalsMetric(tx, counted, now, windowDays);
+      if (wants.overdue) metrics.overdue = overdueMetric(await overdueAll(tx, counted, now));
+      if (wants.tickets) metrics.tickets = await ticketsMetric(tx, counted);
       const all = input.propertyId === undefined ? counted : await scopedActiveProperties(tx, ctx);
       return { ...empty, properties: all, metrics };
     },

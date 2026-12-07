@@ -142,6 +142,9 @@ const schema = z
       .regex(/^(0|[1-9][0-9]{0,11})$/, { error: "must be a whole number of paise, 0 or more" })
       .transform(Number)
       .default(2_500_000),
+    // dashboard-and-reports
+    // Days ahead the arrivals metric looks, today included (A131); 1 to 31.
+    DASHBOARD_WINDOW_DAYS: boundedInt(1, 31).default(7),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],

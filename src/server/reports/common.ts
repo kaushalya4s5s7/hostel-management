@@ -34,6 +34,11 @@ export function pageSizeOf(deps: ReportsDeps): number {
   return Math.min(page, max);
 }
 
+/** The arrivals window in days when no filter says otherwise (`DASHBOARD_WINDOW_DAYS`). */
+export function windowDaysOf(deps: ReportsDeps, filter?: number): number {
+  return filter ?? deps.limits?.DASHBOARD_WINDOW_DAYS ?? env().DASHBOARD_WINDOW_DAYS;
+}
+
 /** The optional property filter every report takes: an id, checked to be a uuid. */
 export const propertyIdField = z.uuid({ error: "Pick a property from the list." }).optional();
 

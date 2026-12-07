@@ -10,11 +10,15 @@ import {
   pageSizeOf,
   requireAll,
   scopedActiveProperties,
+  windowDaysOf,
   type ReportPage,
   type ReportsDeps,
   type ScopedProperty,
 } from "./common";
 import { METRIC_PERMISSIONS } from "./command-centre";
+import { arrivalsCount, arrivalsPage, type ArrivalRow } from "./metrics/arrivals";
+import { overdueAll, type OverdueRow } from "./metrics/overdue";
+import { TICKET_PRIORITIES, ticketsCount, ticketsPage, type TicketRow } from "./metrics/tickets";
 import { occupancyCount, occupancyPage, type OccupancyRow } from "./metrics/occupancy";
 import { vacancyCount, vacancyPage, type VacancyRow } from "./metrics/vacancy";
 
@@ -67,6 +71,94 @@ export async function listVacancy(
       const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
       const total = await vacancyCount(tx, counted, now);
       const rows = await vacancyPage(tx, counted, now, offsetOf(page, pageSize), pageSize);
+      return { rows, total, page, pageSize };
+    },
+    deps.database ?? db(),
+    snapshot,
+  );
+}
+
+export const arrivalsFiltersSchema = filtersSchema({
+  window: z.number().int().min(1, "Use 1 to 31 days.").max(31, "Use 1 to 31 days.").optional(),
+});
+export const overdueFiltersSchema = filtersSchema({
+  minDays: z.number().int().min(0, "Use 0 to 365 days.").max(365, "Use 0 to 365 days.").optional(),
+});
+export const ticketsFiltersSchema = filtersSchema({
+  priority: z.enum(TICKET_PRIORITIES, { error: "Pick a priority from the list." }).optional(),
+});
+
+export async function listArrivals(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof arrivalsFiltersSchema> = {},
+  deps: ReportsDeps = {},
+): Promise<ReportPage<ArrivalRow> & { windowDays: number }> {
+  requireAll(ctx, METRIC_PERMISSIONS.arrivals);
+  const input = arrivalsFiltersSchema.parse(rawInput);
+  const pageSize = pageSizeOf(deps);
+  const page = input.page ?? 1;
+  const now = clockOf(deps).now();
+  const windowDays = windowDaysOf(deps, input.window);
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
+      const total = await arrivalsCount(tx, counted, now, windowDays);
+      const rows = await arrivalsPage(
+        tx,
+        counted,
+        now,
+        windowDays,
+        offsetOf(page, pageSize),
+        pageSize,
+      );
+      return { rows, total, page, pageSize, windowDays };
+    },
+    deps.database ?? db(),
+    snapshot,
+  );
+}
+
+export async function listOverdue(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof overdueFiltersSchema> = {},
+  deps: ReportsDeps = {},
+): Promise<ReportPage<OverdueRow>> {
+  requireAll(ctx, METRIC_PERMISSIONS.overdue);
+  const input = overdueFiltersSchema.parse(rawInput);
+  const pageSize = pageSizeOf(deps);
+  const page = input.page ?? 1;
+  const now = clockOf(deps).now();
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
+      const all = await overdueAll(tx, counted, now, input.minDays ?? 0);
+      const at = offsetOf(page, pageSize);
+      return { rows: all.slice(at, at + pageSize), total: all.length, page, pageSize };
+    },
+    deps.database ?? db(),
+    snapshot,
+  );
+}
+
+export async function listTickets(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof ticketsFiltersSchema> = {},
+  deps: ReportsDeps = {},
+): Promise<ReportPage<TicketRow>> {
+  requireAll(ctx, METRIC_PERMISSIONS.tickets);
+  const input = ticketsFiltersSchema.parse(rawInput);
+  const pageSize = pageSizeOf(deps);
+  const page = input.page ?? 1;
+  const now = clockOf(deps).now();
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
+      const filters = { priority: input.priority };
+      const total = await ticketsCount(tx, counted, filters);
+      const rows = await ticketsPage(tx, counted, now, filters, offsetOf(page, pageSize), pageSize);
       return { rows, total, page, pageSize };
     },
     deps.database ?? db(),
