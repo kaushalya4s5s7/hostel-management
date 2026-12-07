@@ -37,6 +37,14 @@ const PAIRS: [text: string, surface: string][] = [
   ["foreground", "background"],
   ["muted-foreground", "muted"],
   ["accent-foreground", "accent"],
+  // app-redesign AC2: the sidebar, its mint current-page pill and popovers.
+  ["foreground", "sidebar"],
+  ["muted-foreground", "sidebar"],
+  ["card-foreground", "card"],
+  ["popover-foreground", "popover"],
+  ["muted-foreground", "background"],
+  ["primary", "card"], // key numbers and links on panels
+  ["secondary-foreground", "secondary"],
 ];
 
 describe("design token contrast (AC21, TD20)", () => {

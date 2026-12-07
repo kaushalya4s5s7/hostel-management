@@ -5,7 +5,6 @@ import {
   Plans,
   Promise as PromiseSection,
 } from "@/components/landing/sections";
-import { landingSans, landingSerif } from "@/components/landing/fonts";
 import { Hero } from "@/components/landing/hero";
 import { RevealOnScroll } from "@/components/landing/reveal-on-scroll";
 import { Showcase } from "@/components/landing/showcase";
@@ -17,9 +16,7 @@ import { demoModeEnabled } from "@/server/identity";
 export default function Home() {
   const demo = demoModeEnabled();
   return (
-    <div
-      className={`landing ${landingSans.variable} ${landingSerif.variable} flex flex-1 flex-col`}
-    >
+    <div className="landing flex flex-1 flex-col">
       <SiteHeader demo={demo} />
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Hero />

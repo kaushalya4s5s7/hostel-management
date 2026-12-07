@@ -90,7 +90,7 @@ export function Toaster() {
               if (!open) dismissToast(id);
             }}
             className={cn(
-              "grid grid-cols-[auto_1fr_auto] items-start gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-md",
+              "grid grid-cols-[auto_1fr_auto] items-start gap-3 rounded-panel border bg-popover p-4 text-popover-foreground shadow-float",
               "data-[state=closed]:animate-out data-[state=closed]:fade-out-80 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-4",
               "data-[swipe=end]:animate-out data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x)",
             )}

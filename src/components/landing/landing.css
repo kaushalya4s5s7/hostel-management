@@ -23,7 +23,7 @@
 
   background: var(--ld-bg);
   color: var(--ld-fg);
-  font-family: var(--font-landing-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .dark .landing {
@@ -47,13 +47,6 @@
 .landing :focus-visible {
   outline: 2px solid var(--ld-focus);
   outline-offset: 3px;
-}
-
-.landing .ld-serif {
-  font-family: var(--font-landing-serif), Georgia, serif;
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.01em;
 }
 
 /* Headline lines rise and fade in on load, staggered. Content ends visible even without JS. */

@@ -16,7 +16,7 @@ function Heading({
       <SectionLabel>{label}</SectionLabel>
       <h2
         id={id}
-        className="mt-4 max-w-[22ch] text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-normal tracking-[-0.03em] text-balance"
+        className="mt-4 max-w-[22ch] font-heading text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance"
       >
         {children}
       </h2>
@@ -45,7 +45,7 @@ export function HowItWorks() {
   return (
     <section id="how-it-works" aria-labelledby="how-heading" className={SECTION}>
       <Heading id="how-heading" label="How it works">
-        Up and running in <span className="ld-serif">three steps.</span>
+        Up and running in three steps.
       </Heading>
       <ol
         data-reveal
@@ -55,11 +55,11 @@ export function HowItWorks() {
           <li key={step.title}>
             <span
               aria-hidden="true"
-              className="ld-serif text-6xl leading-none text-[var(--ld-accent)]"
+              className="font-heading text-6xl leading-none font-semibold tracking-[-0.03em] text-[var(--ld-accent)]"
             >
               {index + 1}
             </span>
-            <h3 className="mt-5 text-2xl leading-snug font-medium tracking-tight">{step.title}</h3>
+            <h3 className="mt-5 font-heading text-2xl leading-snug font-semibold">{step.title}</h3>
             <p className="mt-3 text-base leading-relaxed text-[var(--ld-muted)]">{step.text}</p>
           </li>
         ))}
@@ -95,7 +95,7 @@ export function Promise() {
   return (
     <section id="promise" aria-labelledby="promise-heading" className={SECTION}>
       <Heading id="promise-heading" label="Our promise">
-        Built to be trusted <span className="ld-serif">with your records.</span>
+        Built to be trusted with your records.
       </Heading>
       <div data-reveal className="mt-12 grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
         <Accordion items={PROMISES} defaultOpen />
@@ -105,7 +105,7 @@ export function Promise() {
               (chip) => (
                 <li
                   key={chip}
-                  className="rounded-full border border-[var(--ld-mint-muted)] px-3.5 py-1 text-[13px] font-medium tracking-wide uppercase"
+                  className="rounded-full border border-[var(--ld-mint-muted)] px-3.5 py-1 text-[13px] font-medium"
                 >
                   {chip}
                 </li>
@@ -115,7 +115,7 @@ export function Promise() {
           <div>
             <p
               aria-hidden="true"
-              className="ld-serif text-[clamp(6rem,16vw,11rem)] leading-[0.85] text-[var(--ld-accent)]"
+              className="font-heading text-[clamp(6rem,16vw,11rem)] leading-[0.85] font-semibold tracking-[-0.04em] text-[var(--ld-accent)]"
             >
               0
             </p>
@@ -161,7 +161,7 @@ export function Plans() {
   return (
     <section id="plans" aria-labelledby="plans-heading" className={SECTION}>
       <Heading id="plans-heading" label="Plans">
-        Simple plans that <span className="ld-serif">grow with you.</span>
+        Simple plans that grow with you.
       </Heading>
       <p data-reveal className="mt-5 max-w-[40rem] text-lg text-[var(--ld-muted)]">
         Indicative monthly prices, before any taxes and not final. Security, export and resident
@@ -173,7 +173,7 @@ export function Plans() {
             key={plan.name}
             className="flex flex-col rounded-[28px] border border-[var(--ld-line)] p-7"
           >
-            <h3 className="text-xl font-medium tracking-tight">{plan.name}</h3>
+            <h3 className="font-heading text-xl font-semibold">{plan.name}</h3>
             <p className="mt-6 text-5xl tracking-[-0.03em] text-[var(--ld-accent)]">
               {plan.price}
               <span className="ml-1 text-base tracking-normal text-[var(--ld-muted)]">/ month</span>
@@ -228,7 +228,7 @@ export function Faq() {
   return (
     <section id="faq" aria-labelledby="faq-heading" className={SECTION}>
       <Heading id="faq-heading" label="Frequently asked questions">
-        What owners ask <span className="ld-serif">before signing up.</span>
+        What owners ask before signing up.
       </Heading>
       <div data-reveal className="mt-12">
         <Accordion items={FAQ} />
@@ -260,9 +260,9 @@ export function ClosingCta({ demo }: { demo: boolean }) {
         <div className="relative flex min-h-[26rem] flex-col justify-end gap-8 p-6 text-white sm:p-10 lg:p-14">
           <h2
             id="cta-heading"
-            className="max-w-[16ch] text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-normal tracking-[-0.03em] text-balance"
+            className="max-w-[16ch] font-heading text-[clamp(2.25rem,5.2vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance"
           >
-            Ready to know where <span className="ld-serif">every bed stands?</span>
+            Ready to know where every bed stands?
           </h2>
           <div className="flex flex-wrap gap-3">
             <Pill href="/sign-up" variant="light">
