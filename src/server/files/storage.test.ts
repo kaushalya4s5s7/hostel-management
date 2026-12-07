@@ -30,6 +30,8 @@ describe("storage configuration (AC9)", () => {
     BETTER_AUTH_URL: "https://hostel.example",
     MAIL_BACKEND: "ses",
     MAIL_FROM: "no-reply@hostel.example",
+    // billing: the job runner's secret is required in production (ADR-B5).
+    JOB_RUNNER_SECRET: "storage-test-job-runner-secret-0123456789abcdef",
   };
 
   it("refuses to start in production unless STORAGE_BACKEND=s3 and S3_BUCKET are set", () => {
@@ -193,5 +195,63 @@ describe("magic numbers", () => {
     for (const type of ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const) {
       expect(matchesContentType(html, type)).toBe(false);
     }
+  });
+});
+
+// billing
+describe("putObject (billing-06: files the app makes itself, such as invoice PDFs)", () => {
+  const body = new TextEncoder().encode("%PDF-1.7 test");
+
+  it("local: stores under a storage key, replaces what is there and leaves no temporary file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "hostel-"));
+    const storage = createLocalStorage({ dir, secret });
+    const key = newStorageKey(ORG);
+    await storage.putObject({ key, body, contentType: "application/pdf" });
+    expect(await storage.readHead(key, 8)).toMatchObject({ exists: true, sizeBytes: body.length });
+    // Two writers of the same key (a race on a first download) leave one object of one content.
+    await Promise.all([
+      storage.putObject({ key, body, contentType: "application/pdf" }),
+      storage.putObject({ key, body, contentType: "application/pdf" }),
+    ]);
+    const { readdir } = await import("node:fs/promises");
+    expect(await readdir(join(dir, "org", ORG))).toEqual([key.split("/")[2]]);
+    const url = await storage.presignDownload({
+      key,
+      fileName: "INV-000001.pdf",
+      contentType: "application/pdf",
+      expiresInSeconds: 60,
+    });
+    const served = await storage.serveDownload(new URL(url, "http://x").searchParams.get("token")!);
+    expect(new TextDecoder().decode(served!.bytes)).toBe("%PDF-1.7 test");
+    expect(served!.fileName).toBe("INV-000001.pdf");
+  });
+
+  it("local: refuses a key that is not org/<orgId>/<uuid>", async () => {
+    const storage = createLocalStorage({ dir: await mkdtemp(join(tmpdir(), "hostel-")), secret });
+    for (const key of ["org/x/../../etc/passwd", "../outside", `${newStorageKey(ORG)}.pdf`]) {
+      await expect(
+        storage.putObject({ key, body, contentType: "application/pdf" }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("s3: sends one PutObject to the bucket with the key, the bytes and the content type", async () => {
+    const sent: { input: Record<string, unknown> }[] = [];
+    const client = {
+      send: async (command: { input: Record<string, unknown> }) => {
+        sent.push(command);
+        return {};
+      },
+    } as unknown as S3Client;
+    const storage = createS3Storage({ bucket: "hostel-docs-1", region: "ap-south-1", client });
+    const key = newStorageKey(ORG);
+    await storage.putObject({ key, body, contentType: "application/pdf" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.input).toEqual({
+      Bucket: "hostel-docs-1",
+      Key: key,
+      Body: body,
+      ContentType: "application/pdf",
+    });
   });
 });

@@ -218,6 +218,62 @@
       "when": 1796617913459,
       "tag": "0030_maintenance_tasks_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796621555090,
+      "tag": "0031_billing_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796621564957,
+      "tag": "0032_billing_jobs_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796622481363,
+      "tag": "0033_billing_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796622486571,
+      "tag": "0034_billing_core_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796623775460,
+      "tag": "0035_billing_charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796623775883,
+      "tag": "0036_billing_charges_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796624400242,
+      "tag": "0037_billing_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796624400655,
+      "tag": "0038_billing_corrections_constraints",
+      "breakpoints": true
     }
   ]
 }

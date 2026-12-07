@@ -67,6 +67,21 @@ export const AUDIT_ACTIONS = {
   "ticket.photo_added": "Ticket photo added",
   "task.created": "Task created",
   "task.updated": "Task updated",
+  // billing
+  "billing_settings.updated": "Billing settings changed",
+  "charge_template.saved": "Charge template saved",
+  "charge_template.archived": "Charge template archived",
+  "stay_charge.added": "Charge added to a stay",
+  "stay_charge.ended": "Charge on a stay ended",
+  "cycle_run.started": "Billing run started",
+  "invoice.issued": "Invoice issued",
+  "invoice.adjusted": "Invoice adjusted",
+  "invoice.credited": "Invoice credited for days after a stay ended",
+  "invoice.late_fee_added": "Late fee added",
+  "invoice.voided": "Invoice voided",
+  "correction.requested": "Correction requested",
+  "correction.approved": "Correction approved",
+  "correction.rejected": "Correction rejected",
 } as const satisfies Record<string, string>;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

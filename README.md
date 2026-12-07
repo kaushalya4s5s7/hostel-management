@@ -33,6 +33,16 @@ It implements Phase 1 (FR-01…FR-17) of [`docs/product/PRD.md`](docs/product/PR
   (emergency first) with assignment and responsible team, a status timeline with close and
   reopen, append-only history, JPEG/PNG/WebP photos, emergency email to the property's managers,
   staff tasks with "My work" for maintenance, and demo tickets and tasks.
+- **Billing** (billing): a job runner and outbox (`POST /api/jobs/run`, a bounded kick after a
+  request, `pnpm jobs:run`), the cycle run for a property and period (monthly, quarterly,
+  semester and annual stays; proration to the paisa; deposit invoices; chunked, resumable and
+  safe to repeat; a preview first), charge templates and recurring stay charges with effective
+  dates, ad-hoc invoices, gap-free invoice numbers, adjustments and voids with a second approver
+  above `APPROVAL_THRESHOLD_PAISE`, automatic credits when a transfer ended a stay after it was
+  billed, late fees from a job, a ledger that is append-only and sums to zero in Postgres,
+  invoice PDFs (private, presigned), the staff Billing section and the resident's Invoices in
+  the portal. Emergency email now goes through the outbox. Payments, reminders and invoice
+  notifications come with their features.
 - **Subscriptions and support** (subscriptions-and-support, part 1): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -132,7 +142,13 @@ never in the repository.
 | `MAX_UPLOAD_BYTES` | `5242880` | Largest document upload (5 MB), enforced in the presigned POST policy |
 | `TICKET_MAX_PHOTOS` | `3` | Most photos on one maintenance ticket (maintenance) |
 | `TICKET_REOPEN_DAYS` | `7` | Days after a ticket is resolved or closed during which it can be reopened (maintenance) |
-| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once) |
+| `JOB_RUNNER_SECRET` | — (32+ characters; required in production) | Bearer secret of `POST /api/jobs/run`, the scheduler's call; unset makes the route 404 (billing) |
+| `JOB_BATCH_SECONDS` | `40` | Longest one runner call works, 5–50 seconds; a claimed job is leased for twice this |
+| `JOB_KICK_SECONDS` | `10` | Longest the in-request kick works after a commit that enqueued jobs, 1–20 seconds |
+| `APPROVAL_THRESHOLD_PAISE` | `2500000` | An adjustment or void at or above this amount (₹25,000) needs a second approver; 0 sends every correction to approval (billing) |
+| `BILLING_CHUNK_SIZE` | `500` | Residents billed per transaction in a cycle run, 1–2000 (billing) |
+| `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |
+| `DEMO_MODE` | `false` | `true` shows "Try the demo as …" on `/sign-in` and opens `/api/auth/demo/sign-in` (else 404); seed the accounts first with `pnpm db:seed-demo` (it also adds the demo property, 30 beds, 8 residents, and a live hold, two expected arrivals four checked-in stays, and maintenance tickets and tasks, once; and three billing runs with deposits, a prorated first invoice, the transfer's credit, one adjustment, one correction waiting for approval and one late fee) |
 
 The app validates these at start-up (`src/server/env.ts`) and stops with a message naming the
 bad variable, never its value.

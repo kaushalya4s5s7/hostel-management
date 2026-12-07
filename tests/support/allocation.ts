@@ -39,7 +39,12 @@ export async function newProperty(
   org: Org,
   code: string,
   bedCount = 4,
-  extra: { holdHours?: number } = {},
+  extra: {
+    holdHours?: number;
+    billingDay?: number;
+    graceDays?: number;
+    lateFeeRupees?: number;
+  } = {},
 ): Promise<{ propertyId: string; roomTypeId: string; roomId: string; bedIds: string[] }> {
   const { propertyId } = await createProperty(
     org.ownerCtx,

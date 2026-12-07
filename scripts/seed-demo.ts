@@ -10,6 +10,7 @@
 import { db, pool } from "../src/server/db/client.ts";
 import { DEMO_EMAIL_DOMAIN, DemoSeedError, seedDemo } from "../src/server/identity/demo.ts";
 import { seedDemoStays } from "../src/server/allocation/demo.ts";
+import { seedDemoBilling } from "../src/server/billing/demo.ts";
 import { seedDemoMaintenance } from "../src/server/maintenance/demo.ts";
 import { seedDemoResidents } from "../src/server/residents/demo.ts";
 import { logger } from "../src/server/logger.ts";
@@ -38,6 +39,12 @@ try {
     // Holds, expected arrivals and stays on that property (spec allocation-and-check-in AC18).
     const allocation = await seedDemoStays(db(), { orgId: result.orgId });
     console.log(`  ${allocation.staysCreated} stays and holds added`);
+    // feature 5 (billing): three runs through the real engine, with a credit, an adjustment, a
+    // pending correction and a late fee, once.
+    const billing = await seedDemoBilling(db(), { orgId: result.orgId });
+    console.log(
+      `  ${billing.runsCreated} billing runs and ${billing.invoicesIssued} invoices added`,
+    );
   }
   // feature 8 (maintenance): tickets in every status and three tasks, once.
   const maintenance = result.accounts.find((account) => account.role === "maintenance");

@@ -13,6 +13,16 @@ const positiveInt = z
   .regex(/^[1-9][0-9]{0,8}$/, { error: POSITIVE_INT })
   .transform(Number);
 
+/** A positive integer within [min, max], from plain decimal digits. */
+const boundedInt = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^[1-9][0-9]{0,8}$/, { error: POSITIVE_INT })
+    .transform(Number)
+    .refine((value) => value >= min && value <= max, {
+      error: `must be between ${min} and ${max}`,
+    });
+
 const schema = z
   .object({
     DATABASE_URL: z.url({
@@ -92,6 +102,23 @@ const schema = z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
+    // billing
+    // ADR-B5: the bearer secret of POST /api/jobs/run (the scheduler's call); unset = route 404.
+    JOB_RUNNER_SECRET: z.string().min(32, { error: "must be at least 32 characters" }).optional(),
+    // Longest one runner call works, and longest the in-request kick works (seconds).
+    JOB_BATCH_SECONDS: boundedInt(5, 50).default(40),
+    JOB_KICK_SECONDS: boundedInt(1, 20).default(10),
+    // Attempts before a failing job is `dead`.
+    JOB_MAX_ATTEMPTS: boundedInt(1, 20).default(5),
+    // Residents per billing transaction (doc 02 §2.4: a chunk of 500 takes about 1.5 s).
+    BILLING_CHUNK_SIZE: boundedInt(1, 2000).default(500),
+    // Doc 02 §2.10 (A6): an adjustment or void at or above this (paise, ₹25,000) needs a second
+    // approver. 0 sends every correction to approval.
+    APPROVAL_THRESHOLD_PAISE: z
+      .string()
+      .regex(/^(0|[1-9][0-9]{0,11})$/, { error: "must be a whole number of paise, 0 or more" })
+      .transform(Number)
+      .default(2_500_000),
   })
   .refine((env) => env.PAGE_SIZE <= env.MAX_PAGE_SIZE, {
     path: ["PAGE_SIZE"],
@@ -124,6 +151,11 @@ const schema = z
   .refine((env) => env.MAIL_BACKEND !== "ses" || env.MAIL_FROM !== undefined, {
     path: ["MAIL_FROM"],
     error: "is required when MAIL_BACKEND=ses",
+  })
+  // billing: production needs the secret the scheduler sends (ADR-B5).
+  .refine((env) => env.APP_ENV !== "production" || env.JOB_RUNNER_SECRET !== undefined, {
+    path: ["JOB_RUNNER_SECRET"],
+    error: "is required when APP_ENV=production",
   });
 
 export type Env = z.infer<typeof schema>;

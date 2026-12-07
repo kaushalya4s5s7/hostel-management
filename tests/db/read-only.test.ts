@@ -17,6 +17,27 @@ import {
   transferResident,
 } from "@/server/allocation";
 // --- end feature 4 (allocation) ---
+// billing
+import {
+  addStayCharge,
+  approveCorrection,
+  archiveChargeTemplate,
+  continueCycleRun,
+  createAdjustment,
+  endStayCharge,
+  getInvoice,
+  invoicePdfUrl,
+  issueAdhocInvoice,
+  listInvoices,
+  previewCycleRun,
+  rejectCorrection,
+  setBillingSettings,
+  startCycleRun,
+  upsertChargeTemplate,
+  voidInvoice,
+} from "@/server/billing";
+import { billDeps, clockOn, placeStay, runCycle } from "../support/billing";
+// --- end billing ---
 import { setVerificationStatus } from "@/server/residents/verification";
 import { setBedCondition } from "@/server/inventory/conditions";
 import {
@@ -79,6 +100,15 @@ async function counts(org: Org) {
           (select count(*)::int from residents) as residents,
           (select count(*)::int from documents) as documents,
           (select count(*)::int from stays) as stays,
+          (select count(*)::int from invoices) as invoices,
+          (select count(*)::int from invoice_lines) as invoice_lines,
+          (select count(*)::int from invoice_corrections) as invoice_corrections,
+          (select count(*)::int from ledger_transactions) as ledger_transactions,
+          (select count(*)::int from cycle_runs) as cycle_runs,
+          (select count(*)::int from charge_templates) as charge_templates,
+          (select count(*)::int from stay_charges) as stay_charges,
+          (select count(*)::int from billing_settings) as billing_settings,
+          (select count(*)::int from jobs) as jobs,
           (select count(*)::int from audit_log) as audit`)
       ).rows[0]!,
     database,
@@ -96,6 +126,16 @@ describe("a read-only organisation (AC5)", () => {
   // feature 4 (allocation)
   let stayId: string;
   let spareBeds: string[];
+  // billing: what the billing writes below point at, made while writes still work
+  let billed: {
+    invoiceId: string;
+    templateId: string;
+    stayChargeId: string;
+    stayId: string;
+    correctionId: string;
+    runId: string;
+    residentId: string;
+  };
 
   beforeAll(async () => {
     org = await newOrg("lapse");
@@ -133,6 +173,57 @@ describe("a read-only organisation (AC5)", () => {
       },
       deps,
     ));
+    // billing: a billed stay, a template, a charge and a correction waiting for approval
+    await setSubscription(org, { status: "active", currentPeriodEnd: null });
+    const person = await placeStay(org, {
+      propertyId,
+      bedId: spareBeds[2]!,
+      from: "2027-01-01",
+    });
+    const run = await runCycle(org, org.ownerCtx, propertyId, "2027-01-01", clockOn("2027-01-01"));
+    const [invoice] = (
+      await withTenant(
+        { orgId: org.orgId },
+        (tx) => tx.execute<{ id: string }>(sql`select id from invoices where kind = 'cycle'`),
+        database,
+      )
+    ).rows;
+    const { templateId } = await upsertChargeTemplate(
+      org.ownerCtx,
+      { propertyId, name: "Lapse fee", kind: "fee", monthlyPaise: 10_000 },
+      billDeps(),
+    );
+    const { stayChargeId } = await addStayCharge(
+      org.ownerCtx,
+      {
+        stayId: person.stayId,
+        templateId,
+        effectiveFrom: "2027-02-01",
+        idempotencyKey: "lapse-charge-0001",
+      },
+      billDeps(),
+    );
+    const waiting = await createAdjustment(
+      org.ownerCtx,
+      {
+        invoiceId: invoice!.id,
+        lineKind: "rent",
+        amountPaise: 2_600_000,
+        reason: "Big",
+        idempotencyKey: "lapse-adjust-0001",
+      },
+      billDeps(),
+    );
+    if (waiting.status !== "pending_approval") throw new Error("expected pending");
+    billed = {
+      invoiceId: invoice!.id,
+      templateId,
+      stayChargeId,
+      stayId: person.stayId,
+      correctionId: waiting.correctionId,
+      runId: run.runId,
+      residentId: person.residentId,
+    };
   });
 
   async function listBeds(): Promise<string[]> {
@@ -262,6 +353,65 @@ describe("a read-only organisation (AC5)", () => {
           deps,
         ),
     };
+    // billing: every billing write too (the preview and the poll are `billing.run` writes)
+    const lapse = billDeps(clockOn("2027-01-20"));
+    Object.assign(writes, {
+      setBillingSettings: () => setBillingSettings(ctx, { propertyId, cycleStartMonth: 7 }, lapse),
+      previewCycleRun: () => previewCycleRun(ctx, { propertyId, periodStart: "2027-02-01" }, lapse),
+      startCycleRun: () => startCycleRun(ctx, { propertyId, periodStart: "2027-02-01" }, lapse),
+      continueCycleRun: () => continueCycleRun(ctx, { runId: billed.runId }, lapse),
+      upsertChargeTemplate: () =>
+        upsertChargeTemplate(
+          ctx,
+          { propertyId, name: "New fee", kind: "fee", monthlyPaise: 100 },
+          lapse,
+        ),
+      archiveChargeTemplate: () =>
+        archiveChargeTemplate(ctx, { templateId: billed.templateId }, lapse),
+      addStayCharge: () =>
+        addStayCharge(
+          ctx,
+          {
+            stayId: billed.stayId,
+            kind: "fee",
+            description: "Late",
+            monthlyPaise: 100,
+            effectiveFrom: "2027-03-01",
+            idempotencyKey: "lapse-charge-0002",
+          },
+          lapse,
+        ),
+      endStayCharge: () =>
+        endStayCharge(ctx, { stayChargeId: billed.stayChargeId, effectiveTo: "2027-06-01" }, lapse),
+      issueAdhocInvoice: () =>
+        issueAdhocInvoice(
+          ctx,
+          {
+            residentId: billed.residentId,
+            propertyId,
+            dueDate: "2027-02-01",
+            lines: [{ kind: "fee", description: "Late", amountPaise: 100 }],
+            idempotencyKey: "lapse-adhoc-0001",
+          },
+          lapse,
+        ),
+      createAdjustment: () =>
+        createAdjustment(
+          ctx,
+          {
+            invoiceId: billed.invoiceId,
+            lineKind: "rent",
+            amountPaise: -100,
+            reason: "Late",
+            idempotencyKey: "lapse-adjust-0002",
+          },
+          lapse,
+        ),
+      voidInvoice: () => voidInvoice(ctx, { invoiceId: billed.invoiceId, reason: "Late" }, lapse),
+      approveCorrection: () => approveCorrection(ctx, { correctionId: billed.correctionId }, lapse),
+      rejectCorrection: () =>
+        rejectCorrection(ctx, { correctionId: billed.correctionId, reason: "Late" }, lapse),
+    });
     for (const [name, write] of Object.entries(writes)) {
       expect(await codeOf(write()), name).toBe("ORG_READ_ONLY");
     }
@@ -270,6 +420,19 @@ describe("a read-only organisation (AC5)", () => {
     // Reads still work.
     expect((await listProperties(ctx, {}, deps)).properties.length).toBeGreaterThan(0);
     expect((await getProperty(ctx, { propertyId }, deps)).id).toBe(propertyId);
+    // billing: the lists, the detail and the PDF still work.
+    const reading = billDeps(clockOn("2027-01-20"));
+    const page = await listInvoices(ctx, {}, reading);
+    expect(page.invoices.some((i) => i.id === billed.invoiceId)).toBe(true);
+    expect((await getInvoice(ctx, { invoiceId: billed.invoiceId }, reading)).number).toBe(
+      "INV-000001",
+    );
+    const storage = createLocalStorage({
+      dir: tmpdir(),
+      secret: "test-only-secret-0123456789abcdef-lapse",
+    });
+    const pdf = await invoicePdfUrl(ctx, { invoiceId: billed.invoiceId }, { ...reading, storage });
+    expect(pdf.fileName).toBe("INV-000001.pdf");
   });
 
   it("after a renewal writes work again", async () => {

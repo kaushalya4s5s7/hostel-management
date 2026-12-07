@@ -82,12 +82,14 @@ stay ends at physical exit (F10.3). A transfer ends one stay and starts another 
 ### 4.2.5 Billing (F7)
 | Table | Key columns | Constraints |
 |---|---|---|
-| `charge_templates` | property_id, name, `kind` (fee/extra/discount/concession), amount_paise, recurring | discount/concession stored positive, applied negative |
-| `stay_charges` | stay_id, template_id?, kind, amount_paise, effective_from, effective_to | Resident-specific recurring extras/discounts (P33) |
-| `cycle_runs` | property_id, `period_start`, period_end, status (queued/running/completed/failed), progress, totals | `UNIQUE(property_id, period_start)` |
+| `billing_settings` | property_id (PK), cycle_start_month (1–12, default 1), updated_by | The month quarterly, semester and annual periods count from (A87); kept apart so `properties` is untouched |
+| `charge_templates` | property_id, name, `kind` (fee/extra/discount/concession), monthly_paise > 0, archived_at | discount/concession stored positive, applied negative; `UNIQUE(property_id, lower(name)) WHERE archived_at IS NULL` |
+| `stay_charges` | stay_id, template_id?, kind, description, monthly_paise > 0, effective_from, effective_to (exclusive), ended_by, idempotency_key | Resident-specific recurring extras/discounts (P33); billed like rent, follows a transfer; never deleted |
+| `cycle_runs` | property_id, `period_start`, status (queued/running/completed/failed), pass, cursor_resident_id, residents_examined, invoices_issued, credits_issued, total_paise, job_id | `UNIQUE(property_id, period_start)`; a re-run is a new `pass` of the row |
+| `invoice_corrections` | invoice_id, kind (adjustment/void), line_kind, amount_paise, reason, status (pending_approval/applied/rejected), requested_by, decided_by, result_invoice_id, idempotency_key | `UNIQUE(org_id, idempotency_key)`; every adjustment or void leaves one row (maker-checker, A85) |
 | `invoice_sequences` | org_id, next_number | One row per org; `UPDATE … RETURNING` gives gap-free numbers |
-| `invoices` | org_id, property_id, resident_id, stay_id, `number`, `kind` (cycle/adhoc/deposit/settlement), period_start, period_end, issue_date, due_date, `status` (draft/issued/partially_paid/paid/void), `total_paise`, `snapshot jsonb`, late_fee_applied_at | `UNIQUE(org_id, number)`; **`UNIQUE(org_id, resident_id, period_start) WHERE kind = 'cycle' AND status <> 'void'`** (F7.3, ADR-008); total ≥ 0 |
-| `invoice_lines` | invoice_id, `kind` (rent/deposit/fee/extra/discount/concession/late_fee/proration/adjustment), description, quantity, unit_paise, amount_paise, period_from, period_to | Issued invoices are immutable (trigger); corrections are adjustment invoices (F7.4) |
+| `invoices` | org_id, property_id, resident_id, stay_id, `number`, `kind` (cycle/adhoc/deposit/**adjustment**/settlement), period_start, issue_date, due_date, `status` (issued/partially_paid/paid/void: no drafts), `total_paise`, `snapshot jsonb`, late_fee_paise, late_fee_from, `adjusts_invoice_id`, `adjustment_reason` (manual/stay_credit/late_fee), voided_at/by/reason, pdf_stored_at, void_pdf_stored_at | `UNIQUE(org_id, number)` (gap-free across kinds); **`UNIQUE(org_id, property_id, resident_id, period_start) WHERE kind = 'cycle' AND status <> 'void'`** (F7.3, ADR-008; the property was added, A81); `UNIQUE(stay_id) WHERE kind = 'deposit' AND status <> 'void'`; `UNIQUE(adjusts_invoice_id) WHERE adjustment_reason = 'late_fee' AND status <> 'void'`; total ≥ 0 except an adjustment; **a trigger allows only the void fields, the paid statuses and the set-once PDF markers to change, and no delete**; a deferred trigger checks Σ lines = total |
+| `invoice_lines` | invoice_id, `kind` (rent/deposit/fee/extra/discount/concession/late_fee/proration/adjustment), description, amount_paise (signed), stay_id, stay_charge_id, period_from, period_to, capped, position | Append-only (no UPDATE/DELETE, trigger and revoked privileges); corrections are adjustment invoices (F7.4); the late fee is its own adjustment invoice, not a flag on the invoice |
 
 ### 4.2.6 Payments, ledger, reconciliation (F8, F9)
 | Table | Key columns | Constraints |
@@ -139,7 +141,7 @@ read revenue accounts only, so deposits never count as revenue (F11.3).
 ### 4.2.9 Jobs, imports, subscriptions, audit
 | Table | Key columns | Constraints |
 |---|---|---|
-| `jobs` | org_id?, `type`, payload, `dedup_key`, status (queued/running/succeeded/failed/dead), attempts, run_after, locked_until, last_error | `UNIQUE(dedup_key) WHERE dedup_key IS NOT NULL`; claimed with `FOR UPDATE SKIP LOCKED` (ADR-010) |
+| `jobs` | org_id (**a tenant table**, ADR-B5), `type`, payload (ids only), `dedup_key`, status (queued/running/succeeded/failed/dead), attempts, max_attempts, run_after, locked_until, last_error | `UNIQUE(org_id, dedup_key) WHERE dedup_key IS NOT NULL`; RLS forced; claimed with `FOR UPDATE SKIP LOCKED` inside the organisation's `withTenant` (ADR-010, ADR-B5) |
 | `import_batches` | kind (residents/beds/opening_balances), file_document_id, `file_sha256`, mapping, status (uploaded/validating/validated/committing/committed/failed), totals | **`UNIQUE(org_id, kind, file_sha256)`** (idempotent batch, F5.3) |
 | `import_rows` | batch_id, row_number, data, errors, action (create/skip/duplicate), target_id | `UNIQUE(batch_id, row_number)` |
 | `plans` | `code`, name, max_beds, max_properties, features | `UNIQUE(code)`; seeded (PRD §12 tiers) |
@@ -174,7 +176,7 @@ read revenue accounts only, so deposits never count as revenue (F11.3).
 | `stays(org_id, resident_id, period)` | Resident timeline |
 | `residents(org_id, status, name_normalized)` | Resident list + search |
 | `residents(org_id, phone_e164)`, `residents(org_id, email)` | Duplicate review (F4.4), import dedup (F5.2) |
-| `invoices(org_id, resident_id, period_start DESC, id)` | Resident invoices |
+| `invoices(org_id, resident_id, issue_date DESC, id DESC)`, `invoices(org_id, property_id, issue_date DESC, id DESC)` | Resident invoices, the Billing list (issue date, not period: adjustments and deposits have none) |
 | `invoices(org_id, property_id, due_date) WHERE status IN ('issued','partially_paid')` | Overdue dues, reminders (doc 02 §2.3) |
 | `payments(org_id, resident_id, received_at DESC, id)` | Receipts, ledger |
 | `payments(org_id, status, received_at) WHERE method = 'online'` | Reconciliation (unmatched) |
@@ -248,20 +250,30 @@ COMMIT
 ```
 Billing starts at the check-in date (F6.1), so check-in can only happen once (F6 AC).
 
-### Billing cycle run (F7) as a chunked job
+### Billing cycle run (F7) as a chunked job (as built, billing)
 ```
-enqueue job(type='billing.cycle', dedup_key='cycle:<property>:<period>')   → cycle_runs row (queued)
-runner: claim job → for the next 500 active stays without an invoice for the period:
+startCycleRun: INSERT cycle_runs(property, period_start) ON CONFLICT DO NOTHING; lock the row;
+  queued/running → return it (existing); completed/failed → pass + 1; enqueue
+  job('billing.cycle_run', dedup 'cycle:<run>:<pass>') in the same transaction; audit cycle_run.started
+runner: claim the job (SKIP LOCKED, lease) → ONE chunk per call, each its own transaction:
   BEGIN
-    for each stay: compute lines (rent prorated by stay overlap with the period, stay_charges,
-                   discounts, concessions) → INSERT invoice (+ lines, snapshot) ON CONFLICT DO NOTHING
-                   → ledger +receivable → audit → notification + email outbox
-    UPDATE cycle_runs progress
-  COMMIT
-  if more remain and time used < JOB_BATCH_SECONDS: next chunk; else re-enqueue itself
+    lock the run, then the chunk's residents (FOR UPDATE, id order)         -- lock order: run, resident,
+    load stays, coverage, charges, existing invoices in a few grouped queries --   invoices, sequence
+    per resident: stay credits for stays that ended inside a billed period (stay_credit adjustment),
+                  then each stay billed from its coverage to the end of its own period that contains
+                  the run's period start (rent / proration lines + charges, discounts capped),
+                  skipped when the (property, resident, period) cycle invoice already exists
+                  → INSERT invoice (number from invoice_sequences, snapshot) + lines + ledger
+                    transaction (receivable +total, revenue −) + audit invoice.issued
+                  → a deposit invoice for a chain's first stay billed for the first time
+                  → a late-fee job for the cycle invoice (when the property has a late fee)
+    UPDATE cycle_runs progress and cursor
+  COMMIT  → `done: false` re-queues the job at once until the last chunk
 ```
-Late fees are a separate daily job: open invoices past `due_date + grace_days` get one
-late-fee adjustment invoice line, guarded by `late_fee_applied_at`.
+The late fee is a job per cycle invoice (not a daily sweep): due at the start of `due_date +
+grace_days + 1` in the property's time zone, it issues one `late_fee` adjustment invoice if the
+invoice is not void and its amount due is above 0; the database holds "once" with a unique
+index (A86). A void reverses the invoice's ledger transaction once and frees the cycle key.
 
 ### Record an offline payment (F8.1, F8.2)
 ```

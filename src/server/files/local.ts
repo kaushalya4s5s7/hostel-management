@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, open, readFile, stat, writeFile } from "node:fs/promises";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isStorageKey } from "./keys";
 import { attachment } from "./s3";
@@ -109,6 +109,15 @@ export function createLocalStorage(config: {
       } catch {
         return { exists: false };
       }
+    },
+
+    async putObject({ key, body }) {
+      if (!isStorageKey(key)) throw new Error("putObject: not a storage key");
+      await mkdir(dirname(pathOf(key)), { recursive: true });
+      // Written beside the key and renamed over it, so a reader never sees half a file.
+      const temporary = `${pathOf(key)}.${randomUUID()}.tmp`;
+      await writeFile(temporary, body);
+      await rename(temporary, pathOf(key));
     },
 
     async acceptUpload(token, contentType, bytes) {

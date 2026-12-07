@@ -99,11 +99,14 @@ one aggregate, archived on request), `getProperty`, `listStructure`, `listRoomTy
 ### Billing (F7)
 | Action | Perm | Input | Specific errors |
 |---|---|---|---|
-| `upsertChargeTemplate`, `setStayCharges` | `billing.configure` | … | — |
-| `startCycleRun` | `billing.run` | propertyId, periodStart | `RUN_EXISTS` (returns the existing run: idempotent) |
-| `issueAdhocInvoice` ✱ | `billing.invoice` | residentId, lines[] | — |
-| `createAdjustment` ✱ | `billing.adjust` | invoiceId, amountPaise (±), reason | `NEEDS_APPROVAL` at or above the threshold (A6) |
-| `voidInvoice` | `billing.adjust` | invoiceId, reason | `HAS_PAYMENTS` |
+| `setBillingSettings` | `billing.configure` | propertyId, cycleStartMonth (1–12) | `VALIDATION_FAILED`, `INVALID_TRANSITION` (archived property); a month already in force changes and audits nothing |
+| `upsertChargeTemplate`, `archiveChargeTemplate` | `billing.configure` | propertyId or templateId, name, kind (fee/extra/discount/concession), monthlyPaise > 0 / templateId | `NAME_TAKEN` (an active template of the property has the name), `INVALID_TRANSITION` (archived) |
+| `addStayCharge` ✱, `endStayCharge` | `billing.configure` | stayId, templateId or (kind, description, monthlyPaise), effectiveFrom, effectiveTo?, idempotencyKey / stayChargeId, effectiveTo | `VALIDATION_FAILED` (amount, dates, a start before the stay), `INVALID_TRANSITION` (a hold, an ended or cancelled stay, an archived template, a charge that already ended); `addStayCharge` answers `billedThrough` |
+| `previewCycleRun`, `startCycleRun`, `continueCycleRun` | `billing.run` | propertyId, periodStart / runId | `VALIDATION_FAILED` (not a billing day, or after the next period start), `INVALID_TRANSITION` (archived property). **`RUN_EXISTS` is dropped**: a run that is queued or running is returned as it is (`existing: true`); a finished one starts again as a new pass |
+| `issueAdhocInvoice` ✱ | `billing.invoice` | residentId, propertyId, dueDate, lines[1–20] (kind, description, amountPaise, templateId?), idempotencyKey | `VALIDATION_FAILED` (a negative total, a past due date, a resident without a checked-in stay in the property) |
+| `createAdjustment` ✱ | `billing.adjust` | invoiceId, lineKind (rent/fee/extra), amountPaise (±), reason, idempotencyKey | `ADJUSTMENT_EXCEEDS_TOTAL`, `INVALID_TRANSITION`. **`NEEDS_APPROVAL` is a result, not an error**: at or above `APPROVAL_THRESHOLD_PAISE` (A6) the action answers `{ status: "pending_approval", correctionId }` |
+| `voidInvoice` | `billing.adjust` | invoiceId, reason, idempotencyKey? | `HAS_ADJUSTMENTS` (void them first), `HAS_PAYMENTS` (reserved until feature 6), `INVALID_TRANSITION` (already void or waiting); the same threshold rule, by the invoice's total |
+| `approveCorrection`, `rejectCorrection` | `billing.adjust` | correctionId, note? / reason | `SELF_APPROVAL_NOT_ALLOWED` (403: the requester), `INVALID_TRANSITION` (already decided), and the rules of the correction re-checked under lock |
 
 ### Payments and ledger (F8, F9)
 | Action | Perm | Input | Specific errors |
@@ -168,7 +171,8 @@ the same `authorize()` checks. Lists take `page`, `pageSize` (default 20, max 10
 | `GET /api/ready` | none | DB + storage reachable | 200 `{"status":"ready","checks":{…}}`, 503 with the failed check |
 | `ALL /api/auth/*` | Better Auth | Sign-in/out, verification, OTP reset, 2FA | library-defined; rate limited |
 | `POST /api/webhooks/payments/:provider` | provider signature | Payment events | 200 (processed or duplicate), 400 (malformed), 401 (bad signature) |
-| `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` | Process jobs for ≤ 40 s | 200 `{"processed":n,"remaining":m}`, 401 |
+| `POST /api/jobs/run` | `Authorization: Bearer <JOB_RUNNER_SECRET>` (constant-time compare) | Process due jobs for ≤ `JOB_BATCH_SECONDS` (ADR-B5) | 200 `{"processed":n,"remaining":m}`; 401 with no job touched; **404 when no `JOB_RUNNER_SECRET` is configured** (development, test); 405 for any other method |
+| `GET /api/invoices/:invoiceId/pdf?org=<slug>` | session + `authorize(ledger.view)` on the invoice's property (staff), or the invoice's own resident through the portal context | 302 to a 60 s presigned attachment `INV-000123.pdf` (rendered once from the invoice's snapshot, stored privately; a void invoice has its own VOID-marked PDF) | 302; 404 for anything unauthorised, the same body each time: signed out, without `org`, another organisation, a property outside the scope, a role without `ledger.view`, another resident's invoice, an unknown id; 503 `INTERNAL` when the PDF could not be stored (nothing recorded; a retry works) |
 | `GET /api/ticket-photos/:documentId?org=<slug>` | session + `authorize(ticket.view)` on the owning ticket (staff, or a resident through the portal context) | 302 to a 60 s presigned S3 URL (attachment, nosniff) | 302; 404 for anything unauthorised: signed out, without `org`, another organisation, another resident's ticket, an unassigned maintenance member, a pending upload; `/api/documents/:id` never serves a ticket photo |
 | `GET /api/documents/:documentId?org=<slug>` | session + `authorize()` (ID proofs need `document.identity.view`) | 302 to a 60 s presigned S3 URL (attachment); the organisation comes from `org` because a person may belong to several; viewing an ID proof is audited `document.viewed` | 302; 404 for anything unauthorised, another organisation's, signed out or without `org` |
 | `POST /api/dev-storage/upload`, `GET /api/dev-storage/download` | signed expiring token | **[added]** The local storage backend's stand-in for presigned POST/GET (development and test) | 204 / file; 404 in production |
@@ -235,6 +239,8 @@ failure shape (§3.2) through `action()`. Both use the same codes:
 | `CONFLICT` codes (`BED_UNAVAILABLE`, `ALREADY_REFUNDED`, `INVALID_TRANSITION`, …) | 409 | Business rule or race lost |
 | `BED_NOT_SELLABLE`, `RESIDENT_HAS_STAY`, `RESIDENT_HAS_HOLD` **[added]**, `ALREADY_CHECKED_IN`, `EFFECTIVE_DATE_INVALID` | 409 | Allocation: a bed that isn't ready or is archived; a resident who already has a bed or a live hold; a second check-in; a transfer date outside the stay (allocation-and-check-in) |
 | `BACKDATE_NOT_ALLOWED` | 403 | A check-in or transfer dated before today without `stay.backdate` (owner, admin) |
+| `ADJUSTMENT_EXCEEDS_TOTAL`, `HAS_ADJUSTMENTS`, `HAS_PAYMENTS` | 409 | Billing: an adjustment that would take an invoice's adjusted total below 0; a void of an invoice that has live adjustments or (from feature 6) payments |
+| `SELF_APPROVAL_NOT_ALLOWED` | 403 | A correction's requester approving their own (billing; settlement uses it too) |
 | `PLAN_LIMIT_*` | 403 | Entitlement quota reached |
 | `PLAN_BELOW_USAGE` | 409 | A platform plan change below the organisation's current usage |
 | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` | 400 | Upload type outside PDF/JPEG/PNG/WebP, or over `MAX_UPLOAD_BYTES` (residents) |

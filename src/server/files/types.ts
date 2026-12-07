@@ -31,4 +31,9 @@ export interface FileStorage {
   }): Promise<string>;
   /** The size and first `bytes` bytes of an object, read with a ranged GET. */
   readHead(key: string, bytes: number): Promise<ObjectHead>;
+  /**
+   * Stores `body` under `key` (server-side, for files the app made itself, such as an invoice
+   * PDF), replacing what is there. The bytes of a person's upload never come this way.
+   */
+  putObject(input: { key: string; body: Uint8Array; contentType: string }): Promise<void>;
 }

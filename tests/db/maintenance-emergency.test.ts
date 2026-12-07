@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakeClock } from "@/server/adapters/clock";
+import { tickets } from "@/server/db/schema";
 import { withTenant } from "@/server/db/tenant";
+import { runJobs } from "@/server/jobs";
+import { routeEmergency } from "@/server/maintenance/emergency";
 import { createMailDelivery } from "@/server/mail";
 import { createCaptureMailer } from "@/server/mail/capture";
 import type { MailMessage, Mailer } from "@/server/mail/message";
@@ -55,6 +59,29 @@ beforeAll(async () => {
   resident = await newResidentAccount(site.org, site.p1, "Emergency Resident");
 });
 
+/** The outbox rows of a ticket's emergency mail, read as the administrator (RLS bypassed). */
+async function mailJobs(ticketId: string) {
+  const client = new Client({ connectionString: adminDatabaseUrl() });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      attempts: number;
+      last_error: string | null;
+      payload: { ticketId: string; userId: string };
+      dedup_key: string;
+    }>(
+      `select id, status, attempts, last_error, payload, dedup_key from jobs
+        where type = 'maintenance.emergency_mail' and payload->>'ticketId' = $1 order by dedup_key`,
+      [ticketId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
 const ownerEmail = async () => {
   const { rows } = await withTenant(
     site.org,
@@ -88,6 +115,16 @@ describe("routing an emergency (AC11)", () => {
       deps(),
     );
     expect(await eventTypes(site.org.orgId, ticketId)).toEqual(["created", "emergency_routed"]);
+    // KD70, AC3: one outbox job per distinct recipient, written in the ticket's transaction and
+    // sent by the kick after commit; payloads hold ids only.
+    const jobs = await mailJobs(ticketId);
+    expect(jobs).toHaveLength(3);
+    expect(jobs.map((job) => job.status)).toEqual(["succeeded", "succeeded", "succeeded"]);
+    for (const job of jobs) {
+      expect(Object.keys(job.payload).sort()).toEqual(["ticketId", "userId"]);
+      expect(job.dedup_key).toMatch(new RegExp(`^emergency:${ticketId}:1:`));
+    }
+    expect(new Set(jobs.map((job) => job.payload.userId)).size).toBe(3);
     // Owner, admin and the warden herself (a warden scoped to P1); nobody else.
     expect(recipients()).toEqual([await ownerEmail(), emailOf(admin), emailOf(warden)].sort());
     const event = (await getTicket(warden.ctx, { ticketId }, maintenanceDeps)).events[1]!;
@@ -228,6 +265,12 @@ describe("delivery (AC11)", () => {
     expect(created).toBe(true);
     expect((await getTicket(warden.ctx, { ticketId }, maintenanceDeps)).status).toBe("open");
     expect(await eventTypes(site.org.orgId, ticketId)).toContain("emergency_routed");
+    // The failed sends are kept for a retry, with the error class only (never the message).
+    const jobs = await mailJobs(ticketId);
+    expect(jobs).toHaveLength(3);
+    for (const job of jobs) {
+      expect([job.status, job.attempts, job.last_error]).toEqual(["queued", 1, "Error"]);
+    }
   });
 
   // AC11
@@ -281,5 +324,117 @@ describe("delivery (AC11)", () => {
     );
     expect(demoMail).toHaveLength(1);
     expect(demoMail[0]!.demo).toBe(true);
+  });
+});
+
+describe("the outbox (AC3, KD70)", () => {
+  // AC3
+  it("retries a failing send and then delivers one mail per recipient", async () => {
+    sent = [];
+    let failing = true;
+    const flaky = async (message: MailMessage) => {
+      if (failing) throw new Error(`SES is down for ${message.to}`);
+      sent.push(message);
+      return true;
+    };
+    const { ticketId } = await raise(
+      warden.ctx,
+      { propertyId: site.p1, priority: "emergency" },
+      { ...maintenanceDeps, deliver: flaky },
+    );
+    expect(sent).toHaveLength(0);
+    expect((await mailJobs(ticketId)).map((job) => job.status)).toEqual([
+      "queued",
+      "queued",
+      "queued",
+    ]);
+
+    // Not due yet (backoff of two minutes): a runner call a minute later does nothing. The
+    // runner is limited to this ticket's jobs: earlier tests of the file left others queued.
+    const only = (await mailJobs(ticketId)).map((job) => job.id);
+    failing = false;
+    const soon = await runJobs({
+      budgetMs: 5000,
+      only,
+      orgId: site.org.orgId,
+      clock: fakeClock(new Date(Date.now() + 60_000)),
+      database,
+      limits: maintenanceDeps.limits,
+      services: { deliver: flaky, baseUrl: "http://127.0.0.1:3000" },
+    });
+    expect(soon.processed).toBe(0);
+    expect(sent).toHaveLength(0);
+
+    // Due: the runner sends exactly one mail per recipient.
+    await runJobs({
+      budgetMs: 5000,
+      only,
+      orgId: site.org.orgId,
+      clock: fakeClock(new Date(Date.now() + 5 * 60_000)),
+      database,
+      limits: maintenanceDeps.limits,
+      services: { deliver: flaky, baseUrl: "http://127.0.0.1:3000" },
+    });
+    expect(recipients()).toEqual([await ownerEmail(), emailOf(admin), emailOf(warden)].sort());
+    expect((await mailJobs(ticketId)).map((job) => [job.status, job.attempts])).toEqual([
+      ["succeeded", 1],
+      ["succeeded", 1],
+      ["succeeded", 1],
+    ]);
+
+    // A second runner call sends nothing more.
+    await runJobs({
+      budgetMs: 5000,
+      only,
+      orgId: site.org.orgId,
+      clock: fakeClock(new Date(Date.now() + 10 * 60_000)),
+      database,
+      limits: maintenanceDeps.limits,
+      services: { deliver: flaky },
+    });
+    expect(sent).toHaveLength(3);
+  });
+
+  // AC3
+  it("leaves no job and sends no mail when the ticket's transaction rolls back", async () => {
+    sent = [];
+    const { ticketId } = await raise(warden.ctx, { propertyId: site.p1 }, deps());
+    const before = (await eventTypes(site.org.orgId, ticketId)).length;
+    await expect(
+      withTenant(
+        warden.ctx,
+        async (tx) => {
+          const [row] = await tx.select().from(tickets).where(eq(tickets.id, ticketId));
+          const ids = await routeEmergency(tx, warden.ctx, row!, deps());
+          expect(ids).toHaveLength(3);
+          throw new Error("the ticket change failed after routing");
+        },
+        database,
+      ),
+    ).rejects.toThrow("the ticket change failed");
+    expect(await mailJobs(ticketId)).toHaveLength(0);
+    expect((await eventTypes(site.org.orgId, ticketId)).length).toBe(before);
+    // Nothing to kick, and a runner call finds nothing to send.
+    await runJobs({
+      budgetMs: 2000,
+      orgId: site.org.orgId,
+      database,
+      limits: maintenanceDeps.limits,
+      services: { deliver: deps().deliver },
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  // AC3
+  it("routes again, with new jobs, when a ticket is lowered and raised again (each routing is its own set)", async () => {
+    sent = [];
+    const { ticketId } = await raise(warden.ctx, { propertyId: site.p1 }, deps());
+    await setTicketPriority(warden.ctx, { ticketId, priority: "emergency" }, deps());
+    await setTicketPriority(warden.ctx, { ticketId, priority: "normal" }, deps());
+    await setTicketPriority(warden.ctx, { ticketId, priority: "emergency" }, deps());
+    const jobs = await mailJobs(ticketId);
+    expect(jobs).toHaveLength(6);
+    expect(new Set(jobs.map((job) => job.dedup_key.split(":")[2]))).toEqual(new Set(["1", "2"]));
+    expect(sent).toHaveLength(6);
   });
 });
