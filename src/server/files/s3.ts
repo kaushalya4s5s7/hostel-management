@@ -1,7 +1,21 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  S3Client,
+  UploadPartCommand,
+  type CompletedPart,
+} from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { FileStorage, ObjectHead } from "./types";
+import type { FileStorage, ObjectHead, ObjectWriter } from "./types";
+
+/** Multipart parts are 8 MB (S3 needs 5 MB or more for every part but the last). */
+export const PART_BYTES = 8 * 1024 * 1024;
+/** `DeleteObjects` takes at most 1,000 keys. */
+export const DELETE_BATCH = 1000;
 
 /**
  * The production backend (ADR-011): a private bucket, credentials from the runtime's role (the
@@ -44,6 +58,105 @@ export function createS3Storage(config: {
         }),
         { expiresIn: expiresInSeconds },
       );
+    },
+
+    async writeObject(key, contentType): Promise<ObjectWriter> {
+      const { UploadId } = await client.send(
+        new CreateMultipartUploadCommand({
+          Bucket: config.bucket,
+          Key: key,
+          ContentType: contentType,
+        }),
+      );
+      if (!UploadId) throw new Error("writeObject: no upload id");
+      const parts: CompletedPart[] = [];
+      let pending: Uint8Array[] = [];
+      let pendingBytes = 0;
+      let total = 0;
+      let spent = false;
+      const flush = async () => {
+        if (pendingBytes === 0 && parts.length > 0) return;
+        const body = Buffer.concat(pending, pendingBytes);
+        pending = [];
+        pendingBytes = 0;
+        const partNumber = parts.length + 1;
+        const out = await client.send(
+          new UploadPartCommand({
+            Bucket: config.bucket,
+            Key: key,
+            UploadId,
+            PartNumber: partNumber,
+            Body: body,
+          }),
+        );
+        parts.push({ ETag: out.ETag, PartNumber: partNumber });
+      };
+      const abort = async () => {
+        if (spent) return;
+        spent = true;
+        await client
+          .send(new AbortMultipartUploadCommand({ Bucket: config.bucket, Key: key, UploadId }))
+          .catch(() => undefined);
+      };
+      return {
+        async write(chunk) {
+          if (spent) throw new Error("writeObject: writer is spent");
+          pending.push(chunk);
+          pendingBytes += chunk.length;
+          total += chunk.length;
+          while (pendingBytes >= PART_BYTES) {
+            const all = Buffer.concat(pending, pendingBytes);
+            const rest = all.subarray(PART_BYTES);
+            pending = [all.subarray(0, PART_BYTES)];
+            pendingBytes = PART_BYTES;
+            try {
+              await flush();
+            } catch (error) {
+              await abort();
+              throw error;
+            }
+            pending = rest.length > 0 ? [rest] : [];
+            pendingBytes = rest.length;
+          }
+        },
+        async finish() {
+          if (spent) throw new Error("writeObject: writer is spent");
+          try {
+            // The last part (or the only one) may be any size, even empty for an empty object.
+            if (pendingBytes > 0 || parts.length === 0) await flush();
+            await client.send(
+              new CompleteMultipartUploadCommand({
+                Bucket: config.bucket,
+                Key: key,
+                UploadId,
+                MultipartUpload: { Parts: parts },
+              }),
+            );
+          } catch (error) {
+            await abort();
+            throw error;
+          }
+          spent = true;
+          return { sizeBytes: total };
+        },
+        abort,
+      };
+    },
+
+    async deleteObjects(keys) {
+      for (let start = 0; start < keys.length; start += DELETE_BATCH) {
+        const batch = keys.slice(start, start + DELETE_BATCH);
+        const out = await client.send(
+          new DeleteObjectsCommand({
+            Bucket: config.bucket,
+            // Quiet: only failures are reported. A missing key is not one.
+            Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
+        if (out.Errors && out.Errors.length > 0) {
+          throw new Error(`deleteObjects: ${out.Errors.length} keys were not deleted`);
+        }
+      }
     },
 
     async readHead(key, bytes): Promise<ObjectHead> {

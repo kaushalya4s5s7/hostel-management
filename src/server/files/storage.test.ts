@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -193,5 +193,130 @@ describe("magic numbers", () => {
     for (const type of ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const) {
       expect(matchesContentType(html, type)).toBe(false);
     }
+  });
+});
+
+// subscriptions part 2: streamed writes and batch deletes (spec "Storage").
+describe("streamed writes and batch deletes", () => {
+  const key = () => newStorageKey(ORG);
+
+  describe("local backend", () => {
+    it("writes in chunks, appears at finish, and aborts without a trace", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "hostel-"));
+      const storage = createLocalStorage({ dir, secret });
+      const finished = key();
+      const writer = await storage.writeObject(finished, "application/zip");
+      await writer.write(new TextEncoder().encode("hello "));
+      expect(await storage.readHead(finished, 4)).toEqual({ exists: false });
+      await writer.write(new TextEncoder().encode("world"));
+      expect(await writer.finish()).toEqual({ sizeBytes: 11 });
+      expect(await readFile(join(dir, finished), "utf8")).toBe("hello world");
+
+      const aborted = key();
+      const second = await storage.writeObject(aborted, "application/zip");
+      await second.write(new Uint8Array([1, 2, 3]));
+      await second.abort();
+      expect(await storage.readHead(aborted, 4)).toEqual({ exists: false });
+      expect(await readdir(join(dir, "org", ORG))).toEqual([finished.split("/")[2]]);
+      await expect(second.write(new Uint8Array([4]))).rejects.toThrow(/spent/);
+    });
+
+    it("deletes a batch and ignores a key that is not there", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "hostel-"));
+      const storage = createLocalStorage({ dir, secret });
+      const a = key();
+      const b = key();
+      for (const k of [a, b]) {
+        const writer = await storage.writeObject(k, "application/zip");
+        await writer.write(new Uint8Array([1]));
+        await writer.finish();
+      }
+      await storage.deleteObjects([a, b, key()]);
+      expect(await storage.readHead(a, 1)).toEqual({ exists: false });
+      expect(await storage.readHead(b, 1)).toEqual({ exists: false });
+      await expect(stat(join(dir, a))).rejects.toThrow();
+    });
+
+    it("refuses a write that is not a storage key", async () => {
+      const storage = createLocalStorage({ dir: await mkdtemp(join(tmpdir(), "hostel-")), secret });
+      await expect(storage.writeObject("../x", "application/zip")).rejects.toThrow(/storage key/);
+    });
+  });
+
+  describe("S3 backend (commands recorded, never sent)", () => {
+    type Sent = { name: string; input: Record<string, unknown> };
+    function fakeS3(failOn?: string) {
+      const sent: Sent[] = [];
+      const client = new S3Client({
+        region: "ap-south-1",
+        credentials: { accessKeyId: "AKIAFAKEFAKEFAKEFAKE", secretAccessKey: "fake-secret" },
+      });
+      client.send = (async (command: {
+        constructor: { name: string };
+        input: Record<string, unknown>;
+      }) => {
+        sent.push({ name: command.constructor.name, input: command.input });
+        if (command.constructor.name === failOn) throw new Error("boom");
+        if (command.constructor.name === "CreateMultipartUploadCommand") return { UploadId: "u1" };
+        if (command.constructor.name === "UploadPartCommand") {
+          return { ETag: `etag-${String(command.input.PartNumber)}` };
+        }
+        return {};
+      }) as unknown as typeof client.send;
+      return {
+        sent,
+        storage: createS3Storage({ bucket: "hostel-docs-1", region: "ap-south-1", client }),
+      };
+    }
+    const MB = 1024 * 1024;
+
+    it("uploads in 8 MB parts and completes with every part", async () => {
+      const { sent, storage } = fakeS3();
+      const writer = await storage.writeObject(key(), "application/zip");
+      await writer.write(new Uint8Array(5 * MB));
+      await writer.write(new Uint8Array(13 * MB));
+      expect(await writer.finish()).toEqual({ sizeBytes: 18 * MB });
+      const sizes = sent
+        .filter((c) => c.name === "UploadPartCommand")
+        .map((c) => (c.input.Body as Buffer).length);
+      expect(sizes).toEqual([8 * MB, 8 * MB, 2 * MB]);
+      const complete = sent.find((c) => c.name === "CompleteMultipartUploadCommand")!;
+      expect(complete.input.MultipartUpload).toEqual({
+        Parts: [
+          { ETag: "etag-1", PartNumber: 1 },
+          { ETag: "etag-2", PartNumber: 2 },
+          { ETag: "etag-3", PartNumber: 3 },
+        ],
+      });
+      expect(sent.some((c) => c.name === "AbortMultipartUploadCommand")).toBe(false);
+    });
+
+    it("aborts the upload when a part fails, and on request", async () => {
+      const failing = fakeS3("UploadPartCommand");
+      const writer = await failing.storage.writeObject(key(), "application/zip");
+      await expect(writer.write(new Uint8Array(9 * MB))).rejects.toThrow("boom");
+      expect(failing.sent.map((c) => c.name)).toContain("AbortMultipartUploadCommand");
+
+      const calm = fakeS3();
+      const second = await calm.storage.writeObject(key(), "application/zip");
+      await second.write(new Uint8Array(10));
+      await second.abort();
+      expect(calm.sent.map((c) => c.name)).toEqual([
+        "CreateMultipartUploadCommand",
+        "AbortMultipartUploadCommand",
+      ]);
+      expect(calm.sent.some((c) => c.name === "CompleteMultipartUploadCommand")).toBe(false);
+    });
+
+    it("deletes in batches of 1,000 keys", async () => {
+      const { sent, storage } = fakeS3();
+      await storage.deleteObjects(Array.from({ length: 2500 }, () => key()));
+      const batches = sent.filter((c) => c.name === "DeleteObjectsCommand");
+      expect(batches.map((c) => (c.input.Delete as { Objects: unknown[] }).Objects.length)).toEqual(
+        [1000, 1000, 500],
+      );
+      await storage.deleteObjects([]);
+      expect(sent.filter((c) => c.name === "DeleteObjectsCommand")).toHaveLength(3);
+    });
   });
 });
