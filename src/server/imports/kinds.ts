@@ -47,6 +47,11 @@ export interface CommitContext {
 export interface KindHandler {
   /** Judges one chunk of rows, in row order; looks things up once per chunk. */
   validateChunk(vc: ValidateContext, rows: StagedRow[]): Promise<Verdict[]>;
+  /**
+   * Batch-wide checks once every row has its verdict (the plan's bed quota). May change rows;
+   * returns extra counts to store (a `blockingError` refuses the commit).
+   */
+  finishValidation?(tx: Transaction, batch: BatchRecord): Promise<{ blockingError?: string }>;
   /** Writes one valid row through the domain function; returns the created record's id. */
   commitRow(cc: CommitContext, row: StagedRow): Promise<string>;
 }

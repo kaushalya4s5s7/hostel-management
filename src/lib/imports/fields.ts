@@ -100,9 +100,71 @@ export const RESIDENT_FIELDS: readonly FieldSpec[] = [
   },
 ];
 
+export const INVENTORY_FIELDS: readonly FieldSpec[] = [
+  {
+    key: "roomType",
+    header: "Room type",
+    required: true,
+    format: "Text, up to 60 characters. A new type is created with this capacity and rate.",
+    example: "Double sharing",
+  },
+  {
+    key: "capacity",
+    header: "Capacity",
+    required: true,
+    format:
+      "Whole number of beds the room type holds, at least 1 and within the organisation's limit",
+    example: "2",
+  },
+  {
+    key: "monthlyRate",
+    header: "Monthly rate",
+    required: true,
+    format:
+      "Rupees, up to 2 decimals. Used only for a new room type; an existing type keeps its rates.",
+    example: "8500",
+  },
+  {
+    key: "roomNumber",
+    header: "Room number",
+    required: true,
+    format: "Text, up to 20 characters. Rows with the same number make one room.",
+    example: "101",
+  },
+  {
+    key: "bedCode",
+    header: "Bed code",
+    required: true,
+    format: "Text, up to 30 characters, unique in the property",
+    example: "101-A",
+  },
+  {
+    key: "block",
+    header: "Block",
+    required: false,
+    format: "Text, up to 60 characters. Created if the property has no such block.",
+    example: "North",
+  },
+  {
+    key: "floor",
+    header: "Floor",
+    required: false,
+    format: "Text, up to 60 characters (Ground, 1, 2 ...). Created if missing.",
+    example: "Ground",
+  },
+  {
+    key: "accessible",
+    header: "Accessible",
+    required: false,
+    format: "yes or no",
+    example: "no",
+  },
+];
+
 /** The field table of a kind; later tickets add the other kinds. */
 export const FIELD_TABLES: Partial<Record<ImportKind, readonly FieldSpec[]>> = {
   residents: RESIDENT_FIELDS,
+  inventory: INVENTORY_FIELDS,
 };
 
 export function fieldsOf(kind: ImportKind): readonly FieldSpec[] {

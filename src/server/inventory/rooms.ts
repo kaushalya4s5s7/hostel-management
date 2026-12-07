@@ -121,18 +121,7 @@ export async function upsertRoomType(
         await assertPropertyWritable(tx, ctx, "inventory.manage", input.propertyId);
         const actor = { userId: ctx.userId, role: ctx.role };
         if (input.roomTypeId === undefined) {
-          const [row] = await tx
-            .insert(roomTypes)
-            .values({ orgId: ctx.orgId, propertyId: input.propertyId, ...values })
-            .returning({ id: roomTypes.id });
-          await recordAudit(tx, {
-            orgId: ctx.orgId,
-            actor,
-            action: "room_type.created",
-            entity: { type: "room_type", id: row!.id },
-            propertyId: input.propertyId,
-            after: values,
-          });
+          const row = await createRoomTypeIn(tx, actorOf(ctx), input.propertyId, values);
           return { roomTypeId: row!.id };
         }
         const [before] = await tx
@@ -166,6 +155,32 @@ export async function upsertRoomType(
     }
     throw error;
   }
+}
+
+/**
+ * The create branch of `upsertRoomType` on a caller's transaction: the row and its
+ * `room_type.created` audit row. The name's uniqueness is the database's (`room_types_property_name_key`).
+ */
+export async function createRoomTypeIn(
+  tx: Transaction,
+  actor: InventoryActor,
+  propertyId: string,
+  values: { name: string; capacity: number; amenities: string[] },
+  extra: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const [row] = await tx
+    .insert(roomTypes)
+    .values({ orgId: actor.orgId, propertyId, ...values })
+    .returning({ id: roomTypes.id });
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: "room_type.created",
+    entity: { type: "room_type", id: row!.id },
+    propertyId,
+    after: { ...values, ...extra },
+  });
+  return { id: row!.id };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -216,19 +231,11 @@ export async function setRateCard(
             and(eq(roomTypes.id, input.roomTypeId), eq(roomTypes.propertyId, input.propertyId)),
           );
         if (!type) throw notFound();
-        const [row] = await tx
-          .insert(rateCards)
-          .values({ orgId: ctx.orgId, roomTypeId: input.roomTypeId, ...values })
-          .returning({ id: rateCards.id });
-        await recordAudit(tx, {
-          orgId: ctx.orgId,
-          actor: { userId: ctx.userId, role: ctx.role },
-          action: "rate_card.created",
-          entity: { type: "rate_card", id: row!.id },
-          propertyId: input.propertyId,
-          after: { roomTypeId: input.roomTypeId, ...values },
+        const row = await createRateCardIn(tx, actorOf(ctx), input.propertyId, {
+          roomTypeId: input.roomTypeId,
+          ...values,
         });
-        return { rateCardId: row!.id };
+        return { rateCardId: row.id };
       },
       deps.database ?? db(),
     );
@@ -240,6 +247,34 @@ export async function setRateCard(
     }
     throw error;
   }
+}
+
+/** A rate card on a caller's transaction: the row and its `rate_card.created` audit row. */
+export async function createRateCardIn(
+  tx: Transaction,
+  actor: InventoryActor,
+  propertyId: string,
+  values: {
+    roomTypeId: string;
+    monthlyPaise: number;
+    depositPaise: number;
+    effectiveFrom: string;
+  },
+  extra: Record<string, unknown> = {},
+): Promise<{ id: string }> {
+  const [row] = await tx
+    .insert(rateCards)
+    .values({ orgId: actor.orgId, ...values })
+    .returning({ id: rateCards.id });
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: "rate_card.created",
+    entity: { type: "rate_card", id: row!.id },
+    propertyId,
+    after: { ...values, ...extra },
+  });
+  return { id: row!.id };
 }
 
 function rateView(row: {
@@ -427,7 +462,7 @@ function assertCapacity(
   }
 }
 
-function mapRoomErrors(error: unknown): never {
+export function mapRoomErrors(error: unknown): never {
   const constraint = uniqueViolation(error);
   if (constraint === "rooms_property_number_key") {
     throw new AppError("ROOM_NUMBER_TAKEN", ROOM_NUMBER_TAKEN, { number: [ROOM_NUMBER_TAKEN] });
@@ -462,80 +497,106 @@ export async function createRoom(
       ctx,
       async (tx) => {
         await assertPropertyWritable(tx, ctx, "inventory.manage", input.propertyId);
-        const [type] = await tx
-          .select({ id: roomTypes.id, capacity: roomTypes.capacity })
-          .from(roomTypes)
-          .where(
-            and(eq(roomTypes.id, input.roomTypeId), eq(roomTypes.propertyId, input.propertyId)),
-          );
-        if (!type) throw notFound();
-        if (input.blockId) {
-          const [block] = await tx
-            .select({ id: blocks.id })
-            .from(blocks)
-            .where(and(eq(blocks.id, input.blockId), eq(blocks.propertyId, input.propertyId)));
-          if (!block) throw notFound();
-        }
-        if (input.floorId) {
-          const [floor] = await tx
-            .select({ id: floors.id })
-            .from(floors)
-            .where(and(eq(floors.id, input.floorId), eq(floors.propertyId, input.propertyId)));
-          if (!floor) throw notFound();
-        }
-        const codes = input.bedCodes ?? defaultBedCodes(input.number, type.capacity);
-        assertDistinct(codes);
-        assertCapacity(codes.length, type.capacity, input.confirmOverCapacity, deps);
-        await assertQuota(tx, ctx.orgId, { beds: codes.length });
-
-        const [room] = await tx
-          .insert(rooms)
-          .values({
-            orgId: ctx.orgId,
-            propertyId: input.propertyId,
-            roomTypeId: type.id,
-            blockId: input.blockId ?? null,
-            floorId: input.floorId ?? null,
-            number: input.number,
-            accessible: input.accessible,
-          })
-          .returning({ id: rooms.id });
-        const created =
-          codes.length === 0
-            ? []
-            : await tx
-                .insert(beds)
-                .values(
-                  codes.map((code) => ({
-                    orgId: ctx.orgId,
-                    propertyId: input.propertyId,
-                    roomId: room!.id,
-                    code,
-                  })),
-                )
-                .returning({ id: beds.id });
-        await recordAudit(tx, {
-          orgId: ctx.orgId,
-          actor: { userId: ctx.userId, role: ctx.role },
-          action: "room.created",
-          entity: { type: "room", id: room!.id },
-          propertyId: input.propertyId,
-          after: {
-            number: input.number,
-            roomTypeId: type.id,
-            blockId: input.blockId ?? null,
-            floorId: input.floorId ?? null,
-            accessible: input.accessible,
-            bedCodes: codes,
-          },
-        });
-        return { roomId: room!.id, bedIds: created.map((bed) => bed.id) };
+        return createRoomIn(tx, actorOf(ctx), input, deps);
       },
       deps.database ?? db(),
     );
   } catch (error) {
     return mapRoomErrors(error);
   }
+}
+
+/** Who a write is made for: the organisation and the acting member (the import job's creator). */
+export interface InventoryActor {
+  orgId: string;
+  userId: string;
+  role: string;
+}
+
+function actorOf(ctx: AuthzCtx): InventoryActor {
+  return { orgId: ctx.orgId, userId: ctx.userId, role: ctx.role };
+}
+
+/**
+ * The write of `createRoom` on a transaction the caller owns (the bulk import's commit job calls
+ * it with its own): the type, block and floor checks, the beds' capacity and plan quota, the room
+ * and its beds and one `room.created` audit row. The caller has authorised `inventory.manage` and
+ * locked the property writable. `extra` is merged into the audit row's `after` (an import batch id).
+ */
+export async function createRoomIn(
+  tx: Transaction,
+  actor: InventoryActor,
+  input: z.output<typeof createRoomSchema>,
+  deps: InventoryDeps,
+  extra: Record<string, unknown> = {},
+): Promise<{ roomId: string; bedIds: string[] }> {
+  const [type] = await tx
+    .select({ id: roomTypes.id, capacity: roomTypes.capacity })
+    .from(roomTypes)
+    .where(and(eq(roomTypes.id, input.roomTypeId), eq(roomTypes.propertyId, input.propertyId)));
+  if (!type) throw notFound();
+  if (input.blockId) {
+    const [block] = await tx
+      .select({ id: blocks.id })
+      .from(blocks)
+      .where(and(eq(blocks.id, input.blockId), eq(blocks.propertyId, input.propertyId)));
+    if (!block) throw notFound();
+  }
+  if (input.floorId) {
+    const [floor] = await tx
+      .select({ id: floors.id })
+      .from(floors)
+      .where(and(eq(floors.id, input.floorId), eq(floors.propertyId, input.propertyId)));
+    if (!floor) throw notFound();
+  }
+  const codes = input.bedCodes ?? defaultBedCodes(input.number, type.capacity);
+  assertDistinct(codes);
+  assertCapacity(codes.length, type.capacity, input.confirmOverCapacity, deps);
+  await assertQuota(tx, actor.orgId, { beds: codes.length });
+
+  const [room] = await tx
+    .insert(rooms)
+    .values({
+      orgId: actor.orgId,
+      propertyId: input.propertyId,
+      roomTypeId: type.id,
+      blockId: input.blockId ?? null,
+      floorId: input.floorId ?? null,
+      number: input.number,
+      accessible: input.accessible,
+    })
+    .returning({ id: rooms.id });
+  const created =
+    codes.length === 0
+      ? []
+      : await tx
+          .insert(beds)
+          .values(
+            codes.map((code) => ({
+              orgId: actor.orgId,
+              propertyId: input.propertyId,
+              roomId: room!.id,
+              code,
+            })),
+          )
+          .returning({ id: beds.id });
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: "room.created",
+    entity: { type: "room", id: room!.id },
+    propertyId: input.propertyId,
+    after: {
+      number: input.number,
+      roomTypeId: type.id,
+      blockId: input.blockId ?? null,
+      floorId: input.floorId ?? null,
+      accessible: input.accessible,
+      bedCodes: codes,
+      ...extra,
+    },
+  });
+  return { roomId: room!.id, bedIds: created.map((bed) => bed.id) };
 }
 
 /**
@@ -558,50 +619,65 @@ export async function addBeds(
       ctx,
       async (tx) => {
         await assertPropertyWritable(tx, ctx, "inventory.manage", input.propertyId);
-        const [room] = await tx
-          .select({ id: rooms.id, number: rooms.number, capacity: roomTypes.capacity })
-          .from(rooms)
-          .innerJoin(roomTypes, eq(roomTypes.id, rooms.roomTypeId))
-          .where(and(eq(rooms.id, input.roomId), eq(rooms.propertyId, input.propertyId)))
-          .for("update", { of: rooms });
-        if (!room) throw notFound();
-        const existing = await tx
-          .select({ id: beds.id })
-          .from(beds)
-          .where(and(eq(beds.roomId, room.id), isNull(beds.archivedAt)));
-        assertCapacity(
-          existing.length + input.bedCodes.length,
-          room.capacity,
-          input.confirmOverCapacity,
-          deps,
-        );
-        await assertQuota(tx, ctx.orgId, { beds: input.bedCodes.length });
-        const created = await tx
-          .insert(beds)
-          .values(
-            input.bedCodes.map((code) => ({
-              orgId: ctx.orgId,
-              propertyId: input.propertyId,
-              roomId: room.id,
-              code,
-            })),
-          )
-          .returning({ id: beds.id });
-        await recordAudit(tx, {
-          orgId: ctx.orgId,
-          actor: { userId: ctx.userId, role: ctx.role },
-          action: "bed.added",
-          entity: { type: "room", id: room.id },
-          propertyId: input.propertyId,
-          after: { room: room.number, bedCodes: input.bedCodes },
-        });
-        return { bedIds: created.map((bed) => bed.id) };
+        return addBedsIn(tx, actorOf(ctx), input, deps);
       },
       deps.database ?? db(),
     );
   } catch (error) {
     return mapRoomErrors(error);
   }
+}
+
+/**
+ * The write of `addBeds` on a transaction the caller owns: the room locked, the capacity and the
+ * plan quota checked, the beds inserted and one `bed.added` audit row. The caller has authorised
+ * `inventory.manage` and locked the property writable. `extra` is merged into the audit `after`.
+ */
+export async function addBedsIn(
+  tx: Transaction,
+  actor: InventoryActor,
+  input: z.output<typeof addBedsSchema>,
+  deps: InventoryDeps,
+  extra: Record<string, unknown> = {},
+): Promise<{ bedIds: string[] }> {
+  const [room] = await tx
+    .select({ id: rooms.id, number: rooms.number, capacity: roomTypes.capacity })
+    .from(rooms)
+    .innerJoin(roomTypes, eq(roomTypes.id, rooms.roomTypeId))
+    .where(and(eq(rooms.id, input.roomId), eq(rooms.propertyId, input.propertyId)))
+    .for("update", { of: rooms });
+  if (!room) throw notFound();
+  const existing = await tx
+    .select({ id: beds.id })
+    .from(beds)
+    .where(and(eq(beds.roomId, room.id), isNull(beds.archivedAt)));
+  assertCapacity(
+    existing.length + input.bedCodes.length,
+    room.capacity,
+    input.confirmOverCapacity,
+    deps,
+  );
+  await assertQuota(tx, actor.orgId, { beds: input.bedCodes.length });
+  const created = await tx
+    .insert(beds)
+    .values(
+      input.bedCodes.map((code) => ({
+        orgId: actor.orgId,
+        propertyId: input.propertyId,
+        roomId: room.id,
+        code,
+      })),
+    )
+    .returning({ id: beds.id });
+  await recordAudit(tx, {
+    orgId: actor.orgId,
+    actor: { userId: actor.userId, role: actor.role },
+    action: "bed.added",
+    entity: { type: "room", id: room.id },
+    propertyId: input.propertyId,
+    after: { room: room.number, bedCodes: input.bedCodes, ...extra },
+  });
+  return { bedIds: created.map((bed) => bed.id) };
 }
 
 /**

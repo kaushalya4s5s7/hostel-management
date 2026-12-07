@@ -158,7 +158,8 @@ export const handleImportValidate: JobHandler = async (tx, job, context) => {
     await tx.update(importBatches).set({ cursorRow }).where(eq(importBatches.id, batch.id));
     return { done: false };
   }
-  const counts = await dryRunCounts(tx, batch.id);
+  const batchWide = (await handler.finishValidation?.(tx, batch)) ?? {};
+  const counts = { ...(await dryRunCounts(tx, batch.id)), ...batchWide };
   await tx
     .update(importBatches)
     .set({ status: "validated", cursorRow, counts })
