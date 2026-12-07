@@ -49,6 +49,7 @@ describe("committed migrations on an empty database", () => {
       "blocks",
       "captured_mail",
       "documents",
+      "email_deliveries",
       "floors",
       "invitations",
       "membership_properties",

@@ -232,6 +232,20 @@
       "when": 1796621608227,
       "tag": "0040_communications_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796622285578,
+      "tag": "0041_communications_email_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796622286578,
+      "tag": "0042_communications_deliveries_rls",
+      "breakpoints": true
     }
   ]
 }

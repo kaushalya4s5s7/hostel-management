@@ -1419,4 +1419,69 @@ export const notifications = pgTable(
     check("notifications_title_length", sql`length(btrim(${table.title})) between 1 and 120`),
   ],
 );
+export const DELIVERY_SOURCE_VALUES = ["announcement", "invoice"] as const;
+export const DELIVERY_KIND_VALUES = [
+  "announcement",
+  "announcement_urgent",
+  "dues_reminder",
+] as const;
+export const DELIVERY_STATUS_VALUES = [
+  "queued",
+  "sending",
+  "sent",
+  "failed",
+  "skipped",
+  // reserved: SES bounce events (TD92)
+  "bounced",
+] as const;
+
+/**
+ * One email to one user (the delivery log, F13.2): queued at publish in the same transaction as
+ * the business write, then claimed in batches with a lease (`FOR UPDATE SKIP LOCKED`). Only a
+ * masked address is kept; the full one is read from the user when the mail is sent. Never
+ * deleted. `source_type = 'invoice'` and kind `dues_reminder` are for part 2.
+ */
+export const emailDeliveries = pgTable(
+  "email_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    sourceType: text("source_type", { enum: DELIVERY_SOURCE_VALUES }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    toMasked: text("to_masked").notNull(),
+    kind: text("kind", { enum: DELIVERY_KIND_VALUES }).notNull(),
+    status: text("status", { enum: DELIVERY_STATUS_VALUES }).notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    errorCode: text("error_code"),
+    dedupKey: text("dedup_key").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("email_deliveries_org_dedup_key").on(table.orgId, table.dedupKey),
+    index("email_deliveries_source_idx").on(
+      table.orgId,
+      table.sourceType,
+      table.sourceId,
+      table.status,
+    ),
+    // For part 2's runner: what is waiting to be sent, or whose lease may have expired.
+    index("email_deliveries_pending_idx")
+      .on(table.status, table.lockedUntil)
+      .where(sql`${table.status} in ('queued', 'sending')`),
+    check("email_deliveries_source_valid", oneOf(table.sourceType, DELIVERY_SOURCE_VALUES)),
+    check("email_deliveries_kind_valid", oneOf(table.kind, DELIVERY_KIND_VALUES)),
+    check("email_deliveries_status_valid", oneOf(table.status, DELIVERY_STATUS_VALUES)),
+    check("email_deliveries_attempts_valid", sql`${table.attempts} >= 0`),
+  ],
+);
 /* ===== end feature 11 (communications) ===== */

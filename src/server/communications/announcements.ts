@@ -1,15 +1,17 @@
 import "server-only";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { ANNOUNCEMENT_BODY_MAX, ANNOUNCEMENT_TITLE_MAX } from "@/lib/notifications";
 import type { OrgRole } from "@/lib/roles";
 import { recordAudit } from "../audit/record";
 import { db } from "../db/client";
 import { announcementProperties, announcements } from "../db/schema";
+import { queueAnnouncementEmails } from "./deliveries";
 import { withTenant, type Transaction } from "../db/tenant";
 import { env } from "../env";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
+import { loadAnnouncement, visibleTo } from "./access";
 import { audienceSchema, audienceSql, countAudience, loadAudienceProperties } from "./audience";
 import {
   clockOf,
@@ -17,7 +19,6 @@ import {
   idField,
   notFound,
   pageSizeOf,
-  UUID,
   type CommunicationsDeps,
 } from "./common";
 
@@ -57,8 +58,6 @@ export interface PublishedAnnouncement {
 export interface PublishHooks {
   afterWrite?: (tx: Transaction) => Promise<void>;
 }
-
-type AnnouncementRow = typeof announcements.$inferSelect;
 
 function limitsOf(deps: CommunicationsDeps) {
   return {
@@ -166,6 +165,16 @@ export async function publishAnnouncement(
           from (${audienceSql(ctx.orgId, input.propertyIds, input.roles)}) audience
         on conflict (org_id, user_id, dedup_key) do nothing`);
 
+      // Email delivery: one row per recipient, in the same transaction; nothing is sent here.
+      const emails = await queueAnnouncementEmails(tx, {
+        orgId: ctx.orgId,
+        announcementId,
+        urgent: input.urgent,
+        propertyIds: input.propertyIds,
+        roles: input.roles,
+        now,
+      });
+
       await recordAudit(tx, {
         orgId: ctx.orgId,
         actor: { userId: ctx.userId, role: ctx.role },
@@ -179,6 +188,9 @@ export async function publishAnnouncement(
           staff: counts.staff,
           residents: counts.residents,
           recipients: counts.total,
+          // Not named `email…`: the audit redactor hides such keys.
+          deliveriesQueued: emails.queued,
+          deliveriesSkipped: emails.skipped,
         },
       });
       await deps.afterWrite?.(tx);
@@ -222,23 +234,6 @@ export interface AnnouncementPage {
   total: number;
 }
 
-/**
- * A scoped viewer sees an announcement only when all its properties are in their scope: the
- * delivery log would show recipients outside it (spec F13.1).
- */
-export function visibleTo(ctx: AuthzCtx, alias = "a"): SQL {
-  if (ctx.propertyScope === "all") return sql`true`;
-  const a = sql.raw(alias);
-  if (ctx.propertyScope.length === 0) return sql`false`;
-  const scope = sql.join(
-    ctx.propertyScope.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  );
-  return sql`not exists (select 1 from announcement_properties ap
-                          where ap.org_id = ${a}.org_id and ap.announcement_id = ${a}.id
-                            and ap.property_id not in (${scope}))`;
-}
-
 const SUMMARY_COLUMNS = () => sql`
   a.id, a.title, a.urgent, a.audience_roles as roles, a.created_at as "publishedAt",
   u.name as "publishedBy", a.recipient_count as recipients,
@@ -250,9 +245,10 @@ const SUMMARY_COLUMNS = () => sql`
     where ap.org_id = a.org_id and ap.announcement_id = a.id) as properties,
   ${emailFailuresSql()} as "emailFailures"`;
 
-// Replaced by the delivery log in communications-02.
 function emailFailuresSql(): SQL {
-  return sql`0`;
+  return sql`(select count(*)::int from email_deliveries e
+               where e.org_id = a.org_id and e.source_type = 'announcement'
+                 and e.source_id = a.id and e.status = 'failed')`;
 }
 
 type SummaryRow = Omit<AnnouncementSummary, "publishedAt"> & { publishedAt: Date | string };
@@ -300,30 +296,6 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   body: string;
   staffCount: number;
   residentCount: number;
-}
-
-/**
- * Loads one announcement the caller may see inside the tenant transaction: another
- * organisation's, an unknown one and one with a property outside the viewer's scope are all
- * `NOT_FOUND` (RLS, `org_id` and the scope filter agree).
- */
-export async function loadAnnouncement(
-  tx: Transaction,
-  ctx: AuthzCtx,
-  permission: "announcement.view" | "announcement.publish",
-  announcementId: string,
-): Promise<AnnouncementRow> {
-  authorize(ctx, permission);
-  if (!UUID.test(announcementId)) throw notFound();
-  const { rows } = await tx.execute<{ id: string }>(
-    sql`select a.id from announcements a
-         where a.id = ${announcementId}::uuid and a.org_id = ${ctx.orgId}::uuid
-           and ${visibleTo(ctx)}`,
-  );
-  if (!rows[0]) throw notFound();
-  const [row] = await tx.select().from(announcements).where(eq(announcements.id, announcementId));
-  if (!row) throw notFound();
-  return row;
 }
 
 /** One announcement with its audience and read count (`announcement.view`). */

@@ -5,6 +5,7 @@ import type { Database } from "../db/client";
 import { env } from "../env";
 import { AppError } from "../errors";
 import type { AuthzCtx } from "../identity/authorize";
+import type { MailMessage, MailResult } from "../mail";
 
 /**
  * What the communications services need besides the request context; `database`, `clock` and
@@ -18,7 +19,13 @@ export interface CommunicationsDeps {
     MAX_PAGE_SIZE?: number;
     ANNOUNCEMENT_MAX_RECIPIENTS?: number;
     ANNOUNCEMENTS_PER_DAY?: number;
+    ANNOUNCEMENT_EMAIL_BATCH?: number;
+    MAIL_MAX_PER_SECOND?: number;
+    MAIL_MAX_ATTEMPTS?: number;
+    BETTER_AUTH_URL?: string;
   };
+  /** Email delivery (ticket 02); tests pass a fake, the app uses the configured mailer. */
+  deliver?: (message: MailMessage) => Promise<MailResult>;
 }
 
 export const NOT_FOUND_MESSAGE = "We couldn't find that.";

@@ -91,6 +91,11 @@ const schema = z
     // organisation, doc 02 §2.7) and new announcements per organisation per rolling 24 hours.
     ANNOUNCEMENT_MAX_RECIPIENTS: positiveInt.default(20000),
     ANNOUNCEMENTS_PER_DAY: positiveInt.default(20),
+    // communications: emails sent per send request (about 3 s at the pacing below), the pacing of
+    // delivery-log email (doc 02 §2.7) and the attempts before a delivery is given up (doc 05 §5.6).
+    ANNOUNCEMENT_EMAIL_BATCH: positiveInt.default(30),
+    MAIL_MAX_PER_SECOND: positiveInt.default(10),
+    MAIL_MAX_ATTEMPTS: positiveInt.default(5),
     // ADR-017/021: "Try the demo as …" on /sign-in and /api/auth/demo/sign-in (404 when false).
     DEMO_MODE: z
       .enum(["true", "false"])

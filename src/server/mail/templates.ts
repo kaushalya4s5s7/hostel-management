@@ -128,3 +128,45 @@ export function ticketEmergencyMail(input: {
     html: html(paragraphs),
   };
 }
+
+// communications
+/**
+ * One email of an announcement (F13.2): the organisation, the title and the plain-text body
+ * (escaped in the HTML), a link to the inbox, and either how to change email preferences or, for
+ * an urgent one, why it can't be turned off. One email per recipient: it never names another
+ * recipient and carries no token.
+ */
+export function announcementMail(input: {
+  organizationName: string;
+  title: string;
+  body: string;
+  /** The absolute link to the recipient's inbox. */
+  link: string;
+  urgent: boolean;
+}): MailContent {
+  const footer = input.urgent
+    ? "This is an urgent safety or service message, so it is sent even if you turned announcement emails off."
+    : "You can turn announcement emails off in your inbox preferences.";
+  const paragraphs = [
+    input.organizationName,
+    input.title,
+    input.body,
+    `Read it in your inbox: ${input.link}`,
+    footer,
+    `— ${PRODUCT}`,
+  ];
+  const htmlBody = [
+    `<p>${escapeHtml(input.organizationName)}</p>`,
+    `<h1 style="font-size: 18px">${escapeHtml(input.title)}</h1>`,
+    `<p style="white-space: pre-wrap">${escapeHtml(input.body)}</p>`,
+    `<p>${escapeHtml("Read it in your inbox:")} <a href="${escapeHtml(input.link)}">${escapeHtml(input.link)}</a></p>`,
+    `<p>${escapeHtml(footer)}</p>`,
+    `<p>${escapeHtml(`— ${PRODUCT}`)}</p>`,
+  ].join("\n");
+  return {
+    kind: input.urgent ? "announcement_urgent" : "announcement",
+    subject: `${input.urgent ? "Urgent: " : ""}${input.organizationName}: ${input.title}`,
+    text: paragraphs.join("\n\n"),
+    html: `<!DOCTYPE html>\n<html lang="en-IN"><body style="font-family: sans-serif; line-height: 1.5">\n${htmlBody}\n</body></html>`,
+  };
+}

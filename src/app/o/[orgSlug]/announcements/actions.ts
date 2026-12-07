@@ -5,9 +5,14 @@ import {
   audienceSchema,
   previewAudience,
   publishAnnouncement,
+  retryFailedEmails,
+  retryFailedEmailsSchema,
+  sendAnnouncementEmails,
+  sendAnnouncementEmailsSchema,
   publishAnnouncementSchema,
   type AudiencePreview,
   type PublishedAnnouncement,
+  type SendResult,
 } from "@/server/communications";
 import { action, type Result } from "@/server/errors";
 import { getCtx } from "@/server/identity";
@@ -42,4 +47,29 @@ const preview = action(audienceSchema.extend({ orgSlug }), async ({ orgSlug, ...
 /** `previewAudience`: the live counts on the publish form. */
 export async function previewAudienceAction(input: unknown): Promise<Result<AudiencePreview>> {
   return preview(input);
+}
+
+const send = action(
+  sendAnnouncementEmailsSchema.extend({ orgSlug }),
+  async ({ orgSlug, ...input }) => sendAnnouncementEmails(await getCtx(orgSlug), input),
+);
+
+/**
+ * `sendAnnouncementEmails` (`announcement.publish`): sends one batch of queued emails and returns
+ * `{sent, failed, skipped, remaining}`; the detail page calls it again while `remaining > 0`.
+ * Errors `NOT_FOUND`, `FORBIDDEN`, `ORG_READ_ONLY`.
+ */
+export async function sendAnnouncementEmailsAction(input: unknown): Promise<Result<SendResult>> {
+  return send(input);
+}
+
+const retry = action(retryFailedEmailsSchema.extend({ orgSlug }), async ({ orgSlug, ...input }) =>
+  retryFailedEmails(await getCtx(orgSlug), input),
+);
+
+/** `retryFailedEmails` (`announcement.publish`): re-queues failed emails under the attempt limit. */
+export async function retryFailedEmailsAction(
+  input: unknown,
+): Promise<Result<{ requeued: number }>> {
+  return retry(input);
 }

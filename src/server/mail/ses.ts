@@ -16,7 +16,7 @@ export function createSesMailer(options: { from: string; client?: SesClient }): 
   const client = options.client ?? new SESv2Client({ region: SES_REGION });
   return {
     async send(message) {
-      await client.send(
+      const result = await client.send(
         new SendEmailCommand({
           FromEmailAddress: options.from,
           Destination: { ToAddresses: [message.to] },
@@ -31,6 +31,7 @@ export function createSesMailer(options: { from: string; client?: SesClient }): 
           },
         }),
       );
+      return result.MessageId;
     },
   };
 }

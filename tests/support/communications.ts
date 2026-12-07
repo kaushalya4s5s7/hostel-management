@@ -17,6 +17,10 @@ export const commsDeps: CommunicationsDeps = {
     MAX_PAGE_SIZE: 100,
     ANNOUNCEMENT_MAX_RECIPIENTS: 20000,
     ANNOUNCEMENTS_PER_DAY: 20,
+    ANNOUNCEMENT_EMAIL_BATCH: 30,
+    MAIL_MAX_PER_SECOND: 1000,
+    MAIL_MAX_ATTEMPTS: 5,
+    BETTER_AUTH_URL: "http://127.0.0.1:3000",
   },
 };
 
