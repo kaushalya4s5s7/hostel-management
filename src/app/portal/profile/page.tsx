@@ -9,6 +9,7 @@ import { AppError } from "@/server/errors";
 import { getPageUser, getPortalCtx } from "@/server/identity";
 import { getOwnResident, ownResidentId } from "@/server/residents";
 import { updateOwnProfileAction } from "../onboarding/actions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -28,8 +29,8 @@ export default async function PortalProfilePage() {
   );
   return (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Profile</h1>
-      <dl className="mt-6 rounded-lg border bg-card p-5">
+      <PageHeader title="Profile" />
+      <dl className="mt-6 rounded-panel border bg-card p-5">
         <dt className="text-sm text-muted-foreground">Name</dt>
         <dd className="font-medium break-words">{user.name}</dd>
         <dt className="mt-3 text-sm text-muted-foreground">Email</dt>
@@ -41,7 +42,7 @@ export default async function PortalProfilePage() {
             My details
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Registration: {ONBOARDING_LABELS[resident.onboardingStatus]} · Verification:{" "}
+            Registration: {ONBOARDING_LABELS[resident.onboardingStatus]}. Verification:{" "}
             {VERIFICATION_LABELS[resident.verificationStatus]}
             {resident.verificationStatus === "rejected" && resident.verificationReason
               ? ` (${resident.verificationReason})`
@@ -66,7 +67,7 @@ export default async function PortalProfilePage() {
         <li>
           <Link
             href="/account/security"
-            className="flex min-h-11 items-center gap-3 rounded-lg border bg-card px-4 hover:bg-muted"
+            className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 hover:bg-muted"
           >
             <ShieldCheck aria-hidden="true" className="size-5 text-primary" />
             Account security

@@ -3,6 +3,7 @@ import { forbidden } from "next/navigation";
 import { NEW_PROPERTY, PropertyForm } from "@/components/inventory/property-form";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { createPropertyAction } from "../actions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export async function generateMetadata({
   params,
@@ -19,10 +20,11 @@ export default async function NewPropertyPage({
   if (!roleAllows(ctx.role, "property.manage")) forbidden();
   return (
     <div className="max-w-3xl">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Add property</h1>
-      <p className="mt-2 mb-8 text-muted-foreground">
-        The policies start with sensible defaults; you can change them later in Settings.
-      </p>
+      <PageHeader
+        title="Add property"
+        subtitle="The policies start with sensible defaults; you can change them later in Settings."
+        className="mb-8"
+      />
       <PropertyForm orgSlug={ctx.orgSlug} initial={NEW_PROPERTY} submit={createPropertyAction} />
     </div>
   );

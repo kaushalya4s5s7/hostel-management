@@ -112,7 +112,7 @@ export function Toaster() {
             </div>
             <ToastPrimitive.Close
               aria-label="Dismiss"
-              className="-m-2 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+              className="-m-2 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <X aria-hidden="true" className="size-4" />
             </ToastPrimitive.Close>

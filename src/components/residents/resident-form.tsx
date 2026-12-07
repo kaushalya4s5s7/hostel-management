@@ -128,7 +128,7 @@ export function ResidentForm({
         <section
           role="alert"
           aria-labelledby="duplicates-title"
-          className="rounded-lg border border-destructive/40 bg-card p-4"
+          className="rounded-2xl border border-destructive/40 bg-card p-4"
         >
           <h2 id="duplicates-title" className="font-medium">
             This may be someone already registered

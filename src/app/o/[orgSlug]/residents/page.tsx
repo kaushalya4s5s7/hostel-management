@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EmptyState } from "@/components/layout/empty-state";
+import { PageHeader } from "@/components/layout/page-header";
+import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,6 +14,7 @@ import {
   VERIFICATION_LABELS,
   VERIFICATION_STATUSES,
 } from "@/lib/residents";
+import { cn } from "@/lib/utils";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listResidents } from "@/server/residents";
 import { orNotFound } from "../properties/page-guard";
@@ -31,7 +36,7 @@ export async function generateMetadata({
 const LINK_CLASS =
   "inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline";
 const SELECT_CLASS =
-  "h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring md:text-sm dark:bg-input/30";
+  "h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3.5 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 md:text-sm";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 const text = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
@@ -80,22 +85,20 @@ export default async function ResidentsPage({
   const lastPage = Math.max(1, Math.ceil(list.total / list.pageSize));
 
   return (
-    <div className="max-w-5xl">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">Residents</h1>
-          <p className="mt-2 text-muted-foreground">
-            The people of {ctx.orgName}: profiles, documents and onboarding.
-          </p>
-        </div>
-        {canManage ? (
-          <Link href={`${base}/new`} className={buttonVariants()}>
-            Add resident
-          </Link>
-        ) : null}
-      </div>
+    <div className="flex max-w-5xl flex-col gap-8">
+      <PageHeader
+        title="Residents"
+        subtitle={`The people of ${ctx.orgName}: profiles, documents and onboarding.`}
+        actions={
+          canManage ? (
+            <Link href={`${base}/new`} className={buttonVariants()}>
+              Add resident
+            </Link>
+          ) : null
+        }
+      />
 
-      <form method="get" className="mt-8 grid gap-4 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+      <form method="get" className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
         <div className="flex flex-col gap-2">
           <Label htmlFor="q">Search</Label>
           <input
@@ -145,65 +148,69 @@ export default async function ResidentsPage({
       </form>
 
       {list.residents.length === 0 ? (
-        <section className="mt-10 rounded-lg border border-dashed p-8 text-center">
-          <h2 className="font-heading text-xl font-semibold">
-            {filtered
+        <EmptyState
+          icon={<Users />}
+          title={
+            filtered
               ? "No residents match"
               : canManage
                 ? "Add your first resident"
-                : "No residents yet"}
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {filtered
-              ? "Try a different search or clear the filters."
-              : canManage
-                ? "A resident profile keeps contacts, identity documents and onboarding in one place."
-                : "Residents appear here once the warden adds them."}
-          </p>
-          {filtered ? (
-            <Link href={base} className={`${buttonVariants({ variant: "secondary" })} mt-5`}>
-              Clear filters
-            </Link>
-          ) : canManage ? (
-            <Link href={`${base}/new`} className={`${buttonVariants()} mt-5`}>
-              Add resident
-            </Link>
-          ) : null}
-        </section>
+                : "No residents yet"
+          }
+          action={
+            filtered ? (
+              <Link href={base} className={buttonVariants({ variant: "secondary" })}>
+                Clear filters
+              </Link>
+            ) : canManage ? (
+              <Link href={`${base}/new`} className={buttonVariants()}>
+                Add resident
+              </Link>
+            ) : null
+          }
+        >
+          {filtered
+            ? "Try a different search or clear the filters."
+            : canManage
+              ? "A resident profile keeps contacts, identity documents and onboarding in one place."
+              : "Residents appear here once the warden adds them."}
+        </EmptyState>
       ) : (
-        <div className="mt-8 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b text-muted-foreground">
+        <div className={tableClasses.panel}>
+          <table className={tableClasses.table}>
+            <thead className={tableClasses.head}>
               <tr>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Name
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Phone
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Property
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Onboarding
                 </th>
-                <th scope="col" className="py-2 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Verification
                 </th>
               </tr>
             </thead>
             <tbody>
               {list.residents.map((resident) => (
-                <tr key={resident.id} className="border-b">
-                  <td className="py-3 pr-4">
+                <tr key={resident.id} className={tableClasses.row}>
+                  <td className={tableClasses.cell}>
                     <Link href={`${base}/${resident.id}`} className={LINK_CLASS}>
                       {resident.fullName}
                     </Link>
                   </td>
-                  <td className="py-3 pr-4 tabular-nums">{resident.phone}</td>
-                  <td className="py-3 pr-4">{resident.preferredPropertyName ?? "—"}</td>
-                  <td className="py-3 pr-4">{ONBOARDING_LABELS[resident.onboardingStatus]}</td>
-                  <td className="py-3">
+                  <td className={cn(tableClasses.cell, "tabular-nums")}>{resident.phone}</td>
+                  <td className={tableClasses.cell}>{resident.preferredPropertyName ?? "—"}</td>
+                  <td className={tableClasses.cell}>
+                    {ONBOARDING_LABELS[resident.onboardingStatus]}
+                  </td>
+                  <td className={tableClasses.cell}>
                     <Badge variant={VERIFICATION_VARIANT[resident.verificationStatus]}>
                       {VERIFICATION_LABELS[resident.verificationStatus]}
                     </Badge>
@@ -216,14 +223,14 @@ export default async function ResidentsPage({
       )}
 
       {lastPage > 1 ? (
-        <nav aria-label="Pages" className="mt-6 flex items-center gap-4 text-sm">
+        <nav aria-label="Pages" className="flex items-center gap-4 text-sm">
           {list.page > 1 ? (
             <Link href={pageHref(base, query, list.page - 1)} className={LINK_CLASS}>
               Previous
             </Link>
           ) : null}
           <span className="text-muted-foreground">
-            Page {list.page} of {lastPage} · {list.total} residents
+            Page {list.page} of {lastPage}, {list.total} residents
           </span>
           {list.page < lastPage ? (
             <Link href={pageHref(base, query, list.page + 1)} className={LINK_CLASS}>

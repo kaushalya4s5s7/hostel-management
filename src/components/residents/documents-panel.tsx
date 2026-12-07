@@ -100,7 +100,7 @@ export function DocumentsPanel({
           {documents.map((doc) => (
             <li
               key={doc.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 text-sm"
             >
               <div className="min-w-0">
                 <p className="font-medium">{KIND_LABELS[doc.kind]}</p>
@@ -164,7 +164,7 @@ export function DocumentsPanel({
                 onChange={(event) => setReason(event.target.value)}
                 aria-invalid={errors.reason ? true : undefined}
                 aria-describedby={errors.reason ? "reject-reason-error" : undefined}
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm aria-invalid:border-destructive"
+                className="h-11 w-full rounded-xl border border-input bg-card px-3.5 text-sm aria-invalid:border-destructive"
               />
               {errors.reason ? (
                 <p id="reject-reason-error" className="text-sm text-destructive">

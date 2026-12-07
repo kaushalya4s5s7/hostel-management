@@ -97,7 +97,7 @@ export function UploadControl({
           const file = event.target.files?.[0];
           if (file) void send(file);
         }}
-        className="block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
+        className="block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-full file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
       />
       {busy ? <p className="text-sm text-muted-foreground">Uploading…</p> : null}
       {error ? (

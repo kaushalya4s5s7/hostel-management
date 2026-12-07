@@ -2,7 +2,7 @@
 type: ticket
 id: app-redesign-04
 feature: app-redesign
-status: ready-for-agent
+status: resolved
 spec: docs/specs/app-redesign.md
 depends_on: [app-redesign-03]
 acs: [AC6, AC7]

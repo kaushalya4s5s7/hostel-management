@@ -34,7 +34,7 @@ interface Member {
 }
 
 const FIELD =
-  "rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive";
+  "rounded-xl border border-input bg-card px-3.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive";
 
 /**
  * A member's row actions on the Staff page (AC12): change the role, or revoke with a reason.

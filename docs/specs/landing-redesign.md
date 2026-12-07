@@ -125,5 +125,7 @@ vacation-rental SaaS site), adapted to an Indian hostel/PG operations product.
 ## Decisions
 - **Fonts:** Instrument Sans + Instrument Serif (Google Fonts, self-hosted by `next/font`)
   are loaded only in the landing page module, so the app's IBM Plex stays unchanged.
+  *Superseded by `docs/specs/app-redesign.md` (2026-12-07): the landing now uses the root
+  layout's Instrument Sans and Bricolage Grotesque, and the italic serif accent is gone.*
 - **Landing-scoped styles:** a landing CSS module or Tailwind classes plus a landing-scoped
   set of CSS variables on the wrapper. The global tokens are not touched.

@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { Building2 } from "lucide-react";
 import Link from "next/link";
+import { EmptyState } from "@/components/layout/empty-state";
+import { PageHeader } from "@/components/layout/page-header";
+import { StatTile } from "@/components/layout/stat-tile";
+import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listProperties, PROPERTY_MODE_LABELS } from "@/server/inventory";
 import { orNotFound } from "./page-guard";
@@ -32,90 +38,86 @@ export default async function PropertiesPage({
   const base = `/o/${ctx.orgSlug}/properties`;
 
   return (
-    <div className="max-w-5xl">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">Properties</h1>
-          <p className="mt-2 text-muted-foreground">
-            The buildings of {ctx.orgName} and the beds in them.
-          </p>
-        </div>
-        {canManage ? (
-          <Link href={`${base}/new`} className={buttonVariants()}>
-            Add property
-          </Link>
-        ) : null}
-      </div>
-
-      <dl className="mt-8 grid grid-cols-2 gap-3 sm:max-w-md">
-        <div className="rounded-lg border bg-card p-4">
-          <dt className="text-sm text-muted-foreground">Physical beds</dt>
-          <dd className="font-heading text-2xl font-semibold">{list.totals.physicalBeds}</dd>
-        </div>
-        <div className="rounded-lg border bg-card p-4">
-          <dt className="text-sm text-muted-foreground">Sellable beds</dt>
-          <dd className="font-heading text-2xl font-semibold">{list.totals.sellableBeds}</dd>
-        </div>
-      </dl>
-
-      {list.properties.length === 0 ? (
-        <section className="mt-10 rounded-lg border border-dashed p-8 text-center">
-          <h2 className="font-heading text-xl font-semibold">
-            {canManage ? "Add your first property" : "No properties yet"}
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {canManage
-              ? "A property holds your rooms and beds, and its own rules for notice, billing and holds."
-              : "You aren't assigned to a property yet. Ask your organisation's owner."}
-          </p>
-          {canManage ? (
-            <Link href={`${base}/new`} className={`${buttonVariants()} mt-5`}>
+    <div className="flex max-w-5xl flex-col gap-8">
+      <PageHeader
+        title="Properties"
+        subtitle={`The buildings of ${ctx.orgName} and the beds in them.`}
+        actions={
+          canManage ? (
+            <Link href={`${base}/new`} className={buttonVariants()}>
               Add property
             </Link>
-          ) : null}
-        </section>
+          ) : null
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-4 sm:max-w-lg">
+        <StatTile label="Physical beds" value={list.totals.physicalBeds} />
+        <StatTile label="Sellable beds" value={list.totals.sellableBeds} />
+      </div>
+
+      {list.properties.length === 0 ? (
+        <EmptyState
+          icon={<Building2 />}
+          title={canManage ? "Add your first property" : "No properties yet"}
+          action={
+            canManage ? (
+              <Link href={`${base}/new`} className={buttonVariants()}>
+                Add property
+              </Link>
+            ) : null
+          }
+        >
+          {canManage
+            ? "A property holds your rooms and beds, and its own rules for notice, billing and holds."
+            : "You aren't assigned to a property yet. Ask your organisation's owner."}
+        </EmptyState>
       ) : (
-        <div className="mt-8 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b text-muted-foreground">
+        <div className={tableClasses.panel}>
+          <table className={tableClasses.table}>
+            <thead className={tableClasses.head}>
               <tr>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Name
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Code
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Type
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Status
                 </th>
-                <th scope="col" className="py-2 pr-4 text-right font-medium">
+                <th scope="col" className={cn(tableClasses.th, tableClasses.numeric)}>
                   Physical beds
                 </th>
-                <th scope="col" className="py-2 text-right font-medium">
+                <th scope="col" className={cn(tableClasses.th, tableClasses.numeric)}>
                   Sellable beds
                 </th>
               </tr>
             </thead>
             <tbody>
               {list.properties.map((property) => (
-                <tr key={property.id} className="border-b">
-                  <td className="py-3 pr-4">
+                <tr key={property.id} className={tableClasses.row}>
+                  <td className={tableClasses.cell}>
                     <Link href={`${base}/${property.id}`} className={LINK_CLASS}>
                       {property.name}
                     </Link>
                   </td>
-                  <td className="py-3 pr-4">{property.code}</td>
-                  <td className="py-3 pr-4">{PROPERTY_MODE_LABELS[property.mode]}</td>
-                  <td className="py-3 pr-4">
+                  <td className={tableClasses.cell}>{property.code}</td>
+                  <td className={tableClasses.cell}>{PROPERTY_MODE_LABELS[property.mode]}</td>
+                  <td className={tableClasses.cell}>
                     <Badge variant={property.status === "active" ? "secondary" : "outline"}>
                       {property.status === "active" ? "Active" : "Archived"}
                     </Badge>
                   </td>
-                  <td className="py-3 pr-4 text-right tabular-nums">{property.physicalBeds}</td>
-                  <td className="py-3 text-right tabular-nums">{property.sellableBeds}</td>
+                  <td className={cn(tableClasses.cell, tableClasses.numeric)}>
+                    {property.physicalBeds}
+                  </td>
+                  <td className={cn(tableClasses.cell, tableClasses.numeric)}>
+                    {property.sellableBeds}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -123,7 +125,7 @@ export default async function PropertiesPage({
         </div>
       )}
 
-      <p className="mt-6">
+      <p>
         {showArchived ? (
           <Link href={base} className={LINK_CLASS}>
             Hide archived

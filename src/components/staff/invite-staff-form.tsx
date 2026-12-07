@@ -96,7 +96,7 @@ export function InviteStaffForm({
           aria-invalid={roleError ? true : undefined}
           aria-describedby={roleError ? `${roleId}-error` : undefined}
           required
-          className="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
+          className="h-11 rounded-xl border border-input bg-card px-3.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 aria-invalid:border-destructive"
         >
           <option value="" disabled>
             Choose a role

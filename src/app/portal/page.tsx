@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppError } from "@/server/errors";
 import { getPortalCtx } from "@/server/identity";
 import { getOwnResident, ownResidentId } from "@/server/residents";
+import { PageHeader } from "@/components/layout/page-header";
 
 export async function generateMetadata(): Promise<Metadata> {
   await getPortalCtx();
@@ -24,9 +25,9 @@ export default async function PortalHomePage() {
   );
   return (
     <>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Home</h1>
+      <PageHeader title="Home" />
       {resident && resident.onboardingStatus !== "submitted" ? (
-        <div className="mt-6 rounded-lg border bg-card p-5">
+        <div className="mt-6 rounded-panel border bg-card p-5">
           <p className="font-medium">Finish your registration</p>
           <p className="mt-1 text-sm text-muted-foreground">
             It takes a few minutes, and your progress is saved.
@@ -39,7 +40,7 @@ export default async function PortalHomePage() {
           </Link>
         </div>
       ) : null}
-      <div className="mt-6 flex gap-4 rounded-lg border border-dashed bg-card p-5">
+      <div className="mt-6 flex gap-4 rounded-panel border border-dashed bg-card p-5">
         <House aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
         <div>
           <p className="font-medium">Your hostel will appear here.</p>

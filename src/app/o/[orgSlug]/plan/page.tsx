@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { planOverview, type EffectiveStatus } from "@/server/subscriptions";
+import { PageHeader } from "@/components/layout/page-header";
 
 export async function generateMetadata({
   params,
@@ -45,12 +46,12 @@ export default async function PlanPage({ params }: PageProps<"/o/[orgSlug]/plan"
 
   return (
     <div className="max-w-3xl">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Plan and usage</h1>
-      <p className="mt-2 text-muted-foreground">
-        What {ctx.orgName} is on, and how much of it you are using.
-      </p>
+      <PageHeader
+        title="Plan and usage"
+        subtitle={<>What {ctx.orgName} is on, and how much of it you are using.</>}
+      />
 
-      <section aria-labelledby="plan-heading" className="mt-8 rounded-lg border bg-card p-5">
+      <section aria-labelledby="plan-heading" className="mt-8 rounded-panel border bg-card p-5">
         <h2 id="plan-heading" className="font-heading text-xl font-semibold">
           {plan.name}{" "}
           <Badge variant="secondary" className="align-middle">

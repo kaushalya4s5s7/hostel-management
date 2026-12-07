@@ -325,6 +325,14 @@ A test asserts count = list total = export rows for each metric.
   Maintenance, Staff, Reports, Settings: PRD §11) and a mobile-first resident portal (Home, My
   Room, Payments, Complaints, Notices, Documents, Profile). Phase 2 modules are hidden, not
   greyed out.
+- Type and tokens (app-redesign, 2026-12-07): one type system for the whole product, Instrument
+  Sans for text and Bricolage Grotesque (600, negative tracking) for headings and big numbers,
+  both loaded once in the root layout through `next/font`; no italics, no all-caps labels. The
+  palette is the landing's, as tokens in `globals.css` (light and dark, every text pair checked
+  by `tests/ui/design-tokens.test.ts`); radius hierarchy: pills for buttons and badges, 12 px
+  inputs, 20 px panels (`rounded-panel`), 28 px banners (`rounded-banner`); hairline borders,
+  one soft shadow (`shadow-float`) only on popovers, dialogs and toasts. The bed-grid motif
+  (`components/brand`) appears only in the auth photo panel and the Overview banner.
 - Accessibility: Radix primitives (focus management, ARIA), visible focus rings, ≥ 44 px touch
   targets, axe checks in E2E, tested at 320 px.
 - Formatting: `Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR'})`; dates in

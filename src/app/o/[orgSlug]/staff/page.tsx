@@ -17,6 +17,9 @@ import {
   revokeMemberAction,
   setMemberPropertiesAction,
 } from "./actions";
+import { PageHeader } from "@/components/layout/page-header";
+import { tableClasses } from "@/components/layout/table-classes";
+import { cn } from "@/lib/utils";
 
 export async function generateMetadata({
   params,
@@ -56,10 +59,10 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
 
   return (
     <Main>
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Staff</h1>
-      <p className="mt-2 text-muted-foreground">
-        Invite people to {ctx.orgName} and see who has access.
-      </p>
+      <PageHeader
+        title="Staff"
+        subtitle={<>Invite people to {ctx.orgName} and see who has access.</>}
+      />
 
       <section aria-labelledby="invite-heading" className="mt-10 max-w-md">
         <h2 id="invite-heading" className="font-heading text-xl font-semibold">
@@ -84,37 +87,37 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
         {staff.invitations.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">No pending invitations.</p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b text-muted-foreground">
+          <div className={cn(tableClasses.panel, "mt-4")}>
+            <table className={tableClasses.table}>
+              <thead className={tableClasses.head}>
                 <tr>
-                  <th scope="col" className="py-2 pr-4 font-medium">
+                  <th scope="col" className={tableClasses.th}>
                     Email
                   </th>
-                  <th scope="col" className="py-2 pr-4 font-medium">
+                  <th scope="col" className={tableClasses.th}>
                     Role
                   </th>
-                  <th scope="col" className="py-2 pr-4 font-medium">
+                  <th scope="col" className={tableClasses.th}>
                     Expires
                   </th>
-                  <th scope="col" className="py-2 font-medium">
+                  <th scope="col" className={tableClasses.th}>
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {staff.invitations.map((invitation) => (
-                  <tr key={invitation.id} className="border-b align-middle">
-                    <td className="py-3 pr-4 break-all">{invitation.email}</td>
-                    <td className="py-3 pr-4">{ORG_ROLE_LABELS[invitation.role]}</td>
-                    <td className="py-3 pr-4">
+                  <tr key={invitation.id} className={tableClasses.row}>
+                    <td className={cn(tableClasses.cell, "break-all")}>{invitation.email}</td>
+                    <td className={tableClasses.cell}>{ORG_ROLE_LABELS[invitation.role]}</td>
+                    <td className={tableClasses.cell}>
                       {invitation.expired ? (
                         <Badge variant="outline">Expired</Badge>
                       ) : (
                         date.format(invitation.expiresAt)
                       )}
                     </td>
-                    <td className="py-3">
+                    <td className={tableClasses.cell}>
                       {assignableRoles(ctx.role).includes(invitation.role) ? (
                         <InvitationActions
                           orgSlug={ctx.orgSlug}
@@ -137,57 +140,57 @@ export default async function StaffPage({ params }: PageProps<"/o/[orgSlug]/staf
         <h2 id="members-heading" className="font-heading text-xl font-semibold">
           Members
         </h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b text-muted-foreground">
+        <div className={cn(tableClasses.panel, "mt-4")}>
+          <table className={tableClasses.table}>
+            <thead className={tableClasses.head}>
               <tr>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Name
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Email
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Role
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Status
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Properties
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Two-step sign-in
                 </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   Last active
                 </th>
-                <th scope="col" className="py-2 font-medium">
+                <th scope="col" className={tableClasses.th}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {staff.members.map((member) => (
-                <tr key={member.membershipId} className="border-b">
-                  <td className="py-3 pr-4">{member.name}</td>
-                  <td className="py-3 pr-4 break-all">{member.email}</td>
-                  <td className="py-3 pr-4">{ORG_ROLE_LABELS[member.role]}</td>
-                  <td className="py-3 pr-4">
+                <tr key={member.membershipId} className={tableClasses.row}>
+                  <td className={tableClasses.cell}>{member.name}</td>
+                  <td className={cn(tableClasses.cell, "break-all")}>{member.email}</td>
+                  <td className={tableClasses.cell}>{ORG_ROLE_LABELS[member.role]}</td>
+                  <td className={tableClasses.cell}>
                     <Badge variant={member.status === "active" ? "secondary" : "outline"}>
                       {member.status === "active" ? "Active" : "Revoked"}
                     </Badge>
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className={tableClasses.cell}>
                     {member.role === "owner" || member.role === "admin"
                       ? "All properties"
                       : scopeLabel(member.allProperties, member.propertyIds)}
                   </td>
-                  <td className="py-3 pr-4">{member.mfaEnabled ? "On" : "Off"}</td>
-                  <td className="py-3 pr-4">
+                  <td className={tableClasses.cell}>{member.mfaEnabled ? "On" : "Off"}</td>
+                  <td className={tableClasses.cell}>
                     {member.lastActiveAt ? dateTime.format(member.lastActiveAt) : "Never"}
                   </td>
-                  <td className="py-3">
+                  <td className={tableClasses.cell}>
                     {/* Row actions for active members the viewer may manage (admin: not an
                         owner), never on the viewer's own rows (the service still guards). */}
                     {member.status === "active" &&
