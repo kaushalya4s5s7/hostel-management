@@ -52,3 +52,4 @@ export {
   type FailureRow,
   type SendResult,
 } from "./deliveries";
+export { notify, type NotifyInput } from "./notify";

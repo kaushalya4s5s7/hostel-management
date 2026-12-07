@@ -169,10 +169,13 @@ export async function insertEvent(
     toStatus?: TicketRecord["status"] | null;
     note?: string | null;
   },
-): Promise<void> {
-  await tx.execute(sql`
+): Promise<number> {
+  const { rows } = await tx.execute<{ id: string | number }>(sql`
     insert into ticket_events (org_id, ticket_id, type, from_status, to_status, note,
                                actor_user_id, actor_role)
     values (${ctx.orgId}, ${ticketId}, ${event.type}, ${event.fromStatus ?? null},
-            ${event.toStatus ?? null}, ${event.note ?? null}, ${ctx.userId}, ${ctx.role})`);
+            ${event.toStatus ?? null}, ${event.note ?? null}, ${ctx.userId}, ${ctx.role})
+    returning id`);
+  // The event id (a bigserial): the dedup key of the notification written for it.
+  return Number(rows[0]!.id);
 }
