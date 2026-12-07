@@ -16,12 +16,14 @@ import { METRIC_PERMISSIONS } from "../command-centre";
 import { scopedActiveProperties } from "../common";
 import {
   arrivalsFiltersSchema,
+  departuresFiltersSchema,
   occupancyFiltersSchema,
   overdueFiltersSchema,
   ticketsFiltersSchema,
   vacancyFiltersSchema,
 } from "../lists";
 import { arrivalsCount, arrivalsPage } from "../metrics/arrivals";
+import { departuresCount, departuresPage } from "../metrics/departures";
 import { occupancyCount, occupancyPage } from "../metrics/occupancy";
 import { overdueAll } from "../metrics/overdue";
 import { ticketsCount, ticketsPage } from "../metrics/tickets";
@@ -41,6 +43,7 @@ export const REPORTS = [
   "overdue",
   "tickets",
   "expenses",
+  "departures",
 ] as const;
 export type ReportName = (typeof REPORTS)[number];
 
@@ -283,5 +286,27 @@ export const CATALOGUE: Record<ReportName, ReportDef> = {
       ...(f.to ? [`To ${formatDay(String(f.to))}`] : []),
       `Void expenses: ${f.voided === "include" ? "shown" : f.voided === "only" ? "only" : "hidden"}`,
     ],
+  },
+  departures: {
+    title: "Departures",
+    permissions: METRIC_PERMISSIONS.departures,
+    columns: [text("Property"), text("Bed"), text("Resident"), date("Exit date"), text("Late")],
+    parse: (f) => parseWith(departuresFiltersSchema, f),
+    async open(tx, ctx, f, now) {
+      const counted = await scopedActiveProperties(tx, ctx, propertyOf(f));
+      const windowDays = Number(f.window);
+      return {
+        count: await departuresCount(tx, counted, now, windowDays),
+        read: async (offset, limit) =>
+          (await departuresPage(tx, counted, now, windowDays, offset, limit)).map((r) => [
+            r.propertyName,
+            `${r.roomNumber} / ${r.bedCode}`,
+            r.residentName,
+            r.exitDate,
+            r.late ? "Yes" : "No",
+          ]),
+      };
+    },
+    describe: (f) => [...propertyWords(f), `Next ${f.window} days`],
   },
 };

@@ -24,7 +24,7 @@ export function TodayBlock({ orgSlug, centre }: { orgSlug: string; centre: Comma
   const link = (list: string) => hrefWith(`/o/${orgSlug}/reports/${list}`, { property: filter });
   const occupancy = metrics.occupancy;
   const vacancy = metrics.vacancy;
-  const { arrivals, overdue, tickets } = metrics;
+  const { arrivals, departures, overdue, tickets } = metrics;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
@@ -86,6 +86,15 @@ export function TodayBlock({ orgSlug, centre }: { orgSlug: string; centre: Comma
             value={arrivals.count}
             hint={`${arrivals.late} late · next ${arrivals.windowDays} days`}
             summary={`${plural(arrivals.count, "arrival", "arrivals")} expected in the next ${plural(arrivals.windowDays, "day", "days")}, ${arrivals.late} late`}
+          />
+        ) : null}
+        {departures ? (
+          <MetricTile
+            href={link("departures")}
+            label="Departures"
+            value={departures.count}
+            hint={`${departures.late} late · next ${departures.windowDays} days`}
+            summary={`${plural(departures.count, "departure", "departures")} expected in the next ${plural(departures.windowDays, "day", "days")}, ${departures.late} late`}
           />
         ) : null}
         {overdue ? (

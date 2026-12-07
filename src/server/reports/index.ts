@@ -10,6 +10,8 @@ export {
 export {
   arrivalsFiltersSchema,
   listArrivals,
+  listDepartures,
+  departuresFiltersSchema,
   listOverdue,
   listTickets,
   overdueFiltersSchema,
@@ -25,6 +27,7 @@ export type { ReportPage, ReportsDeps, ScopedProperty } from "./common";
 export type { OccupancyMetric, OccupancyRow } from "./metrics/occupancy";
 export type { VacancyMetric, VacancyRow } from "./metrics/vacancy";
 export type { ArrivalRow, ArrivalsMetric } from "./metrics/arrivals";
+export type { DepartureRow, DeparturesMetric } from "./metrics/departures";
 export type { OverdueMetric, OverdueRow } from "./metrics/overdue";
 export {
   OPEN_TICKET_STATUSES,

@@ -45,6 +45,12 @@ export default async function ReportsIndexPage({ params }: PageProps<"/o/[orgSlu
       allowed: holdsAll(ctx, METRIC_PERMISSIONS.arrivals),
     },
     {
+      href: `${base}/departures`,
+      title: "Departures",
+      detail: "Residents with a notice to leave soon, late ones first.",
+      allowed: holdsAll(ctx, METRIC_PERMISSIONS.departures),
+    },
+    {
       href: `${base}/overdue`,
       title: "Overdue dues",
       detail: "Invoices past their due date that still have an amount due.",

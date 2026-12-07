@@ -165,6 +165,7 @@ describe("a read-only organisation (AC16)", () => {
     const centre = await commandCentre(ctx, {}, deps());
     expect(Object.keys(centre.metrics).sort()).toEqual([
       "arrivals",
+      "departures",
       "occupancy",
       "overdue",
       "tickets",
@@ -247,6 +248,7 @@ describe("a support operator with an active grant (AC16)", () => {
     const centre = await commandCentre(operator, {}, deps());
     expect(Object.keys(centre.metrics).sort()).toEqual([
       "arrivals",
+      "departures",
       "occupancy",
       "overdue",
       "vacancy",

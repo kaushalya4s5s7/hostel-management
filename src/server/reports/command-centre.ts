@@ -17,6 +17,7 @@ import { vacancyMetric, type VacancyMetric } from "./metrics/vacancy";
 import { arrivalsMetric, type ArrivalsMetric } from "./metrics/arrivals";
 import { overdueAll, overdueMetric, type OverdueMetric } from "./metrics/overdue";
 import { ticketsMetric, type TicketsMetric } from "./metrics/tickets";
+import { departuresMetric, type DeparturesMetric } from "./metrics/departures";
 
 /*
  * The command centre (F16.2): the metrics part of the Overview page. Every metric of one view is
@@ -33,6 +34,7 @@ export const METRIC_PERMISSIONS = {
   arrivals: ["report.operations", "resident.view"],
   overdue: ["report.operations", "ledger.view"],
   tickets: ["report.operations", "ticket.view"],
+  departures: ["report.operations", "resident.view"],
 } as const;
 
 export interface CommandCentre {
@@ -47,6 +49,7 @@ export interface CommandCentre {
     arrivals?: ArrivalsMetric;
     overdue?: OverdueMetric;
     tickets?: TicketsMetric;
+    departures?: DeparturesMetric;
   };
 }
 
@@ -76,6 +79,7 @@ export async function commandCentre(
     arrivals: holdsAll(ctx, METRIC_PERMISSIONS.arrivals),
     overdue: holdsAll(ctx, METRIC_PERMISSIONS.overdue),
     tickets: holdsAll(ctx, METRIC_PERMISSIONS.tickets),
+    departures: holdsAll(ctx, METRIC_PERMISSIONS.departures),
   };
   const windowDays = windowDaysOf(deps);
   return withTenant(
@@ -102,6 +106,10 @@ export async function commandCentre(
       if (wants.tickets) {
         metrics.tickets = await ticketsMetric(tx, counted);
         await deps.afterMetric?.("tickets");
+      }
+      if (wants.departures) {
+        metrics.departures = await departuresMetric(tx, counted, now, windowDays);
+        await deps.afterMetric?.("departures");
       }
       const all = input.propertyId === undefined ? counted : await scopedActiveProperties(tx, ctx);
       return { ...empty, properties: all, metrics };

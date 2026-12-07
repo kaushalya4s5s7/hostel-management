@@ -45,7 +45,7 @@ describe("the command centre per role (AC8)", () => {
     await addTicket(org, { propertyId: property.propertyId });
   });
 
-  const ALL = ["arrivals", "occupancy", "overdue", "tickets", "vacancy"];
+  const ALL = ["arrivals", "departures", "occupancy", "overdue", "tickets", "vacancy"];
 
   async function metricsOf(ctx: Parameters<typeof commandCentre>[0]) {
     const centre = await commandCentre(ctx, {}, reportDeps());
@@ -56,8 +56,8 @@ describe("the command centre per role (AC8)", () => {
   it.each([
     ["owner", ALL],
     ["admin", ALL],
-    ["warden", ["arrivals", "occupancy", "tickets", "vacancy"]],
-    ["accountant", ["arrivals", "occupancy", "overdue", "vacancy"]],
+    ["warden", ["arrivals", "departures", "occupancy", "tickets", "vacancy"]],
+    ["accountant", ["arrivals", "departures", "occupancy", "overdue", "vacancy"]],
     ["maintenance", []],
   ] as [Role, string[]][])("gives %s exactly its metrics", async (role, expected) => {
     const staff = role === "owner" ? { ctx: org.ownerCtx } : await newStaff(org, role);
@@ -67,7 +67,13 @@ describe("the command centre per role (AC8)", () => {
   // AC8
   it("gives a support operator with a grant the permitted metrics, never tickets", async () => {
     const operator = await supportCtx(org);
-    expect(await metricsOf(operator)).toEqual(["arrivals", "occupancy", "overdue", "vacancy"]);
+    expect(await metricsOf(operator)).toEqual([
+      "arrivals",
+      "departures",
+      "occupancy",
+      "overdue",
+      "vacancy",
+    ]);
     expect(await codeOf(listTickets(operator, {}, reportDeps()))).toBe("FORBIDDEN");
     expect((await listOverdue(operator, {}, reportDeps())).total).toBe(1);
   });
@@ -89,6 +95,7 @@ describe("page guards and navigation (AC8)", () => {
     "reports/occupancy/page.tsx": "METRIC_PERMISSIONS.occupancy",
     "reports/vacancy/page.tsx": "METRIC_PERMISSIONS.vacancy",
     "reports/arrivals/page.tsx": "METRIC_PERMISSIONS.arrivals",
+    "reports/departures/page.tsx": "METRIC_PERMISSIONS.departures",
     "reports/overdue/page.tsx": "METRIC_PERMISSIONS.overdue",
     "reports/tickets/page.tsx": "METRIC_PERMISSIONS.tickets",
     "reports/exports/page.tsx": '["report.export"]',

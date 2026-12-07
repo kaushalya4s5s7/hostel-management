@@ -56,7 +56,10 @@ export async function requestExport(
   const def = CATALOGUE[input.report as ReportName];
   for (const permission of def.permissions) authorize(ctx, permission);
   const filters = def.parse(input.filters);
-  if (input.report === "arrivals" && filters.window === undefined) {
+  if (
+    (input.report === "arrivals" || input.report === "departures") &&
+    filters.window === undefined
+  ) {
     filters.window = windowDaysOf({ limits: deps.limits as never });
   }
   const limits = limitsOf(deps.limits);

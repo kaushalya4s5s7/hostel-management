@@ -496,6 +496,7 @@ describe("tile = list total = rows over every page (AC6)", () => {
     expect(after.metrics.tickets!.emergency).toBe(b.tickets!.emergency + 1);
     expect(Object.keys(after.metrics).sort()).toEqual([
       "arrivals",
+      "departures",
       "occupancy",
       "overdue",
       "tickets",

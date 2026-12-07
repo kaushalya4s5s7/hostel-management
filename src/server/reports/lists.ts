@@ -17,6 +17,7 @@ import {
 } from "./common";
 import { METRIC_PERMISSIONS } from "./command-centre";
 import { arrivalsCount, arrivalsPage, type ArrivalRow } from "./metrics/arrivals";
+import { departuresCount, departuresPage, type DepartureRow } from "./metrics/departures";
 import { overdueAll, type OverdueRow } from "./metrics/overdue";
 import { TICKET_PRIORITIES, ticketsCount, ticketsPage, type TicketRow } from "./metrics/tickets";
 import { occupancyCount, occupancyPage, type OccupancyRow } from "./metrics/occupancy";
@@ -180,4 +181,38 @@ export async function listReportProperties(
 ): Promise<ScopedProperty[]> {
   requireAll(ctx, ["report.operations"]);
   return withTenant(ctx, (tx) => scopedActiveProperties(tx, ctx), deps.database ?? db(), snapshot);
+}
+
+export const departuresFiltersSchema = arrivalsFiltersSchema;
+
+/** Departures (part 2): checked-in stays with an active notice exiting inside the window, late ones included. */
+export async function listDepartures(
+  ctx: AuthzCtx,
+  rawInput: z.input<typeof departuresFiltersSchema> = {},
+  deps: ReportsDeps = {},
+): Promise<ReportPage<DepartureRow> & { windowDays: number }> {
+  requireAll(ctx, METRIC_PERMISSIONS.departures);
+  const input = departuresFiltersSchema.parse(rawInput);
+  const pageSize = pageSizeOf(deps);
+  const page = input.page ?? 1;
+  const now = clockOf(deps).now();
+  const windowDays = windowDaysOf(deps, input.window);
+  return withTenant(
+    ctx,
+    async (tx) => {
+      const counted = await scopedActiveProperties(tx, ctx, input.propertyId);
+      const total = await departuresCount(tx, counted, now, windowDays);
+      const rows = await departuresPage(
+        tx,
+        counted,
+        now,
+        windowDays,
+        offsetOf(page, pageSize),
+        pageSize,
+      );
+      return { rows, total, page, pageSize, windowDays, asOf: now.toISOString() };
+    },
+    deps.database ?? db(),
+    snapshot,
+  );
 }

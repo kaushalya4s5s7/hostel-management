@@ -2651,6 +2651,8 @@ export const REPORT_EXPORT_REPORT_VALUES = [
   "overdue",
   "tickets",
   "expenses",
+  // dashboard-and-reports part 2
+  "departures",
 ] as const;
 export const REPORT_EXPORT_FORMAT_VALUES = ["csv", "xlsx", "pdf"] as const;
 export const REPORT_EXPORT_STATUS_VALUES = ["queued", "running", "ready", "failed"] as const;

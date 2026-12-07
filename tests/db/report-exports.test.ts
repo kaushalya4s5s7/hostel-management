@@ -18,6 +18,7 @@ import {
 import {
   CATALOGUE,
   listArrivals,
+  listDepartures,
   listOccupancy,
   listOverdue,
   listTickets,
@@ -120,6 +121,23 @@ beforeAll(async () => {
       title: 'Door, "stuck"',
     });
   }
+  // AC20: one notice per property, so `departures` has rows (one of them late).
+  await withTenant(
+    org,
+    (tx) =>
+      tx.execute(sql`
+        insert into notices (org_id, property_id, stay_id, resident_id, submitted_at, submitted_by,
+                             submitted_role, computed_exit_date, original, idempotency_key)
+        select distinct on (s.property_id) s.org_id, s.property_id, s.id, s.resident_id, now(),
+               ${org.ownerCtx.userId}, 'owner',
+               case when s.property_id = ${p1.propertyId} then '2027-01-05'::date else '2027-01-12'::date end,
+               '{}'::jsonb, gen_random_uuid()::text
+          from stays s
+         where s.org_id = ${org.orgId} and s.kind = 'stay' and s.status = 'active'
+           and s.checked_in_at is not null
+         order by s.property_id, s.id`),
+    database,
+  );
   const record = (propertyId: string, vendor: string, amountPaise: number, spentOn: string) =>
     recordExpense(
       org.ownerCtx,
@@ -211,6 +229,15 @@ async function expectedCells(
         r.startDate,
         r.late ? "Yes" : "No",
       ]);
+    } else if (report === "departures") {
+      // AC20
+      rows = (await listDepartures(ctx, input, d)).rows.map((r) => [
+        r.propertyName,
+        `${r.roomNumber} / ${r.bedCode}`,
+        r.residentName,
+        r.exitDate,
+        r.late ? "Yes" : "No",
+      ]);
     } else if (report === "overdue") {
       rows = (await listOverdue(ctx, input, d)).rows.map((r) => [
         r.number,
@@ -288,7 +315,7 @@ describe("every report in every format (AC13)", () => {
     "%s as %s (property filter: %s) has exactly the list's rows",
     async (report, format, filtered) => {
       const filters = {
-        ...(report === "arrivals" ? { window: 7 } : {}),
+        ...(report === "arrivals" || report === "departures" ? { window: 7 } : {}),
         ...(filtered ? { propertyId: p1.propertyId } : {}),
       };
       const result = await exportOf(org.ownerCtx, report, format, filters);
