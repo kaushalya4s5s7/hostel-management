@@ -87,6 +87,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `scripts/demo-reset.ts` | `pnpm demo:reset`: the nightly demo reset run by hand (same `resetDemo` as `POST /api/demo/reset`) |
 | `infra/lambda/jobs-trigger.ts` | The scheduler's trigger Lambda (release R1): no npm dependencies; input `{"path"}` from an allow-list of `/api/jobs/run` and `/api/demo/reset`; POSTs with the bearer from Secrets Manager; one JSON log line with the embedded metric `Hostel/Jobs` · `Remaining`; throws on a non-2xx answer. Unit test `tests/infra/jobs-trigger.test.ts`. Deployed by release-02 (human gate) |
 | `scripts/set-job-secret.sh` | Copies the job secret from Secrets Manager into the repository secret `JOB_RUNNER_SECRET` without printing it (ADR-030); `--reset-demo` also requests a forced demo reset. Run by the human, after a rotation too |
+| `scripts/set-razorpay-keys.sh` | Razorpay test mode on the deployed app (ADR-031): asks the human for the two test keys and stores them in Parameter Store, lets the build role read them, copies the webhook secret to the clipboard; `--switch` sets the Amplify variable `PAYMENT_PROVIDER=razorpay` and deploys, `--back` returns to `simulated` |
 | `scripts/init.sh` | Install deps, activate `scripts/git-hooks/pre-commit` (verify on the staged snapshot) |
 | `scripts/plan.py` | Spec/ticket frontmatter validation, AC coverage, `next` / `status` |
 | `scripts/check_docs.py` | Fails on dead paths, version drift and broken structure in agent docs |

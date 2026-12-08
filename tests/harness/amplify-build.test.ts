@@ -50,4 +50,23 @@ describe("amplify.yml (ADR-015, foundation-11)", () => {
     expect(spec).toContain("--secret-id hostel/prod/database-url");
     expect(spec).not.toMatch(/postgres(ql)?:\/\//);
   });
+
+  // review-round-1 AC12 (ADR-031): the provider is an Amplify variable (default simulated); with
+  // razorpay the two test keys are read from Parameter Store inside the build, before the seed.
+  it("passes PAYMENT_PROVIDER through and reads the Razorpay keys only when it is razorpay", () => {
+    expect(commands).toContain(
+      `printf 'PAYMENT_PROVIDER=%s\\n' "\${PAYMENT_PROVIDER:-simulated}" >> .env.production`,
+    );
+    const keys = commands.findIndex((command) => command.includes("razorpay-key-secret"));
+    expect(keys).toBeGreaterThanOrEqual(0);
+    expect(commands[keys]).toMatch(
+      /^if \[ "\$\{PAYMENT_PROVIDER:-simulated\}" = "razorpay" \]; then /,
+    );
+    expect(commands[keys]).toContain("--name /hostel/prod/razorpay-key-id");
+    expect(commands[keys]).toContain("--name /hostel/prod/razorpay-key-secret");
+    expect(commands[keys]).toContain("--with-decryption");
+    expect(spec).not.toMatch(/rzp_(test|live)_/);
+    const seed = commands.findIndex((command) => command.includes("scripts/seed-demo.ts"));
+    expect(keys).toBeLessThan(seed);
+  });
 });

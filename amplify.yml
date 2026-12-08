@@ -32,10 +32,14 @@ frontend:
         # Job runner (ADR-023): the bearer secret of POST /api/jobs/run, read by the scheduler's
         # Lambda too. Required in production; without it the server refuses to start.
         - printf 'JOB_RUNNER_SECRET=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/job-runner-secret --query SecretString --output text)" >> .env.production
-        # Payments (ADR-025): HMAC secret of the payment webhooks. Required in production. The
-        # provider stays simulated (no real money) until PAYMENT_PROVIDER and the Razorpay test
-        # keys are added here.
+        # Payments (ADR-025): HMAC secret of the payment webhooks. Required in production.
         - printf 'PAYMENT_WEBHOOK_SECRET=%s\n' "$(aws secretsmanager get-secret-value --region ap-south-1 --secret-id hostel/prod/payment-webhook-secret --query SecretString --output text)" >> .env.production
+        # Provider (ADR-031): PAYMENT_PROVIDER is an Amplify environment variable, simulated
+        # unless set to razorpay. Then the two Razorpay test-mode keys come from Parameter Store
+        # (SecureString; scripts/set-razorpay-keys.sh). A missing key stops the deploy at the
+        # demo seed or the build, naming the variable, and the previous build keeps serving.
+        - printf 'PAYMENT_PROVIDER=%s\n' "${PAYMENT_PROVIDER:-simulated}" >> .env.production
+        - if [ "${PAYMENT_PROVIDER:-simulated}" = "razorpay" ]; then printf 'RAZORPAY_KEY_ID=%s\nRAZORPAY_KEY_SECRET=%s\n' "$(aws ssm get-parameter --region ap-south-1 --name /hostel/prod/razorpay-key-id --with-decryption --query Parameter.Value --output text)" "$(aws ssm get-parameter --region ap-south-1 --name /hostel/prod/razorpay-key-secret --with-decryption --query Parameter.Value --output text)" >> .env.production; fi
         # Demo (ADR-017, identity-and-access-10): DEMO_MODE is an Amplify environment variable,
         # false unless set to true. When true, the demo organisation is seeded or restored
         # (idempotent) as the app (app_rw, under RLS) with the runtime configuration above.

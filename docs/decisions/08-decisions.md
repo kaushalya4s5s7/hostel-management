@@ -654,6 +654,27 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   runner. The route contract is unchanged, so moving back to ADR-010's resources is a matter of
   creating them and deleting the workflow.
 
+## ADR-031: The deployed app's Razorpay test keys live in Parameter Store
+
+- **Status:** Accepted (2026-12-08, review-round-1; the human: Razorpay test mode on the deployed app, no AWS charges)
+- **Derived from:** ADR-009, ADR-015, ADR-025; review-round-1 AC1 and AC12; KD111.
+- **Context:** the provider guard (AC1) lets `DEMO_MODE=true` keep the simulated provider, and
+  the deployed app is the demo, so a resident there could still complete their own payment.
+  Razorpay test mode moves no money and confirms only through a signed webhook. It needs two
+  keys at build time; each further Secrets Manager secret is charged per month.
+- **Decision:** `amplify.yml` writes `PAYMENT_PROVIDER` from the Amplify variable of that name
+  (default `simulated`). For `razorpay` the build reads `/hostel/prod/razorpay-key-id` and
+  `/hostel/prod/razorpay-key-secret` from Systems Manager Parameter Store (SecureString, standard
+  tier, the account's default key), allowed by the inline policy `hostel-amplify-razorpay-keys`
+  on the build role (`ssm:GetParameter` on those two names). `scripts/set-razorpay-keys.sh`,
+  run by the human, stores the keys and switches the variable; `--back` returns to `simulated`.
+- **Alternatives:** two more Secrets Manager secrets (charged); Amplify console variables (the
+  key secret readable by anyone who can open the console); keeping `simulated` and saying so.
+- **Consequences:** the demo's online payment opens Razorpay's test checkout instead of
+  finishing at once; the seeded demo payment stays simulated (the seed builds its own provider).
+  The webhook is still added by hand in the Razorpay dashboard with `PAYMENT_WEBHOOK_SECRET`
+  (KD111). The env module still refuses a live key at boot (TD9).
+
 ## ADR-028: Deposit settlement as two ledger transactions, approved after exit
 
 - **Status:** Accepted (2026-12-07, checkout-and-settlement; D4 and D8 confirmed by the human)

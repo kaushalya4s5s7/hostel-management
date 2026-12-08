@@ -80,6 +80,11 @@ all properly".
   `ledger.view` sees "Remind on WhatsApp" and "Remind by SMS" when the resident owes something:
   links (`wa.me`, `sms:`) that open the app with the dues message written. Nothing is sent or
   recorded by the product; a phone that is not E.164 gets no link.
+- AC12: (Razorpay test mode on the deployed app, ADR-031) The Amplify build writes
+  `PAYMENT_PROVIDER` from the Amplify variable of that name (default `simulated`); when it is
+  `razorpay` it reads the two test keys from Parameter Store before the demo seed. No key is in
+  the repository. The live keyboard-payment check accepts Razorpay's hosted checkout as the
+  hand-off.
 - AC10: (operations) Raising the database's backup retention to 7 days is tried; the result, the
   open port, the missing malware scan and the restore drill are stated in the README, each with
   what protects the data today and its plan.

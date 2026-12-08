@@ -78,7 +78,17 @@ for (const width of WIDTHS) {
       await tabTo(page, page.getByRole("button", { name: "Pay now" }));
       await page.keyboard.press("Enter");
 
-      await expect(page).toHaveURL(/\/simulated-checkout\//);
+      // The provider's hosted checkout: the app's own simulated page, or Razorpay's (test mode,
+      // ADR-031). Razorpay's page is theirs to make accessible and can't be paid by a script,
+      // so there the journey is checked up to the hand-off, and the payment stays pending.
+      await expect(page).toHaveURL(
+        /\/simulated-checkout\/|^https:\/\/([a-z0-9-]+\.)?(rzp\.io|razorpay\.com)\//,
+        {
+          timeout: 30_000,
+        },
+      );
+      if (!page.url().includes("/simulated-checkout/")) return;
+
       await expect(page.getByRole("heading", { level: 1, name: /^Pay ₹/ })).toBeVisible();
       expect(await seriousViolations(page), `checkout at ${width} px`).toEqual([]);
       await tabTo(page, page.getByRole("button", { name: "Pay", exact: true }));
