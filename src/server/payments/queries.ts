@@ -35,7 +35,8 @@ export function staffScope(ctx: AuthzCtx, column: SQL = sql`p.property_id`): SQL
 
 export interface InvoiceAllocationView {
   allocationId: string;
-  paymentId: string;
+  /** Null when the money came out of the deposit at a settlement (ADR-033). */
+  paymentId: string | null;
   receiptNumber: string | null;
   amountPaise: number;
   createdAt: Date;
@@ -50,7 +51,7 @@ export async function listInvoiceAllocations(
 ): Promise<InvoiceAllocationView[]> {
   const { rows } = await tx.execute<{
     id: string;
-    payment_id: string;
+    payment_id: string | null;
     receipt_number: string | null;
     amount: string;
     created_at: string;
@@ -59,7 +60,8 @@ export async function listInvoiceAllocations(
   }>(sql`
     select pa.id, pa.payment_id, p.receipt_number, pa.amount_paise::text as amount,
            pa.created_at, pa.released_at, pa.release_reason
-      from payment_allocations pa join payments p on p.id = pa.payment_id and p.org_id = pa.org_id
+      from payment_allocations pa
+      left join payments p on p.id = pa.payment_id and p.org_id = pa.org_id
      where pa.invoice_id = ${invoiceId}
      order by pa.created_at, pa.id`);
   return rows.map((row) => ({

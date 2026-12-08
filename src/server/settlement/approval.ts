@@ -12,6 +12,7 @@ import { env } from "../env";
 import { AppError } from "../errors";
 import { authorize, type AuthzCtx } from "../identity/authorize";
 import { postTransaction, residentBalances } from "../ledger";
+import { allocateSettlementOffset } from "../payments/allocate";
 import {
   forbidden,
   idField,
@@ -314,8 +315,9 @@ export interface ApprovedSettlement extends SettlementTransition {
  * than `expectedRefundablePaise` is `SETTLEMENT_CHANGED` (nothing written); at or above
  * `APPROVAL_THRESHOLD_PAISE` the submitter can't approve (`SELF_APPROVAL_NOT_ALLOWED`). It stores
  * the figures (set once), posts one `settlement` ledger transaction (deposit liability +(Q+O),
- * revenue_deductions −Q, receivable −O; none when both are 0) and ends `approved`, or `closed`
- * when nothing is left to refund.
+ * revenue_deductions −Q, receivable −O; none when both are 0), writes the offset onto the
+ * invoices it pays as allocations sourced from the settlement (ADR-033) and ends `approved`, or
+ * `closed` when nothing is left to refund.
  */
 export async function approveSettlement(
   ctx: AuthzCtx,
@@ -376,6 +378,13 @@ export async function approveSettlement(
           ],
         });
       }
+      // The offset pays invoices: write it on them, so they stop asking for money (AC15).
+      await allocateSettlementOffset(tx, {
+        orgId: ctx.orgId,
+        residentId: row.residentId,
+        settlementId: row.id,
+        amountPaise: figures.O,
+      });
       const status = figures.R === 0 ? "closed" : "approved";
       await tx
         .update(settlements)

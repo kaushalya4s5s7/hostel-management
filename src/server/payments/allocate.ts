@@ -194,6 +194,60 @@ export async function syncInvoiceStatus(
      where i.id = c.id and i.status <> c.wanted`);
 }
 
+/**
+ * Writes a settlement's dues offset onto the invoices it pays (review-round-1 AC15, ADR-033): an
+ * unpaid deposit invoice first (it is cancelled against the deposit it would have funded), then
+ * the other open invoices oldest due first, in every property of the resident. The rows carry
+ * the settlement as their source and no payment; the settlement's ledger transaction is their
+ * entry, so nothing is posted here. Statuses are recomputed, so a covered invoice ends `paid`.
+ * What does not fit on an invoice (dues that are not on a payable invoice) stays in the ledger
+ * only. Returns the paise written. The caller holds the resident's lock.
+ */
+export async function allocateSettlementOffset(
+  tx: Transaction,
+  input: { orgId: string; residentId: string; settlementId: string; amountPaise: number },
+): Promise<number> {
+  if (input.amountPaise <= 0) return 0;
+  await tx.execute(sql`
+    select id from invoices
+     where org_id = ${input.orgId} and resident_id = ${input.residentId}
+       and kind in ('cycle', 'adhoc', 'deposit') and status <> 'void'
+     order by id for update`);
+  const { rows } = await tx.execute<{ id: string; number: string; due: string }>(sql`
+    select i.id, i.number,
+           (i.total_paise
+             + coalesce((select sum(a.total_paise) from invoices a
+                          where a.adjusts_invoice_id = i.id and a.org_id = i.org_id
+                            and a.status <> 'void'), 0)
+             - coalesce((select sum(pa.amount_paise) from payment_allocations pa
+                          where pa.invoice_id = i.id and pa.org_id = i.org_id
+                            and pa.released_at is null), 0))::text as due
+      from invoices i
+     where i.org_id = ${input.orgId} and i.resident_id = ${input.residentId}
+       and i.kind in ('cycle', 'adhoc', 'deposit') and i.status <> 'void'
+     order by (i.kind = 'deposit') desc, i.due_date, i.number`);
+  const open = rows
+    .map((row) => ({ id: row.id, number: row.number, dueDate: "", duePaise: Number(row.due) }))
+    .filter((invoice) => invoice.duePaise > 0);
+  const { allocations, creditPaise } = splitAmount(open, input.amountPaise);
+  if (allocations.length === 0) return 0;
+  const values = sql.join(
+    allocations.map(
+      (a) =>
+        sql`(${input.orgId}::uuid, ${input.settlementId}::uuid, ${a.invoiceId}::uuid, ${a.amountPaise})`,
+    ),
+    sql`, `,
+  );
+  await tx.execute(sql`
+    insert into payment_allocations (org_id, settlement_id, invoice_id, amount_paise)
+    values ${values}`);
+  await syncInvoiceStatus(
+    tx,
+    allocations.map((a) => a.invoiceId),
+  );
+  return input.amountPaise - creditPaise;
+}
+
 interface CreditSource {
   id: string;
   creditPaise: number;
@@ -310,11 +364,12 @@ export async function releaseExcess(
   if (!invoice) return 0;
   const { rows: live } = await tx.execute<{
     id: string;
-    payment_id: string;
+    payment_id: string | null;
+    settlement_id: string | null;
     amount: string;
     created_at: string;
   }>(sql`
-    select id, payment_id, amount_paise::text as amount, created_at
+    select id, payment_id, settlement_id, amount_paise::text as amount, created_at
       from payment_allocations
      where invoice_id = ${invoiceId} and released_at is null
      order by created_at desc, id desc for update`);
@@ -332,9 +387,10 @@ export async function releaseExcess(
          where id = ${row.id}`);
       if (take < amount) {
         await tx.execute(sql`
-          insert into payment_allocations (org_id, payment_id, invoice_id, amount_paise, created_at)
-          values (${invoice.org_id}, ${row.payment_id}, ${invoiceId}, ${amount - take},
-                  ${row.created_at}::timestamptz)`);
+          insert into payment_allocations
+            (org_id, payment_id, settlement_id, invoice_id, amount_paise, created_at)
+          values (${invoice.org_id}, ${row.payment_id}, ${row.settlement_id}, ${invoiceId},
+                  ${amount - take}, ${row.created_at}::timestamptz)`);
       }
       excess -= take;
     }

@@ -128,6 +128,7 @@ export async function viewOf(
         select sum(pa.amount_paise) as paid
           from payment_allocations pa
          where pa.org_id = i.org_id and pa.invoice_id = i.id and pa.released_at is null
+           and pa.payment_id is not null -- money received, not a settlement's own allocation
       ) a on true
      where i.org_id = ${orgId}::uuid and i.resident_id = ${row.residentId}::uuid
        and i.kind = 'deposit' and i.status <> 'void'

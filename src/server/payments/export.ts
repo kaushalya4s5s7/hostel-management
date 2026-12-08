@@ -65,6 +65,7 @@ export const PAYMENTS_EXPORT: readonly ExportEntry[] = [
       "id",
       "org_id",
       "payment_id",
+      "settlement_id",
       "invoice_id",
       "amount_paise",
       "created_at",

@@ -6,7 +6,7 @@ import type { InvoiceAllocationView } from "@/server/payments";
 
 /**
  * The payments applied to an invoice (F9.2): receipt, amount and, for a released one, when and
- * why. Shown on the invoice page next to the amount due.
+ * why. An amount a settlement took from the deposit (ADR-033) has no receipt and says so. Shown on the invoice page next to the amount due.
  */
 export function InvoiceAllocations({
   orgSlug,
@@ -40,12 +40,16 @@ export function InvoiceAllocations({
             {allocations.map((allocation) => (
               <tr key={allocation.allocationId} className={tableClasses.row}>
                 <td className={tableClasses.cell}>
-                  <Link
-                    href={`/o/${orgSlug}/payments/${allocation.paymentId}`}
-                    className="font-medium text-primary underline-offset-4 hover:underline"
-                  >
-                    {allocation.receiptNumber ?? "Payment"}
-                  </Link>
+                  {allocation.paymentId ? (
+                    <Link
+                      href={`/o/${orgSlug}/payments/${allocation.paymentId}`}
+                      className="font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      {allocation.receiptNumber ?? "Payment"}
+                    </Link>
+                  ) : (
+                    "From the deposit (settlement)"
+                  )}
                 </td>
                 <td className={tableClasses.cell}>
                   {allocation.releasedAt

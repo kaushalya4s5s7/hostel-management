@@ -654,6 +654,27 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   runner. The route contract is unchanged, so moving back to ADR-010's resources is a matter of
   creating them and deleting the workflow.
 
+## ADR-033: A settlement's dues offset is written onto the invoices it pays (refines ADR-028)
+
+- **Status:** Accepted (2026-12-08, review-round-1; the human asked for TD182 to be fixed)
+- **Derived from:** ADR-006, ADR-028; invariant 3; review-round-1 AC14 and AC15; TD182.
+- **Context:** ADR-028 posts the dues offset to the ledger only. The invoices it paid, and a
+  deposit invoice nobody paid, kept the status `issued` with their whole amount due, so a
+  resident who had left stayed in the overdue report and the dues reminders although their
+  ledger dues were zero.
+- **Decision:** at approval the offset `O` is also written as `payment_allocations` rows whose
+  source is the settlement (`settlement_id`, no `payment_id`; the table requires exactly one
+  source): the unpaid deposit invoice first, then the other open invoices oldest due first. The
+  settlement's ledger transaction is their entry; nothing else is posted. Amounts due and
+  invoice statuses already read this table, so nothing else changes.
+- **Alternatives:** a `deposit_offset` payment row (it would read as money received in every
+  payment list and reconciliation); adjustment invoices (an adjustment lowers revenue and posts
+  its own ledger entry); a separate offsets table (every amount-due query would need it).
+- **Consequences:** an issued invoice still never changes; only its status follows its
+  allocations. "Money received" is a sum over allocations with a payment; per-payment reads join
+  through the payment and never see these rows. Dues on no payable invoice stay ledger-only.
+  Deposit liability still posts at invoice (TD182).
+
 ## ADR-032: The scheduler is ADR-010's Lambda and EventBridge Scheduler after all
 
 - **Status:** Accepted (2026-12-08, review-round-1; the human approved the shape and cost)

@@ -276,10 +276,16 @@ figure over a grid of paid, unpaid, dues, credit and deduction amounts, and
 The screen used to show the ledger's two raw figures ("Deposit held ₹9,000", "Dues offset
 ₹9,000"), which read as money received; the settlement now returns the breakdown above.
 
-One limit, stated plainly: the ledger account for deposits still rises when a deposit is
-invoiced, not when it is paid, so a deposit-liability total read straight from the ledger
-includes invoiced deposits that are still unpaid. Moving that entry to the payment is a ledger
-change (TD182).
+Approval also closes the invoices it pays (ADR-033). The dues offset is written onto them as
+allocations whose source is the settlement, not a payment: the unpaid deposit invoice first,
+then the oldest dues. A covered invoice ends `paid`, shows "From the deposit (settlement)" on its
+page, and leaves the overdue report and the dues reminders; what the deposit did not cover stays
+due on its invoice (`tests/db/checkout-closes-invoices.test.ts`).
+
+One limit, stated plainly: during a stay the ledger account for deposits rises when a deposit
+is invoiced, not when it is paid, so until the resident pays or leaves, a deposit-liability
+total read straight from the ledger includes the unpaid deposit. The settlement removes it at
+approval. Moving that entry to the payment is a ledger change (TD182).
 
 The database protects the rest: a refund can't exceed the refundable balance, there is at most
 one refund per settlement (a unique constraint), a settlement at or above the approval threshold

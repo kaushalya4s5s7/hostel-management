@@ -2417,7 +2417,10 @@ export const paymentAllocations = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organizations.id),
-    paymentId: uuid("payment_id").notNull(),
+    // The source of the money: a payment, or (review-round-1 AC15, ADR-033) the settlement whose
+    // dues offset paid the invoice out of the deposit. Exactly one of the two.
+    paymentId: uuid("payment_id"),
+    settlementId: uuid("settlement_id"),
     invoiceId: uuid("invoice_id").notNull(),
     amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
     createdAt: createdAt(),
@@ -2438,6 +2441,16 @@ export const paymentAllocations = pgTable(
     }),
     index("payment_allocations_invoice_idx").on(table.orgId, table.invoiceId),
     index("payment_allocations_payment_idx").on(table.orgId, table.paymentId),
+    foreignKey({
+      name: "payment_allocations_settlement_fk",
+      columns: [table.settlementId, table.orgId],
+      foreignColumns: [settlements.id, settlements.orgId],
+    }),
+    index("payment_allocations_settlement_idx").on(table.orgId, table.settlementId),
+    check(
+      "payment_allocations_one_source",
+      sql`(${table.paymentId} is null) <> (${table.settlementId} is null)`,
+    ),
     check("payment_allocations_amount_positive", sql`${table.amountPaise} > 0`),
     check(
       "payment_allocations_release_complete",

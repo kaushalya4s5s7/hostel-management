@@ -92,6 +92,13 @@ all properly".
   `SettlementView.paid` holds the deposit paid, the unpaid deposit cancelled and the dues offset
   that came out of the paid deposit; the staff and portal pages show these and never the
   ledger's raw offset.
+- AC15: (approval closes the invoices it pays, ADR-033, TD182) `approveSettlement` writes the
+  dues offset `O` as `payment_allocations` rows with `settlement_id` set and no `payment_id`: an
+  unpaid deposit invoice first, then the resident's other open invoices oldest due first. A
+  covered invoice ends `paid` with nothing due; the invoices' remaining dues add up to the
+  settlement's `U`. The table refuses a row with no source or with two. The deposit paid on the
+  settlement still counts payments only. Nothing is posted to the ledger beyond the settlement
+  transaction, and a refused second approval adds no row.
 - AC12: (Razorpay test mode on the deployed app, ADR-031) The Amplify build writes
   `PAYMENT_PROVIDER` from the Amplify variable of that name (default `simulated`); when it is
   `razorpay` it reads the two test keys from Parameter Store before the demo seed. No key is in
