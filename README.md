@@ -60,14 +60,16 @@ progress).
 | **Warden** | Their properties only: the occupancy board, holds, check-in and transfer, notices and exits, tickets and tasks |
 | **Accountant** | Money: billing runs and invoices, recording payments, payment claims, the ledger, expenses, the finance report and exports |
 | **Maintenance** | "My work": the tickets and tasks assigned to them, with status changes and photos |
-| **Resident** | The resident portal at phone size: their bed, dues, invoices and receipts, paying online (simulated), complaints, documents and the inbox |
+| **Resident** | The resident portal at phone size: their bed, dues, invoices and receipts, paying online (Razorpay test mode), complaints, documents and the inbox |
 
 - The demo resets every night at 03:00 IST: the organisation is replaced by a freshly seeded one,
   so anything a visitor changed is gone the next morning. An AWS schedule calls
   `POST /api/demo/reset` every night (EventBridge Scheduler, ADR-032);
   `pnpm demo:reset` does the same by hand.
-- Demo accounts can't change their password or turn on two-step sign-in, and payments use a
-  simulated provider: no real money moves and demo email is captured, not delivered.
+- Demo accounts can't change their password or turn on two-step sign-in, and online payments go
+  through Razorpay in test mode: "Pay now" opens Razorpay's test checkout, no real money moves,
+  and the payment is confirmed only by Razorpay's signed webhook. Demo email is captured, not
+  delivered.
 
 **Signing up with your own email.** Sign-up sends a six-digit code by Amazon SES. The SES
 account is still in its sandbox (production access was requested on 7 December 2026 and is not
@@ -273,7 +275,7 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 
 | # | Reviewers' point | What was done |
 | --- | --- | --- |
-| 1 | Simulated payments accepted in production | The app now refuses to start in production with the simulated provider unless `DEMO_MODE=true`. The public demo keeps it on purpose: it is how a visitor tries a payment without money |
+| 1 | Simulated payments accepted in production | The app now refuses to start in production with the simulated provider unless `DEMO_MODE=true`, and the deployed app, demo included, runs on Razorpay in test mode (ADR-031): the simulated checkout answers 404 there, and a payment is confirmed only by Razorpay's signed webhook |
 | 2 | Scheduled jobs and the nightly reset not running | EventBridge Scheduler invokes a small Lambda that calls the job runner every 5 minutes and the demo reset every night at 03:00 IST ([`scripts/deploy-scheduler.sh`](scripts/deploy-scheduler.sh), ADR-032). A GitHub Actions schedule was tried first and GitHub never started it. The usage is inside the AWS free allowances |
 | 3 | Demo full of test data | The live end-to-end suite now ends with a forced demo reset, and the nightly reset runs. Without the secret the suite says that it left records behind |
 | 4 | README inconsistent | The stay flow, the status table and this section now describe what is built |
@@ -283,7 +285,7 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | 8 | A resolved complaint counted as open | Portal Home counts only open, assigned, in-progress and reopened complaints |
 | 9 | Invalid filters ignored silently | Maintenance, Tasks, Expenses, the open-tickets report and Billing name the filter they could not use and link to the unfiltered list. The other reports already did |
 | 10 | No privacy or terms pages; no WhatsApp or SMS | `/privacy` and `/terms` exist and are linked from the landing footer and sign-up. WhatsApp and SMS are not sent automatically; staff get one-tap links that write the reminder (below) |
-| 11 | Portal accessibility and keyboard payment untested | Tested on the live site at 375 px and 768 px: ten portal pages pass axe without sideways scroll, and a resident pays online with the keyboard only (`e2e/live/portal-accessibility.spec.ts`). Nothing needed fixing |
+| 11 | Portal accessibility and keyboard payment untested | Tested on the live site at 375 px and 768 px: ten portal pages pass axe without sideways scroll, and a resident starts an online payment with the keyboard only, up to the hand-off to Razorpay's checkout (`e2e/live/portal-accessibility.spec.ts`; the full journey through payment and receipt is tested locally on the simulated provider). Nothing needed fixing |
 
 ### What is deliberately not built
 
@@ -464,8 +466,8 @@ signed-out redirect, and prints `smoke: GREEN`.
   allocated oldest-due-first; approve the pending payment claim; Checkout → the settlement
   waiting for approval.
 - **Maintenance:** My work → move a ticket through its statuses, add a photo, finish a task.
-- **Resident:** the portal on a phone-width window → Home, Payments → pay dues with the simulated
-  provider → the receipt; raise a complaint; Profile → Moving out.
+- **Resident:** the portal on a phone-width window → Home, Payments → pay dues through Razorpay's test
+  checkout → the receipt; raise a complaint; Profile → Moving out.
 
 ## Run locally
 
@@ -538,7 +540,8 @@ build, and seed the demo when `DEMO_MODE=true`. Everything is in `ap-south-1` (M
 | Security group | `hostel-rds` | 5432 from anywhere (Amplify egress IPs aren't fixed, doc 10 §10.8.1) |
 | Secrets Manager | RDS-managed master secret; `hostel/prod/migration-url`, `hostel/prod/database-url`, `hostel/prod/better-auth-secret`, `hostel/prod/job-runner-secret` | URLs end in `sslmode=verify-full`; random 64-hex passwords; never in the repo or the Amplify console |
 | Amplify app | `hostel-management` (`d1szi60yyemdty`, `WEB_COMPUTE`, branch `main`, auto-build) | Repository connected through the Amplify GitHub App; app env var `MAIL_FROM` (not a secret) |
-| IAM role | `hostel-amplify-service` | Amplify build/SSR: read the `hostel/prod/*` secrets (incl. `hostel/prod/better-auth-secret` for feature 1), write `/aws/amplify/*` logs |
+| IAM role | `hostel-amplify-service` | Amplify build/SSR: read the `hostel/prod/*` secrets (incl. `hostel/prod/better-auth-secret` for feature 1) and the two Razorpay parameters, write `/aws/amplify/*` logs |
+| Parameter Store | `/hostel/prod/razorpay-key-id`, `/hostel/prod/razorpay-key-secret` (SecureString) | Razorpay test-mode keys, typed in through `scripts/set-razorpay-keys.sh` (ADR-031); Amplify variable `PAYMENT_PROVIDER=razorpay` |
 | IAM role | `hostel-amplify-compute` | The running app: the document bucket and `ses:SendEmail`, nothing else |
 | S3 | the private document bucket | SSE-S3, public access blocked, CORS for uploads from the app origin only, versioning off (a purge must really delete, ADR-024) |
 | SES | sender identity for `MAIL_FROM`; production access requested 2026-12-07 | Account suppression list on for bounces and complaints |

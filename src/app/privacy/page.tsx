@@ -117,7 +117,7 @@ export default function PrivacyPage() {
         <p>
           The demo organisation is public: anything you type into it can be read by other visitors
           until the nightly reset, so do not enter real personal details there. Online payments in
-          the demo are simulated and move no money.
+          the demo go through Razorpay in test mode and move no money.
         </p>
       </LegalSection>
     </LegalPage>
