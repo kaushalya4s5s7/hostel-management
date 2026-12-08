@@ -54,6 +54,7 @@ case "${1:-}" in
     ;;
 esac
 
+[ -t 0 ] || { echo "Run this in a terminal window: it asks you to type the keys." >&2; exit 1; }
 read -r -p "Razorpay test key id (rzp_test_…): " key_id
 [[ "${key_id}" =~ ^rzp_test_[A-Za-z0-9]+$ ]] || { echo "Not a test key id; nothing was stored." >&2; exit 1; }
 read -r -s -p "Razorpay test key secret (hidden): " key_secret

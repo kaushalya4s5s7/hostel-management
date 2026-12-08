@@ -1,14 +1,10 @@
-# The scheduler of the deployed app (ADR-030): the job runner every 5 minutes (invoice runs,
-# reminders, emails, imports, exports) and the demo reset once a night. The app does the work;
-# this only calls its two bearer-protected routes. It replaces the AWS scheduler of ADR-010
-# while the account has no credits. GitHub may start a scheduled run some minutes late; the
-# jobs are idempotent, so a late or repeated call is safe.
-name: Scheduled jobs
+# Manual calls of the deployed app's two bearer-protected routes: the job runner and the demo
+# reset (forced or not). The schedule itself is AWS (ADR-032: EventBridge Scheduler and the
+# Lambda hostel-jobs-trigger); GitHub never started this workflow's schedule, so it has none.
+# Run it from the Actions tab or with `gh workflow run jobs.yml -f task=<task>`.
+name: Jobs by hand
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
-    - cron: "30 21 * * *" # 03:00 IST: the nightly demo reset
   workflow_dispatch:
     inputs:
       task:
@@ -20,7 +16,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: scheduled-jobs-${{ github.event.schedule || inputs.task }}
+  group: jobs-by-hand-${{ inputs.task }}
   cancel-in-progress: false
 
 env:
@@ -28,7 +24,7 @@ env:
 
 jobs:
   run-jobs:
-    if: github.event.schedule == '*/5 * * * *' || inputs.task == 'jobs'
+    if: inputs.task == 'jobs'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -51,7 +47,7 @@ jobs:
           done
 
   demo-reset:
-    if: github.event.schedule == '30 21 * * *' || startsWith(inputs.task, 'demo-reset')
+    if: startsWith(inputs.task, 'demo-reset')
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:

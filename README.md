@@ -63,8 +63,8 @@ progress).
 | **Resident** | The resident portal at phone size: their bed, dues, invoices and receipts, paying online (simulated), complaints, documents and the inbox |
 
 - The demo resets every night at 03:00 IST: the organisation is replaced by a freshly seeded one,
-  so anything a visitor changed is gone the next morning. A GitHub Actions schedule calls
-  `POST /api/demo/reset` every night ([`.github/workflows/jobs.yml`](.github/workflows/jobs.yml));
+  so anything a visitor changed is gone the next morning. An AWS schedule calls
+  `POST /api/demo/reset` every night (EventBridge Scheduler, ADR-032);
   `pnpm demo:reset` does the same by hand.
 - Demo accounts can't change their password or turn on two-step sign-in, and payments use a
   simulated provider: no real money moves and demo email is captured, not delivered.
@@ -240,7 +240,7 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 | FR-15 Resident portal and documents | Resident portal | 6/6 | Done |
 | FR-16 Operational dashboard and reporting | Dashboard and reports | 8/8 | Done: command centre, lists, expenses, exports, departures and the finance report |
 | FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
-| Non-functional (security, backup, monitoring) | Foundation, Release, Review round 1 | 20/22 | Done: foundation (11/11), the demo reset, the live end-to-end suite, the final reviews and the review round. Scheduled jobs run from GitHub Actions. Deliberately not done (2 tickets): the paid AWS operations resources (firewall, alarms, uptime check, budget) |
+| Non-functional (security, backup, monitoring) | Foundation, Release, Review round 1 | 20/22 | Done: foundation (11/11), the demo reset, the live end-to-end suite, the final reviews and the review round. Scheduled jobs run from EventBridge Scheduler and a small Lambda. Deliberately not done (2 tickets): the paid AWS operations resources (firewall, alarms, uptime check, budget) |
 
 ## How a settlement is calculated
 
@@ -274,7 +274,7 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | # | Reviewers' point | What was done |
 | --- | --- | --- |
 | 1 | Simulated payments accepted in production | The app now refuses to start in production with the simulated provider unless `DEMO_MODE=true`. The public demo keeps it on purpose: it is how a visitor tries a payment without money |
-| 2 | Scheduled jobs and the nightly reset not running | A GitHub Actions schedule calls the job runner every 5 minutes and the demo reset every night ([`jobs.yml`](.github/workflows/jobs.yml)). No AWS resource and no cost; the secret is a repository secret |
+| 2 | Scheduled jobs and the nightly reset not running | EventBridge Scheduler invokes a small Lambda that calls the job runner every 5 minutes and the demo reset every night at 03:00 IST ([`scripts/deploy-scheduler.sh`](scripts/deploy-scheduler.sh), ADR-032). A GitHub Actions schedule was tried first and GitHub never started it. The usage is inside the AWS free allowances |
 | 3 | Demo full of test data | The live end-to-end suite now ends with a forced demo reset, and the nightly reset runs. Without the secret the suite says that it left records behind |
 | 4 | README inconsistent | The stay flow, the status table and this section now describe what is built |
 | 5 | Settlement of an uncollected deposit | Explained in [How a settlement is calculated](#how-a-settlement-is-calculated); the screen now separates deposit invoiced from deposit paid |
@@ -294,7 +294,7 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | **Seven days of backups** | The AWS free plan refuses more than one day (`FreeTierRestrictionError`, tried again on 8 December 2026) | One day of point-in-time recovery; the ledger and audit tables refuse updates and deletes | Set retention to 7 on a paid plan: one command (TD19) |
 | **A restore drill** | Not run yet: it creates a second database for an hour, which the account owner must approve | The restore steps are written under [Backups and recovery](#backups-and-recovery) | Run and time it before the first real tenant |
 | **Malware scanning of uploads** | The managed scanner (GuardDuty Malware Protection for S3) is paid | Uploads are limited by type, size and content signature; files are private, served only as downloads through 60-second links, never rendered by the app | Turn the scanner on for the bucket and quarantine on a finding (TD5) |
-| **Edge firewall rules and CloudWatch alarms** | Paid AWS resources; the account has no credits | Rate limits and lockouts in the app. The free stand-ins are in place: an hourly check of the live site from GitHub Actions (health, database, storage, security headers) that mails the owner when it fails, the 5-minute job call that fails the same way when the app or database is down, and a zero-spend AWS budget on the account | Tickets 02 and 03 of `release` hold the exact shape (TD172) |
+| **Edge firewall rules and CloudWatch alarms** | Paid AWS resources; the account has no credits | Rate limits and lockouts in the app. What exists: the 5-minute job call, which is recorded as a failed Lambda invocation when the app or database is down (visible in CloudWatch, but nobody is notified), the live check `scripts/smoke.sh` run by hand or from the Actions tab (its hourly GitHub schedule has never started), and a zero-spend AWS budget on the account | Tickets 02 and 03 of `release` hold the exact shape (TD172) |
 | **Live payments** | Razorpay live mode needs a registered business | Razorpay test mode and the simulated provider | Per-organisation live keys (TD9) |
 
 ## Features
@@ -368,7 +368,7 @@ seed to the next (TD164).
   optional), a reminder log and retry for finance staff, announcements scheduled for later, and
   SES bounces and complaints marked on the delivery log.
 - **Review round 1** (review-round-1): the fixes after the first review: the simulated provider
-  refused in production outside the demo, scheduled jobs from GitHub Actions, a demo that is
+  refused in production outside the demo, scheduled jobs from an AWS schedule, a demo that is
   reset after the live test suite, deposit invoiced and deposit paid on the settlement, filter
   notices on list pages, privacy and terms pages, and portal accessibility tests.
 - **Subscriptions and support** (subscriptions-and-support): plans with quotas checked
@@ -486,7 +486,7 @@ pnpm demo:reset        # optional: the nightly demo reset, by hand
 
 Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
 Tailwind CSS 4 + shadcn/ui · Vitest · Playwright · AWS Amplify Hosting in Mumbai (`ap-south-1`)
-with RDS, S3 and SES; scheduled jobs are triggered from GitHub Actions. Every choice is justified in
+with RDS, S3 and SES; scheduled jobs are triggered by EventBridge Scheduler. Every choice is justified in
 [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md).
 
 One Next.js application with enforced layers: pages, components and route handlers are thin,
@@ -548,14 +548,25 @@ secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file:
 bundle may not contain one). Check a deployment with `scripts/smoke.sh <url>` (AC18).
 
 
-**The scheduler is GitHub Actions** (ADR-030):
-[`.github/workflows/jobs.yml`](.github/workflows/jobs.yml) calls `POST /api/jobs/run` every 5
-minutes and `POST /api/demo/reset` at 03:00 IST, with the bearer secret stored as the repository
-secret `JOB_RUNNER_SECRET` (the same value as `hostel/prod/job-runner-secret`). It needs no AWS
-resource. GitHub can start a scheduled run a few minutes late; jobs are idempotent, and a
-signed-in action still kicks the runner at once.
+**The scheduler is EventBridge Scheduler and one Lambda** (ADR-010, ADR-032), created by
+[`scripts/deploy-scheduler.sh`](scripts/deploy-scheduler.sh) (run it again after changing
+[`infra/lambda/jobs-trigger.ts`](infra/lambda/jobs-trigger.ts); `--remove` deletes everything):
 
-**Operations, defined and not yet created** (feature `release`, tickets 02 and 03; the exact
+| Resource | Purpose |
+|---|---|
+| Lambda `hostel-jobs-trigger` (128 MB, 55 s, no dependencies) | Calls the app's job and demo-reset routes with the bearer secret, read from `hostel/prod/job-runner-secret` once per cold start |
+| IAM role `hostel-jobs-trigger` | Reads that one secret and writes its own logs |
+| Log group `/aws/lambda/hostel-jobs-trigger` | 7 days |
+| Schedule `hostel-jobs-run` (group `hostel`) | Every 5 minutes → `POST /api/jobs/run` |
+| Schedule `hostel-demo-reset` | 03:00 IST every night → `POST /api/demo/reset` |
+| IAM role `hostel-scheduler-invoke` | May invoke that one function |
+
+About 8,700 one-second invocations a month, inside the Lambda and Scheduler free allowances. A
+signed-in action still kicks the runner at once. [`jobs.yml`](.github/workflows/jobs.yml) runs
+either route by hand (and the forced demo reset) with the repository secret `JOB_RUNNER_SECRET`;
+it has no schedule, because GitHub never started one for this repository.
+
+**Operations as specified** (R1 to R6 created, the rest not yet) (feature `release`, tickets 02 and 03; the exact
 shape of each is in [`docs/specs/release.md`](docs/specs/release.md)). Each one is shown to the
 account owner with its template and monthly cost first, and created only on their approval:
 
@@ -573,8 +584,8 @@ account owner with its template and monthly cost first, and created only on thei
 | R10 | Route 53 health check `hostel-ready` | `/api/ready` from outside, every 30 seconds |
 | R11 | Budget `hostel-monthly` | Cost alerts |
 
-R1 to R6 are the AWS form of the scheduler above; they replace the GitHub Actions schedule when
-the account can pay for them.
+R1 to R6 exist: they are the scheduler above (with a 7-day log group and no reserved concurrency,
+which the account's limit of 10 concurrent executions does not allow). R7 to R11 are not created.
 
 **Rotate a secret.** The app password: `ALTER ROLE app_rw PASSWORD …` as the master user,
 update `hostel/prod/database-url`, redeploy. The job runner's secret: put a new random value in

@@ -51,10 +51,16 @@ all properly".
   `simulated` and `DEMO_MODE` unset or `false` throws naming `PAYMENT_PROVIDER`; the same with
   `DEMO_MODE=true` parses; with `razorpay` and its keys it parses whatever `DEMO_MODE` is;
   outside production nothing changes.
-- AC2: (scheduled jobs, TD172, TD23) `.github/workflows/jobs.yml` posts to `/api/jobs/run` on a
-  5-minute schedule and to `/api/demo/reset` on a nightly schedule, reads the secret only from
-  `secrets.JOB_RUNNER_SECRET`, fails the run on a non-200 answer and never prints the secret. A
-  harness test reads the file and checks these.
+- AC2: (jobs by hand, TD172, TD23) `.github/workflows/jobs.yml` posts to `/api/jobs/run` or to
+  `/api/demo/reset` when run by hand, reads the secret only from `secrets.JOB_RUNNER_SECRET`,
+  fails the run on a non-200 answer and never prints the secret. A harness test reads the file
+  and checks these. (Its 5-minute and nightly schedules were removed by AC13: GitHub never
+  started them.)
+- AC13: (the scheduler, ADR-032) `scripts/deploy-scheduler.sh` creates the Lambda
+  `hostel-jobs-trigger`, the schedule `hostel-jobs-run` (`rate(5 minutes)` → `/api/jobs/run`,
+  no retry) and `hostel-demo-reset` (`cron(30 21 * * ? *)` UTC → `/api/demo/reset`). The
+  function's role reads one secret; the scheduler's role invokes one function, from this
+  account only. The script holds no secret value and no account id.
 - AC3: (demo cleanliness) `pnpm test:e2e:live` runs a teardown that posts to `/api/demo/reset`
   when `JOB_RUNNER_SECRET` is set and prints one line saying the demo was not reset when it is
   not. After a reset the demo holds only the seeded residents.

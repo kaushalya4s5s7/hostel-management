@@ -875,3 +875,17 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
   endpoint (needs a NAT gateway), managed malware scanning.
 - **Permanent fix:** before an item is recorded as deferred for cost, the entry names the free
   alternatives considered and why each was or was not used. Layer: guide.
+
+### R91: a schedule was reported as running before one automatic run was seen
+- **Problem:** the GitHub Actions schedule (ADR-030) was checked only by running the workflow by
+  hand. GitHub never started it by itself, and the hourly smoke schedule never started either.
+  The decision also rested on "the account has no credits", which nobody had checked: the
+  account is on the Free plan with credits and cannot be billed.
+- **How it was tackled:** `aws freetier get-account-plan-state` was read, the human approved the
+  shape and cost, and the scheduler of ADR-010 was created with `scripts/deploy-scheduler.sh`
+  (ADR-032). Automatic invocations were read from the function's log before anything was
+  reported as running.
+- **Permanent fix:** a scheduler counts as running only when a run started by the schedule
+  itself is on record (event `schedule`, or the function's log between two ticks). A cost
+  constraint is checked against the account's plan before it decides a design. Layer: guide.
+

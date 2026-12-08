@@ -5,15 +5,37 @@ const workflow = readFileSync(".github/workflows/jobs.yml", "utf8");
 const liveTeardown = readFileSync("e2e/live/global-teardown.ts", "utf8");
 const playwright = readFileSync("playwright.config.ts", "utf8");
 
+const deploy = readFileSync("scripts/deploy-scheduler.sh", "utf8");
+
 /**
- * The scheduler without AWS (review-round-1 AC2, ADR-030) and the live suite's demo reset
- * (AC3): the files are read as text, as `ci-workflow.test.ts` does.
+ * The scheduler (review-round-1 AC2 and AC13, ADR-032) and the live suite's demo reset (AC3):
+ * the files are read as text, as `ci-workflow.test.ts` does.
  */
-describe("the scheduled jobs workflow", () => {
-  // AC2
-  it("calls the job runner every 5 minutes and the demo reset once a night", () => {
-    expect(workflow).toContain('- cron: "*/5 * * * *"');
-    expect(workflow).toMatch(/- cron: "\d+ \d+ \* \* \*"/);
+describe("the AWS scheduler's deploy script", () => {
+  // AC13
+  it("schedules the job runner every 5 minutes and the demo reset at 03:00 IST", () => {
+    expect(deploy).toContain('schedule hostel-jobs-run "rate(5 minutes)" /api/jobs/run 0');
+    expect(deploy).toContain('schedule hostel-demo-reset "cron(30 21 * * ? *)" /api/demo/reset 2');
+    expect(deploy).toContain("--schedule-expression-timezone UTC");
+  });
+
+  // AC13: least privilege, and no secret value in the script.
+  it("lets the function read one secret and the scheduler invoke one function", () => {
+    expect(deploy).toContain("secret:${SECRET_ID}-*");
+    expect(deploy.match(/secretsmanager:[A-Za-z*]+/g)).toEqual(["secretsmanager:GetSecretValue"]);
+    expect(deploy.match(/lambda:InvokeFunction/g)).toHaveLength(1);
+    expect(deploy).toContain("aws:SourceAccount");
+    expect(deploy).not.toMatch(/get-secret-value/);
+    expect(deploy).not.toMatch(/[0-9]{12}/);
+  });
+});
+
+describe("the jobs workflow, run by hand", () => {
+  // AC2, AC13: GitHub never started the schedule, so the workflow has none.
+  it("calls the job runner and the demo reset on request only", () => {
+    expect(workflow).not.toMatch(/^\s*schedule:/m);
+    expect(workflow).not.toContain("cron:");
+    expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toContain('"${BASE_URL}/api/jobs/run"');
     expect(workflow).toContain('"${BASE_URL}/api/demo/reset${FORCE}"');
     expect(workflow.match(/-X POST/g)).toHaveLength(2);

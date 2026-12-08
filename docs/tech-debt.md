@@ -12,9 +12,13 @@ deployed by Amplify, with `scripts/verify.sh`, the end-to-end tests, `pnpm test:
 `docs/plans/release/progress.md`. The reviewers' first round (2026-12-08) is the feature
 `review-round-1`: its spec lists the eleven points and its progress log what was done. What is left:
 
-1. **The scheduler is GitHub Actions** (ADR-030, `.github/workflows/jobs.yml`). It needs the
-   repository secret `JOB_RUNNER_SECRET`; without it every run fails with a message that says so.
-   The paid AWS operations (firewall, alarms, uptime check, budget) are still not created (TD172).
+1. **The scheduler is AWS** (ADR-032): EventBridge Scheduler and the Lambda `hostel-jobs-trigger`,
+   created by `scripts/deploy-scheduler.sh`. GitHub never started the schedule of ADR-030, and
+   the hourly schedule of `smoke.yml` has never started either, so nothing checks the site by
+   itself and nobody is notified when the trigger fails. The other AWS operations (firewall,
+   alarms, uptime check) are still not created (TD172). The account is on the AWS Free plan with
+   credits (checked 2026-12-08 with `aws freetier get-account-plan-state`): usage is taken from
+   the credits and cannot become a bill.
 2. Phase 2 of the PRD has no spec yet: start with `/feature <idea>`.
 3. SES is still in the sandbox (`ProductionAccessEnabled` false, 200 mails a day): mail reaches
    only verified addresses, so a new sign-up cannot verify its email unless its address was
@@ -118,7 +122,7 @@ deployed by Amplify, with `scripts/verify.sh`, the end-to-end tests, `pnpm test:
 | TD164 | The demo seed is not the same twice: the payments seed takes its two "story" residents in id order (random UUIDs), so which resident pays in full, the number of adjustments and of settlement payments vary by one or two between seeds | After a nightly reset the demo's figures differ slightly from the day before; a screenshot in the README may not match | When a demo script or e2e check needs exact figures: order the seed's residents by name | `src/server/payments/demo.ts` |
 | TD170 | Mail is sent from a verified email-address identity, not a domain with DKIM and DMARC | Deliverability depends on the mailbox provider; some receivers mark it as spam | When a domain is owned: verify it in SES, publish DKIM and DMARC, switch `MAIL_FROM` | `MAIL_FROM`, ADR-027 |
 | TD171 | A retired demo organisation keeps its rows (ledger, invoices, audit) for `DEMO_RETIRED_KEEP_DAYS`, and after its purge the anonymised rows stay for good: one more organisation every night | The organisations table and the job runner's walk (TD82) grow by one a day | When the runner's walk passes a few hundred organisations: skip purged organisations in the walk, or archive purged demo rows | `src/server/demo/index.ts`, `src/server/platform/purge.ts` |
-| TD172 | The paid AWS operations resources of `release` tickets 02 and 03 are not created: alert topic and alarms (R8, R9), edge firewall (R7), uptime check (R10), budget (R11), changes C1 to C5 (the human, 2026-12-08: no credits, no charges). The scheduler (R1 to R6) is replaced by a GitHub Actions schedule (ADR-030) | No alarms, no managed firewall rules (TD6), no uptime check; a scheduled run can start minutes late | The account can be charged: create R7 to R11 as specified, and R1 to R6 if the schedule must be on time | `docs/specs/release.md`, `docs/plans/release/` |
+| TD172 | The paid AWS operations resources of `release` tickets 02 and 03 are not created: alert topic and alarms (R8, R9), edge firewall (R7), uptime check (R10), budget (R11), changes C1 to C5 (the human, 2026-12-08: no credits, no charges). The scheduler (R1 to R6) exists since 2026-12-08 (ADR-032) | No alarms, no managed firewall rules (TD6), no uptime check: a failing trigger is seen only in CloudWatch | The human approves their cost from the credits: create R7 to R11 as specified, the trigger-errors alarm first | `docs/specs/release.md`, `docs/plans/release/` |
 | TD174 | Sign-up answers `EMAIL_TAKEN` for any existing email, verified or not | Reveals that an address is registered; an unverified registration blocks the real owner until they use the reset flow | Public sign-up beyond the demo | `src/server/identity/sign-up.ts` |
 | TD175 | `TRUSTED_PROXY_HOPS` on the live site is not confirmed against the Amplify and CloudFront path | A wrong value makes every visitor share one rate-limit bucket, or lets a client forge its address | Before judges or tenants sign in from many addresses: compare the header chain of a live request | `src/server/env.ts` |
 | TD176 | On the live site an invalid `X-Request-ID` is echoed back unchanged (foundation AC5); the app replaces it (`src/lib/request-id.ts`, proven by `e2e/http.spec.ts`), the Amplify hosting layer returns the caller's header | The response header can carry a caller-chosen string; the id the app logs is the validated one | CloudFront or WAF in front of the app (TD172): strip the incoming header at the edge | evaluator 2026-12-08 |

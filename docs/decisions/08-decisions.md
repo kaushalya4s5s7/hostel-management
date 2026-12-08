@@ -634,7 +634,7 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 
 ## ADR-030: The scheduler is a GitHub Actions schedule while the account has no credits
 
-- **Status:** Accepted (2026-12-08, review-round-1; the human: no AWS charges)
+- **Status:** Superseded by ADR-032 the same day for the schedule (GitHub never started it); the forced reset and the workflow's manual trigger stay
 - **Derived from:** ADR-010, ADR-017, ADR-023; release tickets 02 and 03 (`wontfix`); TD172, TD23.
 - **Context:** ADR-010 has EventBridge Scheduler and a trigger Lambda call the job runner every 5
   minutes and the demo reset every night. The account has no credits and must not be charged, so
@@ -653,6 +653,29 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
   repository with no activity for 60 days; jobs are idempotent and an action still kicks the
   runner. The route contract is unchanged, so moving back to ADR-010's resources is a matter of
   creating them and deleting the workflow.
+
+## ADR-032: The scheduler is ADR-010's Lambda and EventBridge Scheduler after all
+
+- **Status:** Accepted (2026-12-08, review-round-1; the human approved the shape and cost)
+- **Derived from:** ADR-010, ADR-023, ADR-030; release R1 to R6; review-round-1 AC13.
+- **Context:** GitHub started no scheduled run of `jobs.yml` in five and a half hours, also after
+  the workflow was disabled and enabled, with no incident reported; runs by hand worked. ADR-030
+  rested on "the account has no credits". The account is on the AWS Free plan with credits until
+  April 2027: usage is taken from the credits and cannot become a bill, and this usage is inside
+  the Lambda and Scheduler allowances.
+- **Decision:** `scripts/deploy-scheduler.sh` creates R1 to R6 of the release spec with the AWS
+  CLI: the Lambda `hostel-jobs-trigger` (`infra/lambda/jobs-trigger.ts`, transpiled, no
+  dependencies), its role (one secret, its own logs), a 7-day log group, the schedules
+  `hostel-jobs-run` (`rate(5 minutes)`, no retry) and `hostel-demo-reset` (`cron(30 21 * * ? *)`
+  UTC, two retries) in the group `hostel`, and the role the scheduler assumes (one function,
+  this account). `jobs.yml` keeps its manual trigger only.
+- **Alternatives:** a cron service outside GitHub and AWS (a third vendor holding the secret); a
+  workflow that waits and starts itself again (a runner busy all day, and it stops silently);
+  the CDK app of the release spec (a second dependency tree for six resources).
+- **Consequences:** no reserved concurrency (the account allows 10 concurrent executions in
+  all); overlapping calls are safe (ADR-023). No alarm watches the trigger yet (TD172). Changing
+  the handler means running the script again. The job secret stays in GitHub too, for the manual
+  workflow and the live suite's teardown.
 
 ## ADR-031: The deployed app's Razorpay test keys live in Parameter Store
 
