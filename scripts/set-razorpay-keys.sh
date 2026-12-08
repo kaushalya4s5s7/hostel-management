@@ -8,6 +8,7 @@
 #   scripts/set-razorpay-keys.sh --switch   set the Amplify variable PAYMENT_PROVIDER=razorpay
 #                                           and start a deployment
 #   scripts/set-razorpay-keys.sh --back     set it to simulated again and start a deployment
+#   scripts/set-razorpay-keys.sh --copy-secret   put the webhook secret on the clipboard again
 #
 # Needs `aws login`. Costs nothing: two standard parameters and one inline role policy.
 set -euo pipefail
@@ -45,6 +46,12 @@ case "${1:-}" in
     ;;
   --back)
     set_provider simulated
+    exit 0
+    ;;
+  --copy-secret)
+    aws secretsmanager get-secret-value --region "${REGION}" \
+      --secret-id hostel/prod/payment-webhook-secret --query SecretString --output text | tr -d '\n' | pbcopy
+    echo "The webhook secret is on your clipboard. Paste it into the webhook's Secret field at once."
     exit 0
     ;;
   "") ;;
