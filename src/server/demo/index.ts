@@ -193,6 +193,11 @@ export interface DemoResetDeps {
   /** Days a retired demo organisation is kept before it is purged (`DEMO_RETIRED_KEEP_DAYS`). */
   keepDays: number;
   site?: DemoSite;
+  /**
+   * Rotate even when the demo was already reset today (review-round-1 AC3): the live end-to-end
+   * suite ends with this, so its records never stay in the shared demo.
+   */
+  force?: boolean;
 }
 
 export interface DemoResetResult {
@@ -209,7 +214,8 @@ const DAY_MS = 86_400_000;
 
 /**
  * The nightly demo reset (release AC7). Under the demo lock:
- * 1. if the demo organisation was already rotated today (a retry), nothing is retired;
+ * 1. if the demo organisation was already rotated today (a retry), nothing is retired, unless
+ *    `force` is set: then it is retired again under a slug that also carries the time;
  * 2. otherwise it is retired: slug `demo-hostels-retired-<YYYYMMDD>`, memberships revoked,
  *    subscription closed, audited `demo.retired`, in one transaction;
  * 3. every demo account's sessions are ended and demo mail captured so far is deleted;
@@ -252,15 +258,21 @@ export async function resetDemo(deps: DemoResetDeps): Promise<DemoResetResult> {
         live !== undefined &&
         (rotatedToday !== undefined || propertyDate(live.createdAt, DEFAULT_TIME_ZONE) >= today);
 
+      // A forced reset rotates again the same day: its retired slug also carries the time.
+      const skip = seededToday && !deps.force;
+      const slugNow = seededToday
+        ? `${retiredSlug}-${now.toISOString().slice(11, 23).replace(/[:.]/g, "")}`
+        : retiredSlug;
+
       let retiredOrgId: string | null = null;
-      if (live && !seededToday) {
-        await retire(database, live.id, retiredSlug, now, deps.keepDays);
+      if (live && !skip) {
+        await retire(database, live.id, slugNow, now, deps.keepDays);
         retiredOrgId = live.id;
       }
-      if (!seededToday) {
+      if (!skip) {
         await endDemoSessionsAndMail(database, site);
       }
-      const seeded = seededToday
+      const seeded = skip
         ? { orgId: live.id }
         : await seedDemoAll(database, site, {
             clock,

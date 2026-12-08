@@ -632,6 +632,28 @@ Requirement ids (F/N/A) refer to `docs/design/01-requirements.md`; every ADR nam
 - **Consequences:** one extra tenant read per portal request (the portal context); a resident given a
   new stay is `current` again without any state change.
 
+## ADR-030: The scheduler is a GitHub Actions schedule while the account has no credits
+
+- **Status:** Accepted (2026-12-08, review-round-1; the human: no AWS charges)
+- **Derived from:** ADR-010, ADR-017, ADR-023; release tickets 02 and 03 (`wontfix`); TD172, TD23.
+- **Context:** ADR-010 has EventBridge Scheduler and a trigger Lambda call the job runner every 5
+  minutes and the demo reset every night. The account has no credits and must not be charged, so
+  those resources were never created: jobs ran only when a signed-in action kicked the runner and
+  the demo was never reset. The reviewers asked for both to run without paid AWS resources.
+- **Decision:** `.github/workflows/jobs.yml` posts to `/api/jobs/run` every 5 minutes and to
+  `/api/demo/reset` at 03:00 IST, with the bearer secret held as the repository secret
+  `JOB_RUNNER_SECRET`. The workflow holds no repository permission, checks out no code, fails on
+  any answer other than 200 and never prints the secret. `POST /api/demo/reset?force=1` rotates
+  the demo again the same day; the live end-to-end suite ends with it.
+- **Alternatives:** the AWS scheduler of ADR-010 (paid); a cron service outside GitHub and AWS
+  (a third vendor holding the secret); `after()` or an in-process timer (Amplify's compute keeps
+  no process between requests, ADR-023).
+- **Consequences:** the job secret exists in two places (Secrets Manager and GitHub) and is
+  rotated in both. GitHub may start a scheduled run minutes late and disables schedules of a
+  repository with no activity for 60 days; jobs are idempotent and an action still kicks the
+  runner. The route contract is unchanged, so moving back to ADR-010's resources is a matter of
+  creating them and deleting the workflow.
+
 ## ADR-028: Deposit settlement as two ledger transactions, approved after exit
 
 - **Status:** Accepted (2026-12-07, checkout-and-settlement; D4 and D8 confirmed by the human)

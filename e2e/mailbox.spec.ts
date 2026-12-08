@@ -77,6 +77,10 @@ test.describe("with APP_ENV=production", () => {
         JOB_RUNNER_SECRET: "playwright-only-job-runner-secret-0123456789abcdef",
         PAYMENT_WEBHOOK_SECRET: "playwright-only-webhook-secret-0123456789abcdef",
         DEMO_MODE: "false",
+        // Production outside the demo refuses the simulated provider (review-round-1 AC1).
+        PAYMENT_PROVIDER: "razorpay",
+        RAZORPAY_KEY_ID: "rzp_test_playwrightonly",
+        RAZORPAY_KEY_SECRET: "playwright-only-razorpay-secret",
         BETTER_AUTH_SECRET: "playwright-only-better-auth-secret-not-a-secret",
         BETTER_AUTH_URL: base,
         LOG_LEVEL: "warn",

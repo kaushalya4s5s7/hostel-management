@@ -5,6 +5,8 @@ import { MaintenanceTabs } from "@/components/maintenance/tabs";
 import { TaskButtons } from "@/components/maintenance/task-buttons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { UnusableFilters } from "@/components/unusable-filters";
+import { unusableFilters, unusablePage } from "@/lib/list-filters";
 import { TASK_STATUSES, TASK_STATUS_LABELS } from "@/lib/maintenance";
 import { getPageCtx, roleAllows } from "@/server/identity";
 import { listProperties } from "@/server/inventory";
@@ -57,6 +59,13 @@ export default async function TasksPage({
   );
   const base = `/o/${ctx.orgSlug}/maintenance`;
   const lastPage = Math.max(1, Math.ceil(list.total / list.pageSize));
+  const unusable = [
+    ...unusableFilters([
+      { label: "Status", value: statusValue, allowed: ["all", ...TASK_STATUSES] },
+      { label: "Property", value: text(query.property), allowed: properties.map((p) => p.id) },
+    ]),
+    ...(unusablePage(text(query.page)) ? ["Page"] : []),
+  ];
   const pageHref = (page: number) => {
     const next = new URLSearchParams();
     if (statusValue) next.set("status", statusValue);
@@ -83,6 +92,8 @@ export default async function TasksPage({
       </div>
 
       <MaintenanceTabs base={base} current="tasks" showQueue={triage} showTasks />
+
+      <UnusableFilters labels={unusable} href={`${base}/tasks`} linkLabel="Show all tasks" />
 
       <form method="get" className="mt-8 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <div className="flex flex-col gap-2">

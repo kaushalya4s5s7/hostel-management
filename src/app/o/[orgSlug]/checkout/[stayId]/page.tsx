@@ -169,7 +169,8 @@ export default async function StayCheckoutPage({
                 <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {(
                     [
-                      ["Deposit held", settlement.figures.H],
+                      ["Deposit invoiced", settlement.figures.H],
+                      ["Deposit paid", settlement.depositPaidPaise],
                       ["Deductions", settlement.figures.Q],
                       ["Dues offset", settlement.figures.O],
                       ["Credit due", settlement.figures.C],
@@ -183,6 +184,13 @@ export default async function StayCheckoutPage({
                     </div>
                   ))}
                 </dl>
+                {settlement.depositPaidPaise < settlement.figures.H ? (
+                  <p className="text-muted-foreground">
+                    {formatPaise(settlement.figures.H - settlement.depositPaidPaise)} of the deposit
+                    was invoiced but not paid. That invoice is part of the dues, so the dues offset
+                    cancels it and it is not refunded.
+                  </p>
+                ) : null}
                 {settlement.disputeReason ? (
                   <p className="break-words">Resident&apos;s dispute: {settlement.disputeReason}</p>
                 ) : null}

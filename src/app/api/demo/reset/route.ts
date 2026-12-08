@@ -11,7 +11,7 @@ export const maxDuration = 65;
  * `POST /api/demo/reset` (release AC7, ADR-017): the scheduler's nightly call. Bearer
  * `JOB_RUNNER_SECRET`, compared in constant time. Retires the demo organisation, seeds a fresh
  * one and answers 200 `{orgId, slug, retiredOrgId}`; a second call the same day does nothing
- * (`retiredOrgId: null`). A missing or wrong secret is 401 and nothing changes; without
+ * (`retiredOrgId: null`) unless it carries `?force=1`, which rotates again. A missing or wrong secret is 401 and nothing changes; without
  * `DEMO_MODE=true` or with no secret configured the route does not exist (404). Any other
  * method is 405.
  */
@@ -24,7 +24,9 @@ export const POST = route(async (request: Request) => {
   if (!hasBearer(request, config.JOB_RUNNER_SECRET)) {
     throw new AppError("UNAUTHENTICATED", "Unauthorized.");
   }
-  const result = await resetDemo({ keepDays: config.DEMO_RETIRED_KEEP_DAYS });
+  // `?force=1`: the live end-to-end suite's last call (review-round-1 AC3).
+  const force = new URL(request.url).searchParams.get("force") === "1";
+  const result = await resetDemo({ keepDays: config.DEMO_RETIRED_KEEP_DAYS, force });
   return Response.json(
     { orgId: result.orgId, slug: result.slug, retiredOrgId: result.retiredOrgId },
     { headers: { "cache-control": "no-store" } },

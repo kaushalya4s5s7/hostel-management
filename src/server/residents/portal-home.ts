@@ -133,7 +133,7 @@ export async function getPortalHome(ctx: AuthzCtx, deps: ResidentDeps = {}): Pro
         sql`select t.id, t.title, t.status,
                    (select count(*)::int from tickets c
                      where c.org_id = ${ctx.orgId}::uuid and c.resident_id = ${resident.id}::uuid
-                       and c.status <> 'closed') as open
+                       and c.status in ('open', 'assigned', 'in_progress', 'reopened')) as open
               from tickets t
              where t.org_id = ${ctx.orgId}::uuid and t.resident_id = ${resident.id}::uuid
              order by t.created_at desc, t.id desc

@@ -12,6 +12,8 @@ const LIVE_URL = process.env.E2E_BASE_URL;
  */
 const live = defineConfig({
   testDir: "e2e/live",
+  // The journeys write into the shared demo: the run ends with a forced demo reset.
+  globalTeardown: "./e2e/live/global-teardown.ts",
   fullyParallel: false,
   workers: 2,
   forbidOnly: true,

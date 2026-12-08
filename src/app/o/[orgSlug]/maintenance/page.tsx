@@ -6,6 +6,8 @@ import { MaintenanceTabs } from "@/components/maintenance/tabs";
 import { TaskButtons } from "@/components/maintenance/task-buttons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { UnusableFilters } from "@/components/unusable-filters";
+import { unusableFilters, unusablePage } from "@/lib/list-filters";
 import {
   ageLabel,
   TICKET_CATEGORIES,
@@ -97,6 +99,16 @@ export default async function MaintenancePage({
   const base = `/o/${ctx.orgSlug}/maintenance`;
   const filtered = FILTER_KEYS.some((key) => text(query[key]));
   const lastPage = Math.max(1, Math.ceil(list.total / list.pageSize));
+  const unusable = [
+    ...unusableFilters([
+      { label: "Status", value: statusValue, allowed: ["all", ...TICKET_STATUSES] },
+      { label: "Priority", value: text(query.priority), allowed: TICKET_PRIORITIES },
+      { label: "Category", value: text(query.category), allowed: TICKET_CATEGORIES },
+      { label: "Property", value: text(query.property), allowed: properties.map((p) => p.id) },
+      { label: "Assignee", value: text(query.assignee), allowed: ["unassigned"] },
+    ]),
+    ...(unusablePage(text(query.page)) ? ["Page"] : []),
+  ];
   const now = new Date();
 
   return (
@@ -124,6 +136,12 @@ export default async function MaintenancePage({
         current={mine ? "mine" : "queue"}
         showQueue={triage}
         showTasks={triage && roleAllows(ctx.role, "task.view")}
+      />
+
+      <UnusableFilters
+        labels={unusable}
+        href={mine && triage ? `${base}?view=mine` : base}
+        linkLabel="Show all tickets"
       />
 
       <form

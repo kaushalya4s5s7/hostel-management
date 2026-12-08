@@ -25,6 +25,8 @@ const COLUMNS: readonly { title: string; links: readonly { href: string; label: 
     links: [
       { href: "/sign-up", label: "Get started" },
       { href: "/sign-in", label: "Sign in" },
+      { href: "/privacy", label: "Privacy policy" },
+      { href: "/terms", label: "Terms of use" },
     ],
   },
 ];

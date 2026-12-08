@@ -43,6 +43,8 @@ export async function leaver(
   options: {
     deposit?: number;
     payExtraPaise?: number;
+    /** Rupees paid on 2 January instead of the whole first invoice and deposit (0: nothing). */
+    paidRupees?: number;
     unpaidRupees?: number;
     notice?: boolean;
     residentId?: string;
@@ -59,7 +61,8 @@ export async function leaver(
     depositPaise: deposit * 100,
   });
   await runCycle(site.org, site.org.ownerCtx, site.propertyId, "2027-01-01", clockOn("2027-01-01"));
-  await pay(site, residentId, 9_000 + deposit, {}, "2027-01-02");
+  const paid = options.paidRupees ?? 9_000 + deposit;
+  if (paid > 0) await pay(site, residentId, paid, {}, "2027-01-02");
   if (options.payExtraPaise) {
     await pay(site, residentId, 0, { amountPaise: options.payExtraPaise }, "2027-01-02");
   }

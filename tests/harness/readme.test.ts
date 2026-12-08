@@ -203,6 +203,23 @@ describe("README (AC9)", () => {
   });
 
   // AC9
+  // review-round-1 AC4: the README matches what is built and says what is not.
+  it("says nothing of Phase 1 is still being built, and states what is skipped", () => {
+    expect(readme).not.toMatch(/still being built/i);
+    expect(readme).toMatch(/\*\*WhatsApp and SMS reminders\*\*[^\n]*\|/);
+    const settlement = section("How a settlement is calculated");
+    expect(settlement).toContain("Deposit invoiced");
+    expect(settlement).toContain("Deposit paid");
+    expect(settlement).toMatch(/never collected is never refunded/);
+    const review = section("What changed after the first review");
+    for (let point = 1; point <= 11; point += 1) {
+      expect(review, `answers point ${point}`).toMatch(new RegExp(`^\\| ${point} \\|`, "m"));
+    }
+    expect(review).toContain("What is deliberately not built");
+    expect(section("Try the demo")).toMatch(/Signing up with your own email/);
+    expect(section("Deploy")).toContain(".github/workflows/jobs.yml");
+  });
+
   it("no longer says anything is added as features land, and holds no address or account id", () => {
     expect(readme).not.toMatch(/added as features land/i);
     expect(readme).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/);

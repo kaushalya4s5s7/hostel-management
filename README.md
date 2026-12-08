@@ -31,12 +31,17 @@ maintenance, communication and checkout, with a mobile-first resident portal.
 > against the live site, a security review and a per-feature evaluation of the live demo; what
 > they left open is in [`docs/tech-debt.md`](docs/tech-debt.md). [Try the demo](#try-the-demo)
 > without an account.
+>
+> **Review round 1 (8 December 2026):** the reviewers' eleven points are answered in
+> [What changed after the first review](#what-changed-after-the-first-review), including what
+> was deliberately not built and why.
 
 ## Contents
 
 - [Try the demo](#try-the-demo)
 - [The problem](#the-problem) · [Product tour](#product-tour) · [How a stay flows through the product](#how-a-stay-flows-through-the-product)
-- [Deliverables and status](#deliverables-and-status) · [Features](#features) · [Key decisions](#key-decisions)
+- [Deliverables and status](#deliverables-and-status) · [How a settlement is calculated](#how-a-settlement-is-calculated) · [What changed after the first review](#what-changed-after-the-first-review)
+- [Features](#features) · [Key decisions](#key-decisions)
 - [How to test](#how-to-test) · [Run locally](#run-locally) · [Architecture](#architecture) · [How this was built](#how-this-was-built)
 - [Deploy](#deploy) · [Configuration](#configuration)
 - [Backups and recovery](#backups-and-recovery) · [Data export and account closure](#data-export-and-account-closure) · [Security](#security)
@@ -58,12 +63,18 @@ progress).
 | **Resident** | The resident portal at phone size: their bed, dues, invoices and receipts, paying online (simulated), complaints, documents and the inbox |
 
 - The demo resets every night at 03:00 IST: the organisation is replaced by a freshly seeded one,
-  so anything a visitor changed is gone the next morning. The reset itself is built
-  (`POST /api/demo/reset`, `pnpm demo:reset`); its nightly schedule is one of the AWS
-  resources still to be created (see [Deploy](#deploy)), and until then every deployment
-  restores the demo.
+  so anything a visitor changed is gone the next morning. A GitHub Actions schedule calls
+  `POST /api/demo/reset` every night ([`.github/workflows/jobs.yml`](.github/workflows/jobs.yml));
+  `pnpm demo:reset` does the same by hand.
 - Demo accounts can't change their password or turn on two-step sign-in, and payments use a
   simulated provider: no real money moves and demo email is captured, not delivered.
+
+**Signing up with your own email.** Sign-up sends a six-digit code by Amazon SES. The SES
+account is still in its sandbox (production access was requested on 7 December 2026 and is not
+granted yet), so the code reaches only
+addresses verified in that account. A tester has two ways in today: the demo buttons above,
+which cover every role, or sending us the address to verify, after which sign-up, invitations
+and password reset reach it. Nothing else about sign-up differs in the sandbox.
 
 ## The problem
 
@@ -187,8 +198,10 @@ flowchart LR
    and is posted to the ledger. Reminders go out before, on and after the due date.
 5. **Run the building.** Residents raise complaints from their phone; staff triage, assign and
    close them. Announcements reach chosen properties and roles.
-6. **Leave.** A notice leads to an exit date. Inspection, deductions, approval and the deposit
-   refund are the part still being built (see below).
+6. **Leave.** A notice leads to an exit date. Staff inspect the room and record deductions with
+   evidence, the resident sees the settlement and can dispute it, a second person approves a
+   large one, and the refund is recorded once. See
+   [How a settlement is calculated](#how-a-settlement-is-calculated).
 
 ## Deliverables and status
 
@@ -227,7 +240,62 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 | FR-15 Resident portal and documents | Resident portal | 6/6 | Done |
 | FR-16 Operational dashboard and reporting | Dashboard and reports | 8/8 | Done: command centre, lists, expenses, exports, departures and the finance report |
 | FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
-| Non-functional (security, backup, monitoring) | Foundation, Release | 13/17 | Foundation done (11/11). Release 2/6: the demo reset and the README checks are built; left: AWS operations resources (scheduler, firewall, alarms, backups), the live end-to-end run, final reviews |
+| Non-functional (security, backup, monitoring) | Foundation, Release, Review round 1 | 20/22 | Done: foundation (11/11), the demo reset, the live end-to-end suite, the final reviews and the review round. Scheduled jobs run from GitHub Actions. Deliberately not done (2 tickets): the paid AWS operations resources (firewall, alarms, uptime check, budget) |
+
+## How a settlement is calculated
+
+When a resident leaves, the settlement is worked out from the ledger, not from a stored
+balance:
+
+| Figure | Meaning |
+| --- | --- |
+| Deposit invoiced | The deposit the resident was invoiced for. The ledger records it as owed back to the resident the moment the invoice is issued |
+| Deposit paid | The part of that invoice the resident actually paid |
+| Dues | Everything invoiced and not yet paid, **including an unpaid deposit invoice** |
+| Deductions | Damage, cleaning and similar, each with a reason and optional evidence |
+| Dues offset | Dues cancelled against the deposit: the smaller of the dues and what is left of the deposit after deductions |
+| Refundable | Deposit invoiced − deductions − dues offset (+ any credit the resident holds) |
+
+**A deposit that was never collected is never refunded.** Example from the first review: a
+resident left before paying anything, and the exit issued their ₹9,000 deposit invoice. The
+deposit invoiced is ₹9,000 and the deposit paid is ₹0. The unpaid ₹9,000 invoice is in the
+dues, so the dues offset is ₹9,000 and the refundable balance is ₹9,000 − ₹9,000 = ₹0. The
+arithmetic was always right; the screen used to call the first figure "Deposit held", which read
+as money received. It now shows "Deposit invoiced" and "Deposit paid" side by side, with a
+sentence when part of the deposit was never paid. Had the resident paid ₹4,000 of it, deposit
+paid would be ₹4,000, the offset ₹5,000 and the refund ₹4,000.
+
+The database protects the rest: a refund can't exceed the refundable balance, there is at most
+one refund per settlement (a unique constraint), a settlement at or above the approval threshold
+needs a second approver, and approved figures can't be changed (a trigger refuses it).
+
+## What changed after the first review
+
+| # | Reviewers' point | What was done |
+| --- | --- | --- |
+| 1 | Simulated payments accepted in production | The app now refuses to start in production with the simulated provider unless `DEMO_MODE=true`. The public demo keeps it on purpose: it is how a visitor tries a payment without money |
+| 2 | Scheduled jobs and the nightly reset not running | A GitHub Actions schedule calls the job runner every 5 minutes and the demo reset every night ([`jobs.yml`](.github/workflows/jobs.yml)). No AWS resource and no cost; the secret is a repository secret |
+| 3 | Demo full of test data | The live end-to-end suite now ends with a forced demo reset, and the nightly reset runs. Without the secret the suite says that it left records behind |
+| 4 | README inconsistent | The stay flow, the status table and this section now describe what is built |
+| 5 | Settlement of an uncollected deposit | Explained in [How a settlement is calculated](#how-a-settlement-is-calculated); the screen now separates deposit invoiced from deposit paid |
+| 6 | Database port, backups, malware scanning | See [What is deliberately not built](#what-is-deliberately-not-built) and [Backups and recovery](#backups-and-recovery) |
+| 7 | Sign-up blocked by the SES sandbox | Production access was requested on 7 December 2026 and is not granted yet. Until then a tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
+| 8 | A resolved complaint counted as open | Portal Home counts only open, assigned, in-progress and reopened complaints |
+| 9 | Invalid filters ignored silently | Maintenance, Tasks, Expenses, the open-tickets report and Billing name the filter they could not use and link to the unfiltered list. The other reports already did |
+| 10 | No privacy or terms pages; no WhatsApp or SMS | `/privacy` and `/terms` exist and are linked from the landing footer and sign-up. WhatsApp and SMS are not built (below) |
+| 11 | Portal accessibility and keyboard payment untested | Tested on the live site at 375 px and 768 px: ten portal pages pass axe without sideways scroll, and a resident pays online with the keyboard only (`e2e/live/portal-accessibility.spec.ts`). Nothing needed fixing |
+
+### What is deliberately not built
+
+| Not built | Why | What protects you today | Plan |
+| --- | --- | --- | --- |
+| **WhatsApp and SMS reminders** (the PRD lists WhatsApp) | They need a WhatsApp Business account and approved message templates, which are outside the assignment | Reminders and notices go out in-app and by email; the channel is an interface, so another one is an adapter, not a redesign | Add a WhatsApp adapter when a Business account exists (TD10) |
+| **A private database endpoint** (port 5432 is reachable from the internet) | Amplify's compute has no fixed addresses and reaches a private database only through a NAT gateway, which is a paid resource | TLS with pinned certificate authorities is required, the password is a 32-character secret in Secrets Manager, the app's role cannot bypass row-level security, and storage is encrypted | Move the instance to private subnets behind a NAT gateway or move compute into the VPC (TD1) |
+| **Seven days of backups** | The AWS free plan refuses more than one day (`FreeTierRestrictionError`, tried again on 8 December 2026) | One day of point-in-time recovery; the ledger and audit tables refuse updates and deletes | Set retention to 7 on a paid plan: one command (TD19) |
+| **A restore drill** | Not run yet: it creates a second database for an hour, which the account owner must approve | The restore steps are written under [Backups and recovery](#backups-and-recovery) | Run and time it before the first real tenant |
+| **Malware scanning of uploads** | The managed scanner (GuardDuty Malware Protection for S3) is paid | Uploads are limited by type, size and content signature; files are private, served only as downloads through 60-second links, never rendered by the app | Turn the scanner on for the bucket and quarantine on a finding (TD5) |
+| **Firewall rules, alarms, uptime check, budget** | Paid AWS resources; the account has no credits | Rate limits and lockouts in the app; a daily smoke check from GitHub Actions | Tickets 02 and 03 of `release` hold the exact shape (TD172) |
+| **Live payments** | Razorpay live mode needs a registered business | Razorpay test mode and the simulated provider | Per-organisation live keys (TD9) |
 
 ## Features
 
@@ -299,6 +367,10 @@ seed to the next (TD164).
   due date, once per invoice and stage, stopped when nothing is left to pay, reminder email
   optional), a reminder log and retry for finance staff, announcements scheduled for later, and
   SES bounces and complaints marked on the delivery log.
+- **Review round 1** (review-round-1): the fixes after the first review: the simulated provider
+  refused in production outside the demo, scheduled jobs from GitHub Actions, a demo that is
+  reset after the live test suite, deposit invoiced and deposit paid on the settlement, filter
+  notices on list pages, privacy and terms pages, and portal accessibility tests.
 - **Subscriptions and support** (subscriptions-and-support): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -414,7 +486,7 @@ pnpm demo:reset        # optional: the nightly demo reset, by hand
 
 Next.js 16.5 (App Router, server actions) · React 19.3 · TypeScript (strict) · PostgreSQL 16 ·
 Tailwind CSS 4 + shadcn/ui · Vitest · Playwright · AWS Amplify Hosting in Mumbai (`ap-south-1`)
-with RDS, S3, SES and EventBridge Scheduler. Every choice is justified in
+with RDS, S3 and SES; scheduled jobs are triggered from GitHub Actions. Every choice is justified in
 [`docs/decisions/08-decisions.md`](docs/decisions/08-decisions.md).
 
 One Next.js application with enforced layers: pages, components and route handlers are thin,
@@ -476,6 +548,13 @@ secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file:
 bundle may not contain one). Check a deployment with `scripts/smoke.sh <url>` (AC18).
 
 
+**The scheduler is GitHub Actions** (ADR-030):
+[`.github/workflows/jobs.yml`](.github/workflows/jobs.yml) calls `POST /api/jobs/run` every 5
+minutes and `POST /api/demo/reset` at 03:00 IST, with the bearer secret stored as the repository
+secret `JOB_RUNNER_SECRET` (the same value as `hostel/prod/job-runner-secret`). It needs no AWS
+resource. GitHub can start a scheduled run a few minutes late; jobs are idempotent, and a
+signed-in action still kicks the runner at once.
+
 **Operations, defined and not yet created** (feature `release`, tickets 02 and 03; the exact
 shape of each is in [`docs/specs/release.md`](docs/specs/release.md)). Each one is shown to the
 account owner with its template and monthly cost first, and created only on their approval:
@@ -494,8 +573,8 @@ account owner with its template and monthly cost first, and created only on thei
 | R10 | Route 53 health check `hostel-ready` | `/api/ready` from outside, every 30 seconds |
 | R11 | Budget `hostel-monthly` | Cost alerts |
 
-Until R4 exists, jobs run when an action kicks the runner; until R5 exists, the demo is
-restored by each deployment.
+R1 to R6 are the AWS form of the scheduler above; they replace the GitHub Actions schedule when
+the account can pay for them.
 
 **Rotate a secret.** The app password: `ALTER ROLE app_rw PASSWORD …` as the master user,
 update `hostel/prod/database-url`, redeploy. The job runner's secret: put a new random value in
@@ -567,7 +646,7 @@ never in the repository.
 | `IMPORT_MAX_UNCOMPRESSED_BYTES` | `52428800` | Largest an `.xlsx` may uncompress to (50 MB); a bigger one is refused before parsing (bulk-import) |
 | `IMPORT_CHUNK_ROWS` | `1000` | Import rows staged, validated or committed per transaction, 1–5000 (bulk-import) |
 | `JOB_MAX_ATTEMPTS` | `5` | Attempts before a failing job is `dead`, 1–20 (backoff `min(2^attempts, 60)` minutes) |
-| `PAYMENT_PROVIDER` | `simulated` | `simulated` (a built-in hosted checkout, no real money) or `razorpay` (test mode; needs the keys below) (payments) |
+| `PAYMENT_PROVIDER` | `simulated` | `simulated` (a built-in hosted checkout, no real money) or `razorpay` (test mode; needs the keys below). In production `simulated` is refused unless `DEMO_MODE=true` (payments) |
 | `PAYMENT_WEBHOOK_SECRET` | — (32+ characters; required in production, and when `PAYMENT_PROVIDER=razorpay`) | HMAC secret of the provider webhooks; unset outside production, the simulated provider signs with a random per-process secret (payments) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | — | Razorpay test-mode keys; required with `PAYMENT_PROVIDER=razorpay`, and the id must start with `rzp_test_` (payments) |
 | `ONLINE_PAYMENT_EXPIRY_MINUTES` | `30` | Minutes before an abandoned online payment is failed, 15–1440 (payments) |
@@ -603,8 +682,9 @@ Tests use `hostel_test` and reset it on every run (`TEST_DATABASE_ADMIN_URL` ove
 ## Backups and recovery
 
 - **Database:** RDS automated backups, encrypted, with point-in-time recovery. Retention is one
-  day today: the AWS account's plan refused seven (TD19); raising it is change C1 of the release
-  spec. Targets (provisional, N10): lose at most one hour of data, be back within four hours.
+  day: the AWS free plan refuses seven (`FreeTierRestrictionError`, tried on 7 and again on
+  8 December 2026; TD19). On a paid plan it is one command:
+  `aws rds modify-db-instance --backup-retention-period 7`. Targets (provisional, N10): lose at most one hour of data, be back within four hours.
 - **To restore:** restore to a point in time into a *new* instance
   (`aws rds restore-db-instance-to-point-in-time`), check it over TLS (organisations and audit
   rows counted), point `hostel/prod/database-url` and `hostel/prod/migration-url` at it and
@@ -639,8 +719,11 @@ secrets only in AWS Secrets Manager, and TLS to the database with pinned certifi
 authorities.
 
 What is not claimed: no compliance certification or legal review (TD14); the database endpoint
-is public, protected by TLS and credentials (TD1); the edge firewall is defined and not yet
-created (TD6); payments have only run in test mode.
+is public, protected by TLS and credentials (TD1); uploads are not scanned for malware (TD5); the
+edge firewall is defined and not yet created (TD6); payments have only run in test mode. Each of
+these has its reason and plan under
+[What is deliberately not built](#what-is-deliberately-not-built). The simulated payment
+provider cannot run in production outside the demo: the app refuses to start.
 
 To report a vulnerability, open a private security advisory on the GitHub repository
 (Security → Report a vulnerability). Please don't open a public issue for it.

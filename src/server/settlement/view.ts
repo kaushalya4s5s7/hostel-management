@@ -5,6 +5,7 @@ import { periodContaining } from "@/lib/billing/periods";
 import {
   RESIDENT_VISIBLE_STATUSES,
   SETTLEMENT_STATUSES,
+  depositPaid,
   settlementFigures,
   shortfallSuggestion,
   type SettlementFigures,
@@ -55,6 +56,11 @@ export interface SettlementView {
   /** Live from the ledger until approval, stored afterwards. */
   figures: SettlementFigures;
   figuresStored: boolean;
+  /**
+   * The part of `figures.H` (the deposit invoiced) that was paid. The rest is an unpaid deposit
+   * invoice: it is in dues, so the dues offset cancels it and it is never refunded.
+   */
+  depositPaidPaise: number;
   /** A suggested `notice_shortfall` deduction in paise: 0 when none (never saved by itself). */
   shortfallSuggestionPaise: number;
   submittedAt: Date | null;
@@ -108,6 +114,29 @@ export async function viewOf(
       deductions: amounts,
     });
   }
+
+  // Unpaid on the deposit invoices this settlement covers: those issued since the resident's
+  // previous approved settlement and, once approved, up to this one's approval. The offset is a
+  // ledger entry, not an allocation, so the figure stays the same after approval.
+  const { rows: unpaidRows } = await tx.execute<{ unpaid: string }>(sql`
+    select coalesce(sum(i.total_paise - coalesce(a.paid, 0)), 0)::text as unpaid
+      from invoices i
+      left join lateral (
+        select sum(pa.amount_paise) as paid
+          from payment_allocations pa
+         where pa.org_id = i.org_id and pa.invoice_id = i.id and pa.released_at is null
+      ) a on true
+     where i.org_id = ${orgId}::uuid and i.resident_id = ${row.residentId}::uuid
+       and i.kind = 'deposit' and i.status <> 'void'
+       and i.created_at <= coalesce(${row.approvedAt}::timestamptz, 'infinity'::timestamptz)
+       and i.created_at > coalesce(
+             (select max(s.approved_at) from settlements s
+               where s.org_id = ${orgId}::uuid and s.resident_id = ${row.residentId}::uuid
+                 and s.id <> ${row.id}::uuid and s.approved_at is not null
+                 and s.approved_at
+                     < coalesce(${row.approvedAt}::timestamptz, 'infinity'::timestamptz)),
+             '-infinity'::timestamptz)`);
+  const depositPaidPaise = depositPaid(figures.H, Number(unpaidRows[0]?.unpaid ?? 0));
 
   let suggestion = 0;
   if (!stored) {
@@ -190,6 +219,7 @@ export async function viewOf(
     evidence,
     figures,
     figuresStored: stored,
+    depositPaidPaise,
     shortfallSuggestionPaise: suggestion,
     submittedAt: row.submittedAt,
     submissionCount: row.submissionCount,

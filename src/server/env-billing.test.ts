@@ -70,6 +70,8 @@ describe("billing configuration", () => {
       ...valid,
       DATABASE_URL: "postgres://u:p@h:5432/d?sslmode=verify-full",
       APP_ENV: "production",
+      // The demo: the only production setup that may keep the simulated provider.
+      DEMO_MODE: "true",
       BETTER_AUTH_URL: "https://hostel.example",
       STORAGE_BACKEND: "s3",
       S3_BUCKET: "hostel-docs-test",

@@ -83,7 +83,8 @@ export default async function PortalCheckoutPage() {
           <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
             {(
               [
-                ["Deposit held", settlement.figures.H],
+                ["Deposit invoiced", settlement.figures.H],
+                ["Deposit paid", settlement.depositPaidPaise],
                 ["Deductions", settlement.figures.Q],
                 ["Dues taken from the deposit", settlement.figures.O],
                 ["Credit due to you", settlement.figures.C],
@@ -96,6 +97,13 @@ export default async function PortalCheckoutPage() {
               </div>
             ))}
           </dl>
+          {settlement.depositPaidPaise < settlement.figures.H ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {formatPaise(settlement.figures.H - settlement.depositPaidPaise)} of your deposit was
+              invoiced but not paid. That invoice is part of your dues, so it is cancelled against
+              the deposit and is not refunded.
+            </p>
+          ) : null}
           {settlement.deductions.length > 0 ? (
             <ul className="mt-4 flex flex-col gap-1 text-sm">
               {settlement.deductions.map((d) => (

@@ -13,6 +13,8 @@ import { SELECT_CLASS } from "@/components/reports/property-select";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { UnusableFilters } from "@/components/unusable-filters";
+import { unusableFilters, unusablePage } from "@/lib/list-filters";
 import { formatPaise } from "@/lib/money";
 import { dateRangeParam, hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
 import { formatDay } from "@/lib/stays";
@@ -86,6 +88,15 @@ export default async function ExpensesPage({
   const { maxBytes } = receiptLimits();
   const filtered = FILTER_KEYS.some((key) => text(query[key]));
   const values = { property: propertyId, category, mode, from, to, voided };
+  const unusable = [
+    ...unusableFilters([
+      { label: "Property", value: text(query.property), allowed: propertyId ? [propertyId] : [] },
+      { label: "Category", value: text(query.category), allowed: EXPENSE_CATEGORY_VALUES },
+      { label: "Paid by", value: text(query.mode), allowed: EXPENSE_MODE_VALUES },
+      { label: "Void expenses", value: text(query.voided), allowed: VOIDED_FILTERS },
+    ]),
+    ...(unusablePage(text(query.page)) ? ["Page"] : []),
+  ];
 
   return (
     <div className="flex max-w-6xl flex-col gap-6">
@@ -100,6 +111,7 @@ export default async function ExpensesPage({
           ) : null
         }
       />
+      <UnusableFilters labels={unusable} href={base} linkLabel="Show all expenses" />
       <form
         method="get"
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(6,1fr)_auto] lg:items-end"

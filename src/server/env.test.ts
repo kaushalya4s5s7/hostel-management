@@ -17,6 +17,8 @@ const productionExtras = {
   JOB_RUNNER_SECRET: "test-only-job-runner-secret-0123456789abcdef",
   // payments: the webhook secret is required in production (AC17).
   PAYMENT_WEBHOOK_SECRET: "test-only-payment-webhook-secret-0123456789",
+  // The demo: the only production setup that may keep the simulated provider (TD173).
+  DEMO_MODE: "true",
 };
 const sesMail = { MAIL_BACKEND: "ses", MAIL_FROM: "no-reply@hostel.example" };
 
@@ -321,6 +323,8 @@ describe("Better Auth configuration (ADR-004)", () => {
       ...sesMail,
       DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`,
       APP_ENV: "production",
+      // The demo: the only production setup that may keep the simulated provider.
+      DEMO_MODE: "true",
     };
     expect(() => parseEnv(production)).toThrow(
       /BETTER_AUTH_URL: is required when APP_ENV=production/,

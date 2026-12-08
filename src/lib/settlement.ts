@@ -103,6 +103,15 @@ export function settlementFigures(input: {
 }
 
 /**
+ * The part of the deposit invoiced (`H`) that was actually paid (review-round-1 AC5): `H` minus
+ * what is still unpaid on the deposit invoices, never below 0. An invoiced deposit is a liability
+ * at once (ADR-028), so the settlement shows both figures.
+ */
+export function depositPaid(depositInvoiced: number, unpaidOnDepositInvoices: number): number {
+  return Math.max(depositInvoiced - Math.max(unpaidOnDepositInvoices, 0), 0);
+}
+
+/**
  * The suggested `notice_shortfall` deduction (D12): `round_half_up(monthly rate × shortfall days
  * / days in the monthly period that contains the exit date)`. 0 when the exit is not early.
  */

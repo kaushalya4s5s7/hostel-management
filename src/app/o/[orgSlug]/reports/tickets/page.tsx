@@ -11,6 +11,8 @@ import { PropertySelect, SELECT_CLASS } from "@/components/reports/property-sele
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { UnusableFilters } from "@/components/unusable-filters";
+import { unusableFilters, unusablePage } from "@/lib/list-filters";
 import { hrefWith, pageParam, propertyParam, text } from "@/lib/reports/params";
 import { ExportButton } from "@/components/reports/export-button";
 import { requestExportAction } from "../actions";
@@ -66,6 +68,13 @@ export default async function TicketsReportPage({
     orNotFound(listTickets(ctx, { propertyId, priority, page: pageParam(query) })),
   ]);
   const base = `/o/${ctx.orgSlug}/reports/tickets`;
+  const unusable = [
+    ...unusableFilters([
+      { label: "Property", value: text(query.property), allowed: propertyId ? [propertyId] : [] },
+      { label: "Priority", value: text(query.priority), allowed: TICKET_PRIORITIES },
+    ]),
+    ...(unusablePage(text(query.page)) ? ["Page"] : []),
+  ];
 
   return (
     <div className="flex max-w-6xl flex-col gap-6">
@@ -78,6 +87,7 @@ export default async function TicketsReportPage({
           </Link>
         }
       />
+      <UnusableFilters labels={unusable} href={base} linkLabel="Show all open tickets" />
       <form
         method="get"
         className="grid gap-4 sm:grid-cols-[minmax(0,20rem)_12rem_auto] sm:items-end"

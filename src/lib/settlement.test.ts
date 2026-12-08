@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { settlementFigures, shortfallSuggestion } from "./settlement";
+import { depositPaid, settlementFigures, shortfallSuggestion } from "./settlement";
 
 const R = (rupees: number) => rupees * 100;
 
@@ -75,5 +76,27 @@ describe("shortfallSuggestion (AC8)", () => {
     const period = { start: "2027-01-01", end: "2027-02-01" };
     expect(shortfallSuggestion(900_000, "2027-01-30", "2027-01-30", period)).toBe(0);
     expect(shortfallSuggestion(900_000, "2027-01-31", "2027-01-30", period)).toBe(0);
+  });
+});
+
+// review-round-1 AC5
+describe("depositPaid", () => {
+  it("is the deposit invoiced minus what is unpaid on its invoices, never below 0", () => {
+    expect(depositPaid(900_000, 900_000)).toBe(0);
+    expect(depositPaid(900_000, 500_000)).toBe(400_000);
+    expect(depositPaid(900_000, 0)).toBe(900_000);
+    expect(depositPaid(900_000, 1_200_000)).toBe(0);
+    expect(depositPaid(900_000, -5)).toBe(900_000);
+  });
+
+  it("is labelled on the staff and the portal settlement", () => {
+    for (const page of [
+      "src/app/o/[orgSlug]/checkout/[stayId]/page.tsx",
+      "src/app/portal/checkout/page.tsx",
+    ]) {
+      const source = readFileSync(page, "utf8");
+      expect(source, page).toContain('["Deposit invoiced", settlement.figures.H]');
+      expect(source, page).toContain('["Deposit paid", settlement.depositPaidPaise]');
+    }
   });
 });

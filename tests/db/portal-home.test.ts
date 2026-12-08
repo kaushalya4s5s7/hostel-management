@@ -121,6 +121,24 @@ describe("Home data (AC12)", () => {
     ]);
   });
 
+  // review-round-1 AC6 (TD181): a resolved complaint is waiting for the resident, not open.
+  it("counts open, assigned, in progress and reopened complaints, not resolved or closed", async () => {
+    const who = await newResidentAccount(site.org, site.p1, "Counting Home");
+    const made = [];
+    for (const title of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+      made.push(await raise(who.ctx, { propertyId: site.p1, title }));
+    }
+    const statuses = ["assigned", "in_progress", "reopened", "resolved", "closed"] as const;
+    for (const [index, status] of statuses.entries()) {
+      await setTicket(site.org.orgId, made[index + 1]!.ticketId, {
+        status,
+        ...(status === "closed" ? { closedAt: new Date() } : {}),
+      });
+    }
+    // "One" stays open: open, assigned, in progress and reopened make four.
+    expect((await home(who.ctx)).complaints.open).toBe(4);
+  });
+
   // AC12
   it("a former resident gets the ended stay with its end date", async () => {
     const who = await newResidentAccount(site.org, site.p1, "Former Home");

@@ -419,4 +419,45 @@ describe("the nightly demo reset (AC7)", () => {
     }
     expect((await liveOrg()).id).toBe(before);
   });
+
+  // review-round-1 AC3: the live end-to-end suite ends with a forced reset, so what it wrote
+  // never stays in the shared demo, even when the nightly reset already ran that day.
+  it(
+    "a forced reset rotates again the same day; an unforced one still does nothing",
+    async () => {
+      vi.resetModules();
+      stubEnv();
+      const reloaded = await import("@/app/api/demo/reset/route");
+      const post = (query: string) =>
+        reloaded.POST(
+          new Request(`http://localhost/api/demo/reset${query}`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${SECRET}` },
+          }),
+          undefined as never,
+        );
+
+      clock.advance(DAY);
+      const nightly = (await (await post("")).json()) as { orgId: string; retiredOrgId: string };
+      expect(nightly.retiredOrgId).not.toBeNull();
+      const again = (await (await post("")).json()) as { orgId: string; retiredOrgId: null };
+      expect(again).toMatchObject({ orgId: nightly.orgId, retiredOrgId: null });
+      // Any other value of `force` is not a forced reset.
+      const notForced = (await (await post("?force=true")).json()) as { retiredOrgId: null };
+      expect(notForced.retiredOrgId).toBeNull();
+
+      const forced = await post("?force=1");
+      expect(forced.status).toBe(200);
+      const body = (await forced.json()) as { orgId: string; retiredOrgId: string };
+      expect(body.retiredOrgId).toBe(nightly.orgId);
+      expect(body.orgId).not.toBe(nightly.orgId);
+      expect((await liveOrg()).id).toBe(body.orgId);
+      // Retired under the day's slug plus the time; a visitor's records went with it.
+      const retired = await one<{ slug: string }>("select slug from organizations where id = $1", [
+        nightly.orgId,
+      ]);
+      expect(retired.slug).toMatch(new RegExp(`^${retiredSlug(clock.now())}-\\d{9}$`));
+    },
+    LONG,
+  );
 });

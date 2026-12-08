@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { minimumPasswordLength, PASSWORD_MAX_LENGTH } from "@/server/identity";
 import { signUpOwnerAction } from "./actions";
 import { AuthHeading } from "@/components/auth/auth-heading";
+
+const POLICY_LINK =
+  "inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-4";
 
 export const metadata: Metadata = { title: "Create your account" };
 
@@ -21,6 +25,17 @@ export default function SignUpPage() {
           maxPasswordLength={PASSWORD_MAX_LENGTH}
         />
       </div>
+      <p className="mt-6 text-sm text-muted-foreground">
+        By creating an account you agree to the{" "}
+        <Link href="/terms" className={POLICY_LINK}>
+          Terms of use
+        </Link>{" "}
+        and the{" "}
+        <Link href="/privacy" className={POLICY_LINK}>
+          Privacy policy
+        </Link>
+        .
+      </p>
     </>
   );
 }

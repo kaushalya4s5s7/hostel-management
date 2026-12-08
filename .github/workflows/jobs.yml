@@ -1,0 +1,72 @@
+# The scheduler of the deployed app (ADR-030): the job runner every 5 minutes (invoice runs,
+# reminders, emails, imports, exports) and the demo reset once a night. The app does the work;
+# this only calls its two bearer-protected routes. It replaces the AWS scheduler of ADR-010
+# while the account has no credits. GitHub may start a scheduled run some minutes late; the
+# jobs are idempotent, so a late or repeated call is safe.
+name: Scheduled jobs
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+    - cron: "30 21 * * *" # 03:00 IST: the nightly demo reset
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "What to call"
+        type: choice
+        default: jobs
+        options: [jobs, demo-reset, demo-reset-forced]
+
+permissions: {}
+
+concurrency:
+  group: scheduled-jobs-${{ github.event.schedule || inputs.task }}
+  cancel-in-progress: false
+
+env:
+  BASE_URL: https://main.d1szi60yyemdty.amplifyapp.com
+
+jobs:
+  run-jobs:
+    if: github.event.schedule == '*/5 * * * *' || inputs.task == 'jobs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Call the job runner until nothing remains (at most 3 calls)
+        env:
+          JOB_RUNNER_SECRET: ${{ secrets.JOB_RUNNER_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${JOB_RUNNER_SECRET}" ]; then
+            echo "::error::The repository secret JOB_RUNNER_SECRET is not set."; exit 1
+          fi
+          for attempt in 1 2 3; do
+            status="$(curl -sS --max-time 90 -o body.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer ${JOB_RUNNER_SECRET}" "${BASE_URL}/api/jobs/run")"
+            if [ "${status}" != "200" ]; then
+              echo "::error::POST /api/jobs/run answered ${status}"; exit 1
+            fi
+            cat body.json; echo
+            grep -q '"remaining":0' body.json && break
+          done
+
+  demo-reset:
+    if: github.event.schedule == '30 21 * * *' || startsWith(inputs.task, 'demo-reset')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Reset the demo organisation
+        env:
+          JOB_RUNNER_SECRET: ${{ secrets.JOB_RUNNER_SECRET }}
+          FORCE: ${{ inputs.task == 'demo-reset-forced' && '?force=1' || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${JOB_RUNNER_SECRET}" ]; then
+            echo "::error::The repository secret JOB_RUNNER_SECRET is not set."; exit 1
+          fi
+          status="$(curl -sS --max-time 90 -o body.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${JOB_RUNNER_SECRET}" "${BASE_URL}/api/demo/reset${FORCE}")"
+          if [ "${status}" != "200" ]; then
+            echo "::error::POST /api/demo/reset answered ${status}"; exit 1
+          fi
+          cat body.json; echo

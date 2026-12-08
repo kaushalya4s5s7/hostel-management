@@ -27,6 +27,8 @@ describe("storage configuration (AC9)", () => {
   const production = {
     ...valid,
     APP_ENV: "production",
+    // The demo: the only production setup that may keep the simulated provider.
+    DEMO_MODE: "true",
     BETTER_AUTH_URL: "https://hostel.example",
     MAIL_BACKEND: "ses",
     MAIL_FROM: "no-reply@hostel.example",

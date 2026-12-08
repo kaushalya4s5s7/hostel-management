@@ -269,6 +269,15 @@ const schema = z
     path: ["PAYMENT_WEBHOOK_SECRET"],
     error: "is required when APP_ENV=production",
   })
+  // review-round-1 AC1 (TD173): the simulated provider lets a resident complete their own payment
+  // without money moving. That is the demo's purpose (ADR-009, ADR-017) and nowhere else's.
+  .refine(
+    (env) => env.APP_ENV !== "production" || env.PAYMENT_PROVIDER === "razorpay" || env.DEMO_MODE,
+    {
+      path: ["PAYMENT_PROVIDER"],
+      error: "must be razorpay when APP_ENV=production, unless DEMO_MODE=true",
+    },
+  )
   .refine(
     (env) => env.PAYMENT_PROVIDER !== "razorpay" || env.PAYMENT_WEBHOOK_SECRET !== undefined,
     {

@@ -9,6 +9,7 @@ import { StatTile } from "@/components/layout/stat-tile";
 import { tableClasses } from "@/components/layout/table-classes";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { UnusableFilters } from "@/components/unusable-filters";
 import { Label } from "@/components/ui/label";
 import { addMonths } from "@/lib/billing/dates";
 import {
@@ -242,21 +243,7 @@ export default async function BillingPage({
         <h2 id="invoices" className="font-heading text-xl font-semibold">
           Invoices
         </h2>
-        {unusable.length > 0 ? (
-          <div
-            role="alert"
-            className="mt-3 max-w-3xl rounded-panel border border-destructive/40 bg-destructive/10 p-4 text-sm"
-          >
-            <p className="font-semibold">These filters can&apos;t be used</p>
-            <p className="mt-1">
-              {unusable.join(", ")}: not a value from the list, so the list below ignores{" "}
-              {unusable.length === 1 ? "it" : "them"}.
-            </p>
-            <Link href={base} className={`${LINK_CLASS} mt-2`}>
-              Show all invoices
-            </Link>
-          </div>
-        ) : null}
+        <UnusableFilters labels={unusable} href={base} linkLabel="Show all invoices" />
         <form
           method="get"
           className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(5,1fr)_auto] lg:items-end"
