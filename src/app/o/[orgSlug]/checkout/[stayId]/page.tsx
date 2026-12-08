@@ -171,8 +171,9 @@ export default async function StayCheckoutPage({
                     [
                       ["Deposit invoiced", settlement.figures.H],
                       ["Deposit paid", settlement.depositPaidPaise],
+                      ["Unpaid deposit cancelled", settlement.paid.unpaidDepositCancelled],
                       ["Deductions", settlement.figures.Q],
-                      ["Dues offset", settlement.figures.O],
+                      ["Dues offset", settlement.paid.duesOffsetFromPaid],
                       ["Credit due", settlement.figures.C],
                       ["Refundable", settlement.figures.R],
                       ["Dues still owed", settlement.figures.U],
@@ -187,8 +188,8 @@ export default async function StayCheckoutPage({
                 {settlement.depositPaidPaise < settlement.figures.H ? (
                   <p className="text-muted-foreground">
                     {formatPaise(settlement.figures.H - settlement.depositPaidPaise)} of the deposit
-                    was invoiced but not paid. That invoice is part of the dues, so the dues offset
-                    cancels it and it is not refunded.
+                    was invoiced but not paid. That invoice is cancelled against the deposit it
+                    would have funded: it is not counted as held, as a dues offset or as a refund.
                   </p>
                 ) : null}
                 {settlement.disputeReason ? (

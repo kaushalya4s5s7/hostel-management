@@ -111,6 +111,51 @@ export function depositPaid(depositInvoiced: number, unpaidOnDepositInvoices: nu
   return Math.max(depositInvoiced - Math.max(unpaidOnDepositInvoices, 0), 0);
 }
 
+export interface PaidBreakdown {
+  /** The deposit the resident actually paid: allocations to the deposit invoices. */
+  depositPaid: number;
+  /** The unpaid part of the deposit invoice, cancelled against the deposit it would have funded. */
+  unpaidDepositCancelled: number;
+  /** Other dues (rent, charges) paid out of the deposit the resident actually paid. */
+  duesOffsetFromPaid: number;
+}
+
+/**
+ * The ledger's figures read by payment (review-round-1 AC14). The ledger's dues offset `O` mixes
+ * two things: the unpaid deposit invoice cancelling itself, and real dues paid out of a paid
+ * deposit. Here they are apart, so "dues offset" never counts money that was not received.
+ * When the deductions fit in the paid deposit,
+ * `depositPaid − Q − duesOffsetFromPaid + C = R`.
+ */
+export function paidBreakdown(
+  figures: Pick<SettlementFigures, "H" | "O">,
+  unpaidOnDepositInvoices: number,
+): PaidBreakdown {
+  const paid = depositPaid(figures.H, unpaidOnDepositInvoices);
+  const cancelled = Math.min(figures.H - paid, figures.O);
+  return {
+    depositPaid: paid,
+    unpaidDepositCancelled: cancelled,
+    duesOffsetFromPaid: figures.O - cancelled,
+  };
+}
+
+/**
+ * The refundable balance from payment records alone (review-round-1 AC14): the deposit paid,
+ * less deductions, less the dues other than the unpaid deposit invoice (a negative figure is a
+ * credit and is added), never below 0. `settlementFigures` gives the same `R` from the ledger,
+ * because an unpaid deposit invoice is in both the deposit invoiced and the dues and cancels
+ * out; the tests check the two against each other.
+ */
+export function refundFromPayments(input: {
+  depositPaid: number;
+  otherDues: number;
+  deductions: readonly number[];
+}): number {
+  const Q = input.deductions.reduce((sum, amount) => sum + amount, 0);
+  return Math.max(input.depositPaid - Q - input.otherDues, 0);
+}
+
 /**
  * The suggested `notice_shortfall` deduction (D12): `round_half_up(monthly rate × shortfall days
  * / days in the monthly period that contains the exit date)`. 0 when the exit is not early.

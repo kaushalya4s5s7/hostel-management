@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { depositPaid, settlementFigures, shortfallSuggestion } from "./settlement";
+import {
+  depositPaid,
+  paidBreakdown,
+  refundFromPayments,
+  settlementFigures,
+  shortfallSuggestion,
+} from "./settlement";
 
 const R = (rupees: number) => rupees * 100;
 
@@ -97,6 +103,99 @@ describe("depositPaid", () => {
       const source = readFileSync(page, "utf8");
       expect(source, page).toContain('["Deposit invoiced", settlement.figures.H]');
       expect(source, page).toContain('["Deposit paid", settlement.depositPaidPaise]');
+    }
+  });
+});
+
+// review-round-1 AC14: the refund is fixed by what was paid, not by what was invoiced.
+describe("the refund from payment records", () => {
+  it("equals the ledger's refundable balance whatever part of the deposit was never paid", () => {
+    const amounts = [0, 100_000, 400_000, 900_000];
+    for (const paid of amounts) {
+      for (const unpaid of amounts) {
+        for (const otherDues of [-300_000, 0, 250_000, 1_200_000]) {
+          for (const deduction of [0, 150_000, 400_000]) {
+            if (deduction > paid + unpaid) continue; // refused by the services (Q > H)
+            const ledger = settlementFigures({
+              depositHeld: paid + unpaid,
+              dues: otherDues + unpaid,
+              deductions: [deduction],
+            });
+            const fromPayments = refundFromPayments({
+              depositPaid: paid,
+              otherDues,
+              deductions: [deduction],
+            });
+            const label = `paid ${paid}, unpaid ${unpaid}, dues ${otherDues}, Q ${deduction}`;
+            expect(ledger.R, label).toBe(fromPayments);
+            // With no unpaid deposit invoice at all, the same payments give the same refund.
+            if (deduction <= paid) {
+              const noInvoice = settlementFigures({
+                depositHeld: paid,
+                dues: otherDues,
+                deductions: [deduction],
+              });
+              expect(noInvoice.R, label).toBe(fromPayments);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("a deposit nobody paid refunds nothing, and a credit is still returned", () => {
+    expect(refundFromPayments({ depositPaid: 0, otherDues: 0, deductions: [] })).toBe(0);
+    expect(refundFromPayments({ depositPaid: 0, otherDues: 500_000, deductions: [] })).toBe(0);
+    expect(refundFromPayments({ depositPaid: 0, otherDues: -200_000, deductions: [] })).toBe(
+      200_000,
+    );
+    expect(
+      refundFromPayments({ depositPaid: 400_000, otherDues: 100_000, deductions: [50_000] }),
+    ).toBe(250_000);
+  });
+});
+
+// review-round-1 AC14
+describe("paidBreakdown", () => {
+  it("the reviewers' case: nothing paid, so the invoice is cancelled and no dues are offset", () => {
+    const figures = settlementFigures({ depositHeld: 900_000, dues: 900_000, deductions: [] });
+    expect(paidBreakdown(figures, 900_000)).toEqual({
+      depositPaid: 0,
+      unpaidDepositCancelled: 900_000,
+      duesOffsetFromPaid: 0,
+    });
+  });
+
+  it("a part-paid deposit with unpaid rent: only the rent counts as a dues offset", () => {
+    // 4,000 of 9,000 paid; 1,500 rent unpaid.
+    const figures = settlementFigures({ depositHeld: 900_000, dues: 650_000, deductions: [] });
+    const paid = paidBreakdown(figures, 500_000);
+    expect(paid).toEqual({
+      depositPaid: 400_000,
+      unpaidDepositCancelled: 500_000,
+      duesOffsetFromPaid: 150_000,
+    });
+    expect(paid.depositPaid - figures.Q - paid.duesOffsetFromPaid + figures.C).toBe(figures.R);
+  });
+
+  it("a deposit paid in full: the breakdown is the ledger's own figures", () => {
+    const figures = settlementFigures({ depositHeld: 900_000, dues: 300_000, deductions: [] });
+    expect(paidBreakdown(figures, 0)).toEqual({
+      depositPaid: 900_000,
+      unpaidDepositCancelled: 0,
+      duesOffsetFromPaid: 300_000,
+    });
+  });
+
+  it("is shown on the staff and the portal settlement", () => {
+    for (const page of [
+      "src/app/o/[orgSlug]/checkout/[stayId]/page.tsx",
+      "src/app/portal/checkout/page.tsx",
+    ]) {
+      const source = readFileSync(page, "utf8");
+      expect(source, page).toContain("settlement.paid.unpaidDepositCancelled");
+      expect(source, page).toContain("settlement.paid.duesOffsetFromPaid");
+      expect(source, page).not.toContain("settlement.figures.O]");
     }
   });
 });

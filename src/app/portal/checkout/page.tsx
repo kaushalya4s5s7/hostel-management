@@ -85,8 +85,9 @@ export default async function PortalCheckoutPage() {
               [
                 ["Deposit invoiced", settlement.figures.H],
                 ["Deposit paid", settlement.depositPaidPaise],
+                ["Unpaid deposit cancelled", settlement.paid.unpaidDepositCancelled],
                 ["Deductions", settlement.figures.Q],
-                ["Dues taken from the deposit", settlement.figures.O],
+                ["Dues taken from the deposit", settlement.paid.duesOffsetFromPaid],
                 ["Credit due to you", settlement.figures.C],
                 ["Refundable", settlement.figures.R],
               ] as const
@@ -100,8 +101,8 @@ export default async function PortalCheckoutPage() {
           {settlement.depositPaidPaise < settlement.figures.H ? (
             <p className="mt-3 text-sm text-muted-foreground">
               {formatPaise(settlement.figures.H - settlement.depositPaidPaise)} of your deposit was
-              invoiced but not paid. That invoice is part of your dues, so it is cancelled against
-              the deposit and is not refunded.
+              invoiced but not paid. That invoice is cancelled: it is not counted as held, as dues
+              taken from your deposit or as a refund.
             </p>
           ) : null}
           {settlement.deductions.length > 0 ? (

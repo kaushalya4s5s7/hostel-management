@@ -5,9 +5,10 @@ import { periodContaining } from "@/lib/billing/periods";
 import {
   RESIDENT_VISIBLE_STATUSES,
   SETTLEMENT_STATUSES,
-  depositPaid,
+  paidBreakdown,
   settlementFigures,
   shortfallSuggestion,
+  type PaidBreakdown,
   type SettlementFigures,
   type SettlementStatus,
 } from "@/lib/settlement";
@@ -61,6 +62,8 @@ export interface SettlementView {
    * invoice: it is in dues, so the dues offset cancels it and it is never refunded.
    */
   depositPaidPaise: number;
+  /** The figures read by payment: what was paid, and the dues offset without the unpaid deposit. */
+  paid: PaidBreakdown;
   /** A suggested `notice_shortfall` deduction in paise: 0 when none (never saved by itself). */
   shortfallSuggestionPaise: number;
   submittedAt: Date | null;
@@ -136,7 +139,8 @@ export async function viewOf(
                  and s.approved_at
                      < coalesce(${row.approvedAt}::timestamptz, 'infinity'::timestamptz)),
              '-infinity'::timestamptz)`);
-  const depositPaidPaise = depositPaid(figures.H, Number(unpaidRows[0]?.unpaid ?? 0));
+  const paid = paidBreakdown(figures, Number(unpaidRows[0]?.unpaid ?? 0));
+  const depositPaidPaise = paid.depositPaid;
 
   let suggestion = 0;
   if (!stored) {
@@ -220,6 +224,7 @@ export async function viewOf(
     figures,
     figuresStored: stored,
     depositPaidPaise,
+    paid,
     shortfallSuggestionPaise: suggestion,
     submittedAt: row.submittedAt,
     submissionCount: row.submissionCount,

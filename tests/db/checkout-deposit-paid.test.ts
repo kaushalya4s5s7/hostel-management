@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { refundFromPayments } from "@/lib/settlement";
 import { withTenant } from "@/server/db/tenant";
 import { prepareSettlement, settlementForStay } from "@/server/settlement";
 import { database, pool } from "../support/inventory";
@@ -50,10 +51,23 @@ async function prepared(options: Parameters<typeof leaver>[1]) {
 describe("deposit invoiced and deposit paid (AC5)", () => {
   // AC5: the reviewers' case. Nothing was collected, so nothing is refundable.
   it("an unpaid 9,000 deposit: invoiced 9,000, paid 0, offset 9,000, refundable 0", async () => {
-    const { stayId } = await prepared({ deposit: 9_000, paidRupees: 0 });
+    const { stayId, residentId } = await prepared({ deposit: 9_000, paidRupees: 0 });
     const settlement = await view(stayId);
     expect(settlement.figures).toMatchObject({ H: 900_000, O: 900_000, R: 0 });
     expect(settlement.depositPaidPaise).toBe(0);
+    // AC14: read by payment, the unpaid invoice is cancelled and no dues are offset.
+    expect(settlement.paid).toEqual({
+      depositPaid: 0,
+      unpaidDepositCancelled: 900_000,
+      duesOffsetFromPaid: 0,
+    });
+    expect(
+      refundFromPayments({
+        depositPaid: await allocatedToDeposit(residentId),
+        otherDues: 0,
+        deductions: [],
+      }),
+    ).toBe(settlement.figures.R);
   });
 
   // AC5
@@ -62,6 +76,11 @@ describe("deposit invoiced and deposit paid (AC5)", () => {
     const settlement = await view(stayId);
     expect(settlement.figures).toMatchObject({ H: 900_000, O: 0, R: 900_000 });
     expect(settlement.depositPaidPaise).toBe(900_000);
+    expect(settlement.paid).toEqual({
+      depositPaid: 900_000,
+      unpaidDepositCancelled: 0,
+      duesOffsetFromPaid: 0,
+    });
   });
 
   // AC5: a part payment. What reached the deposit invoice is what counts as paid.
@@ -74,5 +93,14 @@ describe("deposit invoiced and deposit paid (AC5)", () => {
     expect(settlement.depositPaidPaise).toBe(allocated);
     // The unpaid part is in dues, so the offset cancels exactly that part.
     expect(settlement.figures.R).toBe(allocated);
+    // AC14: the refund worked out from the payment rows alone is the ledger's figure.
+    expect(settlement.paid).toEqual({
+      depositPaid: allocated,
+      unpaidDepositCancelled: 900_000 - allocated,
+      duesOffsetFromPaid: 0,
+    });
+    expect(refundFromPayments({ depositPaid: allocated, otherDues: 0, deductions: [] })).toBe(
+      settlement.figures.R,
+    );
   });
 });

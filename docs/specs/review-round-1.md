@@ -86,6 +86,12 @@ all properly".
   `ledger.view` sees "Remind on WhatsApp" and "Remind by SMS" when the resident owes something:
   links (`wa.me`, `sms:`) that open the app with the dues message written. Nothing is sent or
   recorded by the product; a phone that is not E.164 gets no link.
+- AC14: (the refund from payment records) `refundFromPayments` (deposit paid − deductions − dues
+  other than the unpaid deposit invoice, never below 0) equals `settlementFigures(...).R` for
+  every combination of paid and unpaid deposit, dues, credit and deductions the services accept.
+  `SettlementView.paid` holds the deposit paid, the unpaid deposit cancelled and the dues offset
+  that came out of the paid deposit; the staff and portal pages show these and never the
+  ledger's raw offset.
 - AC12: (Razorpay test mode on the deployed app, ADR-031) The Amplify build writes
   `PAYMENT_PROVIDER` from the Amplify variable of that name (default `simulated`); when it is
   `razorpay` it reads the two test keys from Parameter Store before the demo seed. No key is in

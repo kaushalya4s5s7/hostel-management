@@ -246,26 +246,40 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 
 ## How a settlement is calculated
 
-When a resident leaves, the settlement is worked out from the ledger, not from a stored
-balance:
+When a resident leaves, the refund is fixed by what was actually paid:
+
+**Refundable = deposit paid − deductions − other dues** (a credit the resident holds is added;
+never below zero).
 
 | Figure | Meaning |
 | --- | --- |
-| Deposit invoiced | The deposit the resident was invoiced for. The ledger records it as owed back to the resident the moment the invoice is issued |
-| Deposit paid | The part of that invoice the resident actually paid |
-| Dues | Everything invoiced and not yet paid, **including an unpaid deposit invoice** |
+| Deposit invoiced | The deposit the resident was invoiced for |
+| Deposit paid | The payments allocated to that invoice: money actually received |
+| Unpaid deposit cancelled | The part of the deposit invoice nobody paid. It is cancelled against itself and counts as nothing |
 | Deductions | Damage, cleaning and similar, each with a reason and optional evidence |
-| Dues offset | Dues cancelled against the deposit: the smaller of the dues and what is left of the deposit after deductions |
-| Refundable | Deposit invoiced − deductions − dues offset (+ any credit the resident holds) |
+| Dues offset | Other dues (rent, charges) paid out of the deposit the resident actually paid |
+| Refundable | Deposit paid − deductions − dues offset (+ any credit the resident holds) |
 
-**A deposit that was never collected is never refunded.** Example from the first review: a
-resident left before paying anything, and the exit issued their ₹9,000 deposit invoice. The
-deposit invoiced is ₹9,000 and the deposit paid is ₹0. The unpaid ₹9,000 invoice is in the
-dues, so the dues offset is ₹9,000 and the refundable balance is ₹9,000 − ₹9,000 = ₹0. The
-arithmetic was always right; the screen used to call the first figure "Deposit held", which read
-as money received. It now shows "Deposit invoiced" and "Deposit paid" side by side, with a
-sentence when part of the deposit was never paid. Had the resident paid ₹4,000 of it, deposit
-paid would be ₹4,000, the offset ₹5,000 and the refund ₹4,000.
+**A deposit that was never collected is never refunded, and never counted as held.** Example
+from the first review: a resident left before paying anything, and the exit issued their ₹9,000
+deposit invoice. Deposit invoiced ₹9,000, deposit paid ₹0, unpaid deposit cancelled ₹9,000,
+dues offset ₹0, refundable ₹0. Had the resident paid ₹4,000 of it, deposit paid would be
+₹4,000, the cancelled part ₹5,000 and the refund ₹4,000.
+
+How the backend gets there. The ledger records an invoiced deposit as owed back at once and the
+unpaid invoice as dues (ADR-028), and computes `refundable = deposit invoiced − deductions −
+dues`. The unpaid part of the deposit is in both terms, so it cancels out exactly and the result
+is the payment formula above. This is tested, not assumed: `refundFromPayments` works the refund
+out from payment records alone and `src/lib/settlement.test.ts` checks it against the ledger's
+figure over a grid of paid, unpaid, dues, credit and deduction amounts, and
+`tests/db/checkout-deposit-paid.test.ts` checks it against the allocation rows in PostgreSQL.
+The screen used to show the ledger's two raw figures ("Deposit held ₹9,000", "Dues offset
+₹9,000"), which read as money received; the settlement now returns the breakdown above.
+
+One limit, stated plainly: the ledger account for deposits still rises when a deposit is
+invoiced, not when it is paid, so a deposit-liability total read straight from the ledger
+includes invoiced deposits that are still unpaid. Moving that entry to the payment is a ledger
+change (TD182).
 
 The database protects the rest: a refund can't exceed the refundable balance, there is at most
 one refund per settlement (a unique constraint), a settlement at or above the approval threshold
@@ -279,7 +293,7 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | 2 | Scheduled jobs and the nightly reset not running | EventBridge Scheduler invokes a small Lambda that calls the job runner every 5 minutes and the demo reset every night at 03:00 IST ([`scripts/deploy-scheduler.sh`](scripts/deploy-scheduler.sh), ADR-032). A GitHub Actions schedule was tried first and GitHub never started it. The usage is inside the AWS free allowances |
 | 3 | Demo full of test data | The live end-to-end suite now ends with a forced demo reset, and the nightly reset runs. Without the secret the suite says that it left records behind |
 | 4 | README inconsistent | The stay flow, the status table and this section now describe what is built |
-| 5 | Settlement of an uncollected deposit | Explained in [How a settlement is calculated](#how-a-settlement-is-calculated); the screen now separates deposit invoiced from deposit paid |
+| 5 | Settlement of an uncollected deposit | Explained in [How a settlement is calculated](#how-a-settlement-is-calculated); the refund is fixed by the deposit actually paid, and the settlement shows deposit paid, the unpaid deposit cancelled and the real dues offset apart |
 | 6 | Database port, backups, malware scanning | See [What is deliberately not built](#what-is-deliberately-not-built) and [Backups and recovery](#backups-and-recovery) |
 | 7 | Sign-up blocked by the SES sandbox | Production access was requested on 7 December 2026 and is not granted yet. Until then a tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
 | 8 | A resolved complaint counted as open | Portal Home counts only open, assigned, in-progress and reopened complaints |
