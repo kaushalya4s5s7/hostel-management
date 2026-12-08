@@ -99,6 +99,12 @@ all properly".
   settlement's `U`. The table refuses a row with no source or with two. The deposit paid on the
   settlement still counts payments only. Nothing is posted to the ledger beyond the settlement
   transaction, and a refused second approval adds no row.
+- AC16: (operations without cost) `scripts/restrict-db-port.sh` allows port 5432 only from AWS's
+  published EC2 ranges for `ap-south-1`, removes `0.0.0.0/0`, refuses to act on fewer than 10
+  or more than 58 ranges, and opens the port again when the site stops answering ready.
+  `scripts/deploy-scheduler.sh` creates the alarms `hostel-jobs-trigger-errors` and
+  `hostel-jobs-trigger-silent` on the topic `hostel-alerts` and holds no address.
+  `scripts/restore-drill.sh` deletes its copy and its address rule on exit, whatever happened.
 - AC12: (Razorpay test mode on the deployed app, ADR-031) The Amplify build writes
   `PAYMENT_PROVIDER` from the Amplify variable of that name (default `simulated`); when it is
   `razorpay` it reads the two test keys from Parameter Store before the demo seed. No key is in

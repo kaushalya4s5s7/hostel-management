@@ -35,6 +35,8 @@ if [ "${1:-}" = "--remove" ]; then
   quiet aws iam delete-role --role-name "${ROLE}" || true
   quiet aws iam delete-role-policy --role-name "${INVOKE_ROLE}" --policy-name invoke-trigger || true
   quiet aws iam delete-role --role-name "${INVOKE_ROLE}" || true
+  quiet aws cloudwatch delete-alarms --region "${REGION}" \
+    --alarm-names hostel-jobs-trigger-errors hostel-jobs-trigger-silent || true
   echo "The scheduler is removed."
   exit 0
 fi
@@ -104,5 +106,25 @@ schedule() {
 }
 schedule hostel-jobs-run "rate(5 minutes)" /api/jobs/run 0
 schedule hostel-demo-reset "cron(30 21 * * ? *)" /api/demo/reset 2
+
+# 6. Alerts (free: within 10 alarms and 1,000 emails a month). One topic; an address is
+#    subscribed by hand and never written here:
+#      aws sns subscribe --region ap-south-1 --protocol email \
+#        --topic-arn arn:aws:sns:ap-south-1:<account>:hostel-alerts --notification-endpoint <address>
+#    hostel-jobs-trigger-errors: the app or database answered badly three ticks in a row.
+#    hostel-jobs-trigger-silent: no invocation in 15 minutes, so the schedule itself stopped.
+topic_arn="$(aws sns create-topic --region "${REGION}" --name hostel-alerts --query TopicArn --output text)"
+aws cloudwatch put-metric-alarm --region "${REGION}" --alarm-name hostel-jobs-trigger-errors \
+  --alarm-description "The job trigger failed in 3 of 3 five-minute periods: the app or the database is down." \
+  --namespace AWS/Lambda --metric-name Errors --dimensions "Name=FunctionName,Value=${FUNCTION}" \
+  --statistic Sum --period 300 --evaluation-periods 3 --datapoints-to-alarm 3 \
+  --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold \
+  --treat-missing-data notBreaching --alarm-actions "${topic_arn}" --ok-actions "${topic_arn}"
+aws cloudwatch put-metric-alarm --region "${REGION}" --alarm-name hostel-jobs-trigger-silent \
+  --alarm-description "The job trigger was not invoked for 15 minutes: the schedule stopped." \
+  --namespace AWS/Lambda --metric-name Invocations --dimensions "Name=FunctionName,Value=${FUNCTION}" \
+  --statistic Sum --period 300 --evaluation-periods 3 --datapoints-to-alarm 3 \
+  --threshold 1 --comparison-operator LessThanThreshold \
+  --treat-missing-data breaching --alarm-actions "${topic_arn}" --ok-actions "${topic_arn}"
 
 echo "The scheduler is deployed: ${FUNCTION}, hostel-jobs-run (5 minutes), hostel-demo-reset (03:00 IST)."

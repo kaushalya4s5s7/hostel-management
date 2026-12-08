@@ -84,3 +84,37 @@ describe("the live suite's demo reset", () => {
     expect(liveTeardown).toContain("response.status !== 200");
   });
 });
+
+// review-round-1 AC16: the free operations are scripts; these read them as text.
+describe("the operations scripts", () => {
+  const port = readFileSync("scripts/restrict-db-port.sh", "utf8");
+  const drill = readFileSync("scripts/restore-drill.sh", "utf8");
+
+  // AC16
+  it("narrows the database port to AWS's ranges and rolls back when the site is not ready", () => {
+    expect(port).toContain('p["region"] == os.environ["REGION"] and p["service"] == "EC2"');
+    expect(port).toContain('[ "${cidr}" = "0.0.0.0/0" ]');
+    expect(port).toContain('[ "${count}" -lt 10 ] || [ "${count}" -gt 58 ]');
+    expect(port).toMatch(/if ! ready; then[\s\S]*open_again\n\s+exit 1/);
+    expect(port).toContain("Nothing changed.");
+  });
+
+  // AC16
+  it("creates the two scheduler alarms on one topic and holds no address", () => {
+    expect(deploy).toContain("--alarm-name hostel-jobs-trigger-errors");
+    expect(deploy).toContain("--alarm-name hostel-jobs-trigger-silent");
+    expect(deploy).toContain("--treat-missing-data breaching");
+    expect(deploy).toContain('create-topic --region "${REGION}" --name hostel-alerts');
+    expect(deploy).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/);
+  });
+
+  // AC16
+  it("the restore drill always deletes its copy and its address rule, and prints no secret", () => {
+    expect(drill).toContain("trap cleanup EXIT");
+    expect(drill).toContain("--skip-final-snapshot --delete-automated-backups");
+    expect(drill).toContain("revoke-security-group-ingress");
+    // The database URL goes from Secrets Manager straight into the check, never into a variable.
+    expect(drill).toMatch(/--output text \|\n\s+node scripts\/db\/restore-drill-check\.ts/);
+    expect(drill).toContain("--use-latest-restorable-time");
+  });
+});
