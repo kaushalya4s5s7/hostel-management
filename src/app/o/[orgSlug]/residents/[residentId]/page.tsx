@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { BedPanel } from "@/components/allocation/bed-panel";
 import { CheckoutPanel } from "@/components/checkout/checkout-panel";
 import { ResidentBilling } from "@/components/billing/resident-billing";
+import { DuesReminderLinks } from "@/components/payments/dues-reminder-links";
 import { ResidentPayments } from "@/components/payments/resident-payments";
 import { StayHistory } from "@/components/allocation/stay-history";
 import { InviteResident } from "@/components/residents/invite-resident";
@@ -163,6 +164,15 @@ export default async function ResidentPage({
 
       {roleAllows(ctx.role, "ledger.view") ? (
         <ResidentPayments orgSlug={ctx.orgSlug} residentId={resident.id} />
+      ) : null}
+
+      {roleAllows(ctx.role, "ledger.view") ? (
+        <DuesReminderLinks
+          orgSlug={ctx.orgSlug}
+          residentId={resident.id}
+          residentName={resident.fullName}
+          phone={resident.phone}
+        />
       ) : null}
 
       <section aria-labelledby="profile" className="mt-8">

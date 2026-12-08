@@ -22,7 +22,8 @@ all properly".
   settlement wording, the complaint count, the filter notices, privacy and terms pages, portal
   accessibility tests, the tester path for sign-up, and an honest statement of backups.
 - Out (explicitly): closing the database port (needs a paid NAT gateway, TD1), malware scanning
-  of uploads (paid, TD5), WhatsApp and SMS (doc 01 §1.6, TD10), a changed settlement formula
+  of uploads (paid, TD5), WhatsApp and SMS sent by the product (doc 01 §1.6, TD10), a changed
+  settlement formula
   (ADR-028 stands).
 
 ## Behaviour (what, not how)
@@ -38,6 +39,8 @@ all properly".
   progress or reopened; resolved and closed ones are not open.
 - **Filter notices.** Maintenance, Tasks, Expenses and the open tickets report show the Billing
   notice when a URL filter was given with a value that is not in its list.
+- **WhatsApp and SMS.** There is no provider. Staff get links that open WhatsApp or their
+  messages app with the dues reminder written, and send it themselves.
 - **Privacy and terms.** `/privacy` and `/terms` exist, are public and are linked from the
   landing page footer and the sign-up page.
 - **Portal accessibility.** The portal pages pass axe at 375 px and 768 px, and the online
@@ -73,6 +76,10 @@ all properly".
 - AC9: (portal accessibility, TD140) At 375 px and 768 px the portal Home, Invoices, Payments,
   Complaints and Profile pages have no axe violation and no sideways scroll, and a resident pays
   an invoice online using only the keyboard.
+- AC11: (WhatsApp and SMS without a provider, F13.2, TD10) On the resident page, a holder of
+  `ledger.view` sees "Remind on WhatsApp" and "Remind by SMS" when the resident owes something:
+  links (`wa.me`, `sms:`) that open the app with the dues message written. Nothing is sent or
+  recorded by the product; a phone that is not E.164 gets no link.
 - AC10: (operations) Raising the database's backup retention to 7 days is tried; the result, the
   open port, the missing malware scan and the restore drill are stated in the README, each with
   what protects the data today and its plan.

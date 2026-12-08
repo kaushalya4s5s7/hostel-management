@@ -1,11 +1,12 @@
-# The live site, checked from outside once a day and on demand: scripts/smoke.sh reads only
+# The live site, checked from outside every hour and on demand (the free uptime check: GitHub
+# mails the repository owner when a scheduled run fails): scripts/smoke.sh reads only
 # (health, readiness, security headers, the demo buttons, the refusals of the job routes).
 # Amplify deploys `main` by itself; this is the check that the deployment answers.
 name: Live smoke
 
 on:
   schedule:
-    - cron: "30 3 * * *" # 09:00 IST
+    - cron: "17 * * * *" # every hour, off the top of the hour when schedules queue
   workflow_dispatch:
 
 permissions:

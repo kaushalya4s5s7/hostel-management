@@ -81,7 +81,7 @@ Browser ─► Amplify CloudFront + WAF ─► proxy.ts (cookie presence, reques
 | `tests/harness/` | Tests of the harness itself: repo hygiene (secrets ignored), the test-guard hook, rendering config + Edge scan, drift check, CI workflow shape |
 | `scripts/verify.sh` | **The gate**: Prettier, ESLint, `next typegen` + `tsc`, dependency rules, `check_docs.py`, `plan.py validate`, migration drift, Vitest (exit 3 if the test database is down) |
 | `.github/workflows/ci.yml` | CI on every push and pull request: Postgres 16 service, `scripts/verify.sh`, then `pnpm test:e2e`; actions pinned to SHAs |
-| `.github/workflows/smoke.yml` | Daily (and on demand) `scripts/smoke.sh` against the live URL; reads only |
+| `.github/workflows/smoke.yml` | Hourly (and on demand) `scripts/smoke.sh` against the live URL; reads only. The free uptime check: a failed run mails the repository owner |
 | `.github/workflows/jobs.yml` | The scheduler (ADR-030): `POST /api/jobs/run` every 5 minutes and `POST /api/demo/reset` nightly, with the repository secret `JOB_RUNNER_SECRET` |
 | `scripts/seed-demo.ts`, `scripts/platform-grant.ts`, `scripts/ts-paths.mjs` | `pnpm db:seed-demo` and `pnpm platform:grant` (as app_rw, the app's env); `ts-paths.mjs` lets plain Node run `src/` TypeScript (`@/` alias, extensionless imports, `server-only`), so `src/` keeps to erasable syntax |
 | `scripts/demo-reset.ts` | `pnpm demo:reset`: the nightly demo reset run by hand (same `resetDemo` as `POST /api/demo/reset`) |

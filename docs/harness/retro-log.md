@@ -752,3 +752,126 @@ A scripted replace anchored on a one-line `<form ...>` silently did nothing once
 - **How it was tackled:** the budget stays 300 ms; the file runs alone after everything else
   (`TIMING_FILES` in `vitest.config.ts`, the same mechanism as `CLOCK_FILES`).
 - **Permanent fix:** a test that asserts a wall-clock budget goes into `TIMING_FILES`.
+
+### R83: the end-to-end suite had gone red while the unit gate stayed green
+- **Problem:** during the feature rush the Playwright suite was not run for a day; `scripts/verify.sh`
+  (Vitest, lint, types) was GREEN the whole time. Run again before the release (2026-12-08,
+  `81c3fe1`), it found real faults that no unit test could see:
+  - after a failed submit, focus did not reach the first field in error: the form moved focus
+    before React had rendered the field;
+  - the demo buttons and the sidebar account menu had an accessible name different from their
+    visible text (WCAG 2.5.3);
+  - the portal profile threw for a signed-in user with no resident record;
+  - several tables made the whole page scroll sideways at 320 px, and the staff table could not
+    be reached by keyboard;
+  - the suite's own server read the developer's `.env.local`, so demo mode, the mail backend
+    and the storage backend leaked into the run and changed results from machine to machine.
+- **How it was tackled:** each fault fixed in the product, not in the spec files:
+  `focusWhenReady` (`src/lib/focus.ts`, with its unit test) retries until the field exists and
+  every form uses it; the visible text was made the accessible name; the profile page renders
+  its empty state; `tableClasses` wraps tables in their own scroll container with a keyboard
+  stop; `playwright.config.ts` sets `DEMO_MODE`, `MAIL_BACKEND` and `STORAGE_BACKEND` itself.
+  Spec files were changed only where navigation or a label had deliberately changed.
+- **Permanent fix:** CI runs `pnpm test:e2e` after `scripts/verify.sh` on every push
+  (`.github/workflows/ci.yml`), and `main` is protected by that check, so the suite cannot go
+  red unnoticed again. Layer: sensor.
+
+### R84: the live suite's journeys were left in the shared demo, and the reviewers saw them
+- **Problem:** `pnpm test:e2e:live` (release-05) and the evaluator runs write residents, stays,
+  tickets, payments and notices into the public demo organisation. Nothing removed them: the
+  nightly reset needed a scheduler that was never created (TD172). The reviewers opened the
+  demo and found "Live Journey mxd…" residents in Checkout, 31 residents where the seed has 8.
+  The progress log had recorded the leftovers as a "gotcha" and moved on.
+- **How it was tackled:** `resetDemo({ force })` behind `POST /api/demo/reset?force=1` rotates the
+  demo again on a day it was already seeded (an unforced reset does nothing then, which includes
+  the day of a deployment); `e2e/live/global-teardown.ts` calls it when `JOB_RUNNER_SECRET` is in
+  the environment and prints "Demo NOT reset" when it is not. The nightly reset now runs from
+  `.github/workflows/jobs.yml` (ADR-030).
+- **Permanent fix:** a suite that writes into shared data ends by restoring it, and says so when
+  it could not; `tests/harness/jobs-workflow.test.ts` checks the teardown is wired and
+  `tests/db/demo-reset.test.ts` the forced rotation. Layer: sensor.
+
+### R85: a security finding about money was registered as debt instead of fixed
+- **Problem:** the security review (2026-12-08, `agent-skills:security-auditor`, read-only) found
+  no blocker and three follow-ups. One of them, TD173, said the simulated payment provider was
+  accepted with `APP_ENV=production`: a resident could complete their own pending payment
+  without money moving. It was written into `docs/tech-debt.md` with the trigger "before the
+  first real tenant" and the release went out. The reviewers listed it first under "must fix".
+- **How it was tackled:** one refinement in `src/server/env.ts`: in production the provider must
+  be `razorpay` unless `DEMO_MODE=true`, so the app refuses to start otherwise
+  (`src/server/env-provider-guard.test.ts`). Six production fixtures in the environment tests and
+  the production-mode end-to-end test (`e2e/mailbox.spec.ts`) had silently relied on the old
+  default; each now states what it is (the demo, or Razorpay test keys). The other two findings
+  stay open with their triggers: TD174 (sign-up reveals a registered email) and TD175
+  (`TRUSTED_PROXY_HOPS` unconfirmed on the live path).
+- **Permanent fix:** a review finding that lets someone move money, bypass a permission or read
+  another tenant is fixed before the release, whatever the demo needs; only findings with no
+  such path may become debt. The go/no-go entry names each registered finding and why it is
+  safe to ship. Layer: guide.
+
+### R86: the feature evaluation found what the tests had not asked
+- **Problem:** the `evaluator` agent checked 19 feature specs against the live site (2026-12-08,
+  twice, with saved demo sessions). Eleven specs passed on everything checkable from outside.
+  The failures were all places where a criterion existed and no test had pinned it:
+  - billing AC22: an invoice list with an unusable URL filter showed every invoice, with no
+    message;
+  - resident-portal AC16: Contacts and Moving out had `dt` and `dd` outside a group of their
+    `dl` (an axe violation), and the Pay and receipt links were under 44 px;
+  - app-redesign AC7: the Maintenance and Tasks tables scrolled the page sideways at 320 px;
+  - registered, not fixed then: the same silent filters on Maintenance, Tasks, Expenses and a
+    report (TD177), Portal Home counting a resolved complaint as open (TD181).
+- **How it was tackled:** first round (`37a458d`): `invalidInvoiceFilters` and a notice on
+  Billing; valid `dl` groups (`contacts-card.test.tsx` checks the markup); `min-h-11` on the two
+  links; the tables in their own scroll container. Second round, after the reviewers raised the
+  registered ones too (`a02b022`): one shared `unusableFilters` (`src/lib/list-filters.ts`) and
+  `<UnusableFilters>` on all five pages; the complaint count names the four open statuses in
+  `src/server/residents/portal-home.ts` instead of "everything but closed".
+- **Permanent fix:** `src/lib/list-filters.test.ts` fails when a list page of the criterion does
+  not render the notice; `tests/db/portal-home.test.ts` holds one ticket in every status. A
+  criterion that says `VALIDATION_FAILED` for a page gets a page-level check, not only a
+  service-level one. Layer: sensor.
+
+### R87: fixing one page of a class of fault, and registering the rest
+- **Problem:** R86's first round fixed the silent filter on Billing and registered the identical
+  fault on four other pages as TD177 "next change to those pages". The reviewers reported the
+  four pages the same day. The Billing fix had also been written as a page-local block, so it
+  could not be reused as it was.
+- **How it was tackled:** the helper and the notice were extracted and applied to every page
+  with URL filters; Billing now uses the shared component.
+- **Permanent fix:** when a finding names one instance, search for the others before closing it
+  and fix the class, or say in the ticket why an instance is different. Layer: guide.
+
+### R88: the README said two different things about the same feature
+- **Problem:** the status banner was updated to "Phase 1 is complete" and the stay-flow section
+  still said inspection, deductions and refund were "still being built". The README test checked
+  structure (sections, the configuration table, commands) and not statements about status.
+- **How it was tackled:** the sentence was rewritten; a "What changed after the first review"
+  table answers each of the reviewers' points, and "What is deliberately not built" gives the
+  reason, the protection in place and the plan for each gap.
+- **Permanent fix:** `tests/harness/readme.test.ts` refuses "still being built", requires the
+  settlement explanation and an answer to each of the eleven points. Layer: sensor.
+
+### R89: a correct figure with a label that read as money received
+- **Problem:** the settlement showed "Deposit held ₹9,000" for a resident who had paid nothing.
+  The ledger records a deposit as a liability when it is invoiced (ADR-028), the unpaid invoice
+  is in dues, and the dues offset cancels it, so the refundable ₹0 was right. The label used the
+  ledger's word for a screen read by an accountant, and the reviewers asked whether an
+  uncollected deposit could be counted as held.
+- **How it was tackled:** the formula was left alone. `SettlementView.depositPaidPaise` (what was
+  paid on the deposit invoices this settlement covers) is shown beside "Deposit invoiced", with a
+  sentence when the two differ; `tests/db/checkout-deposit-paid.test.ts` covers unpaid, part-paid
+  and paid deposits.
+- **Permanent fix:** a figure on a money screen is named for what the reader would check it
+  against (invoiced, paid, refunded), not for its ledger account. Layer: guide.
+
+### R90: "not possible without paying" was written before the free route was looked for
+- **Problem:** WhatsApp reminders, the scheduler and the uptime check were each recorded as
+  "needs a paid service" (TD10, TD172). A free route existed for all three.
+- **How it was tackled:** the scheduler and the nightly reset run from a GitHub Actions schedule
+  (ADR-030); the live smoke check runs hourly and mails the owner on failure; staff get
+  "Remind on WhatsApp" and "Remind by SMS" links that write the dues message and open the app
+  (`src/lib/reminder-links.ts`, A172), so no provider is needed. Checked and found to have no
+  free route: seven days of automated backups (the free plan refuses it), a private database
+  endpoint (needs a NAT gateway), managed malware scanning.
+- **Permanent fix:** before an item is recorded as deferred for cost, the entry names the free
+  alternatives considered and why each was or was not used. Layer: guide.

@@ -282,19 +282,19 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | 7 | Sign-up blocked by the SES sandbox | Production access was requested on 7 December 2026 and is not granted yet. Until then a tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
 | 8 | A resolved complaint counted as open | Portal Home counts only open, assigned, in-progress and reopened complaints |
 | 9 | Invalid filters ignored silently | Maintenance, Tasks, Expenses, the open-tickets report and Billing name the filter they could not use and link to the unfiltered list. The other reports already did |
-| 10 | No privacy or terms pages; no WhatsApp or SMS | `/privacy` and `/terms` exist and are linked from the landing footer and sign-up. WhatsApp and SMS are not built (below) |
+| 10 | No privacy or terms pages; no WhatsApp or SMS | `/privacy` and `/terms` exist and are linked from the landing footer and sign-up. WhatsApp and SMS are not sent automatically; staff get one-tap links that write the reminder (below) |
 | 11 | Portal accessibility and keyboard payment untested | Tested on the live site at 375 px and 768 px: ten portal pages pass axe without sideways scroll, and a resident pays online with the keyboard only (`e2e/live/portal-accessibility.spec.ts`). Nothing needed fixing |
 
 ### What is deliberately not built
 
 | Not built | Why | What protects you today | Plan |
 | --- | --- | --- | --- |
-| **WhatsApp and SMS reminders** (the PRD lists WhatsApp) | They need a WhatsApp Business account and approved message templates, which are outside the assignment | Reminders and notices go out in-app and by email; the channel is an interface, so another one is an adapter, not a redesign | Add a WhatsApp adapter when a Business account exists (TD10) |
+| **WhatsApp and SMS reminders** sent automatically (the PRD lists WhatsApp) | Sending them needs a WhatsApp Business account, approved templates and a paid SMS route | Reminders go out by themselves in-app and by email. For WhatsApp and SMS the resident page has **Remind on WhatsApp** and **Remind by SMS**: they open the app with the dues message written and staff send it from their own number, with no provider and no cost | Add a WhatsApp adapter when a Business account exists (TD10) |
 | **A private database endpoint** (port 5432 is reachable from the internet) | Amplify's compute has no fixed addresses and reaches a private database only through a NAT gateway, which is a paid resource | TLS with pinned certificate authorities is required, the password is a 32-character secret in Secrets Manager, the app's role cannot bypass row-level security, and storage is encrypted | Move the instance to private subnets behind a NAT gateway or move compute into the VPC (TD1) |
 | **Seven days of backups** | The AWS free plan refuses more than one day (`FreeTierRestrictionError`, tried again on 8 December 2026) | One day of point-in-time recovery; the ledger and audit tables refuse updates and deletes | Set retention to 7 on a paid plan: one command (TD19) |
 | **A restore drill** | Not run yet: it creates a second database for an hour, which the account owner must approve | The restore steps are written under [Backups and recovery](#backups-and-recovery) | Run and time it before the first real tenant |
 | **Malware scanning of uploads** | The managed scanner (GuardDuty Malware Protection for S3) is paid | Uploads are limited by type, size and content signature; files are private, served only as downloads through 60-second links, never rendered by the app | Turn the scanner on for the bucket and quarantine on a finding (TD5) |
-| **Firewall rules, alarms, uptime check, budget** | Paid AWS resources; the account has no credits | Rate limits and lockouts in the app; a daily smoke check from GitHub Actions | Tickets 02 and 03 of `release` hold the exact shape (TD172) |
+| **Edge firewall rules and CloudWatch alarms** | Paid AWS resources; the account has no credits | Rate limits and lockouts in the app. The free stand-ins are in place: an hourly check of the live site from GitHub Actions (health, database, storage, security headers) that mails the owner when it fails, the 5-minute job call that fails the same way when the app or database is down, and a zero-spend AWS budget on the account | Tickets 02 and 03 of `release` hold the exact shape (TD172) |
 | **Live payments** | Razorpay live mode needs a registered business | Razorpay test mode and the simulated provider | Per-organisation live keys (TD9) |
 
 ## Features
