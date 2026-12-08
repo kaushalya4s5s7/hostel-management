@@ -178,9 +178,9 @@ This is fixed when:
   - the last days: if the stay's coverage ends before the exit date, the engine bills the
     resident in the stay's property up to the exit date: on the cycle invoice of the billing
     period that contains the day before the exit, or, when that period's cycle invoice already
-    exists, on the next period's (the catch-up a run would do). It is issued now, due today,
-    with its deposit invoice if the chain never had one. A later cycle run finds nothing more
-    to bill for the ended stay;
+    exists, on the next period's (the catch-up a run would do). It is issued now, due today.
+    A deposit never invoiced during the stay is not invoiced at the exit (review-round-1
+    AC17). A later cycle run finds nothing more to bill for the ended stay;
   - lock order: resident, bed, stay, notice, then billing's invoices and number sequence.
 - **Release.** The board shows the bed as Cleaning; it is not allocatable until a member with
   `inventory.condition` marks it ready (feature 2). Then it can be held or assigned from the

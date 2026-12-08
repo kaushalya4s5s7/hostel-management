@@ -24,7 +24,8 @@ import { codeOf, database, fieldErrorsOf, newStaff, pool } from "../support/inve
 /**
  * Physical exit (checkout-and-settlement-02): AC5 (the stay ends, the notice completes, the bed
  * is Cleaning, the resident checked out, the January days after the exit are credited), AC6 (the
- * last days are invoiced, with the chain's deposit; the next run issues nothing), AC7 (rules) and
+ * last days are invoiced; the next run issues nothing; review-round-1 AC17: a deposit that was
+ * never invoiced during the stay is not invoiced at the exit), AC7 (rules) and
  * a cycle run racing an exit for one resident.
  */
 afterAll(() => pool.end());
@@ -155,8 +156,9 @@ describe("confirmExit (AC5)", () => {
 });
 
 describe("the last days are invoiced (AC6)", () => {
-  // AC6
-  it("issues the January invoice with a proration line and the deposit invoice, then the 1 Feb run issues nothing", async () => {
+  // AC6, review-round-1 AC17: the stay was never billed, so its deposit was never invoiced; the
+  // exit bills the days lived and does not start asking for a deposit on the way out.
+  it("issues the January invoice with a proration line and no deposit invoice, then the 1 Feb run issues nothing", async () => {
     const site = await billingSite("exit6a", { beds: 4 });
     const { stayId, residentId } = await placeStay(site.org, {
       propertyId: site.propertyId,
@@ -176,7 +178,7 @@ describe("the last days are invoiced (AC6)", () => {
     const cycle = invoices.filter((i) => i.kind === "cycle");
     const deposit = invoices.filter((i) => i.kind === "deposit");
     expect(cycle).toHaveLength(1);
-    expect(deposit).toHaveLength(1);
+    expect(deposit).toHaveLength(0);
     expect(cycle[0]).toMatchObject({ period_start: "2027-01-01", total_paise: "377419" });
     const lines = await linesOf(site.org, cycle[0]!.id);
     expect(lines.map((l) => [l.kind, l.amount_paise, l.period_from, l.period_to])).toEqual([

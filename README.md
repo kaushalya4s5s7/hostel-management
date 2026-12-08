@@ -262,7 +262,8 @@ never below zero).
 
 **A deposit that was never collected is never refunded, and never counted as held.** Example
 from the first review: a resident left before paying anything, and the exit issued their ₹9,000
-deposit invoice. Deposit invoiced ₹9,000, deposit paid ₹0, unpaid deposit cancelled ₹9,000,
+deposit invoice (an exit no longer does that: a deposit never invoiced during the stay is not
+invoiced on the way out). Deposit invoiced ₹9,000, deposit paid ₹0, unpaid deposit cancelled ₹9,000,
 dues offset ₹0, refundable ₹0. Had the resident paid ₹4,000 of it, deposit paid would be
 ₹4,000, the cancelled part ₹5,000 and the refund ₹4,000.
 

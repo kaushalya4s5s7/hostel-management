@@ -99,6 +99,9 @@ all properly".
   settlement's `U`. The table refuses a row with no source or with two. The deposit paid on the
   settlement still counts payments only. Nothing is posted to the ledger beyond the settlement
   transaction, and a refused second approval adds no row.
+- AC17: (no deposit invoice at exit) final billing of an ended stay issues the invoice for the
+  days never billed and no deposit invoice, also when the stay never had one. Deposit invoices
+  issued during a stay are unchanged.
 - AC16: (operations without cost) `scripts/restrict-db-port.sh` allows port 5432 only from AWS's
   published EC2 ranges for `ap-south-1`, removes `0.0.0.0/0`, refuses to act on fewer than 10
   or more than 58 ranges, and opens the port again when the site stops answering ready.

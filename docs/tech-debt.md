@@ -36,9 +36,8 @@ deployed by Amplify, with `scripts/verify.sh`, the end-to-end tests, `pnpm test:
 8. Port 5432 allows only AWS's EC2 ranges for `ap-south-1` (TD1). A script run from a laptop
    against the live database needs `scripts/restrict-db-port.sh --allow <cidr>` first; if the
    site ever answers not ready after AWS adds a range, run the script again.
-9. Approval writes a settlement's dues offset onto the invoices it pays (ADR-033). Left in
-   TD182: deposit liability posts at invoice, and final billing still issues a deposit invoice
-   at exit for a stay that never had one.
+9. Approval writes a settlement's dues offset onto the invoices it pays (ADR-033). An exit no
+   longer issues a deposit invoice (AC17). Left in TD182: deposit liability posts at invoice.
 
 ## Deferred by design (each has a trigger)
 
@@ -140,4 +139,4 @@ deployed by Amplify, with `scripts/verify.sh`, the end-to-end tests, `pnpm test:
 | TD179 | The font criteria of `brand-jostel` AC3 and `app-redesign` AC1 name Instrument Serif headings and Instrument Sans with Bricolage Grotesque; the product ships Figtree with Instrument Serif for the italic phrase, as the README says | The frozen specs describe an earlier type choice | A brand change: write the type choice into a new spec | evaluator 2026-12-08 |
 | TD180 | `/portal/payments/<unknown or foreign id>` and `/portal/payments/return` answer HTTP 200 with the not-found page (the route has a `loading.tsx`, so the response starts before the lookup); `POST /api/mail/events` unsigned answers 404 where the contract lists 400 or 403 | Nothing leaks; a client that reads only the status sees 200 | Next change to the portal payment pages | evaluator 2026-12-08 |
 | TD181 | Small faults seen on the live demo: the landing carousel jumps from 1 to 4 on one Next click at 1280 px; "1 attempts" on the reminder panel; no robots file; the cancel-hold dialog shows no message for an empty reason when the browser check is bypassed | Cosmetic | Next change to each page | evaluator 2026-12-08 |
-| TD182 | The deposit-liability account rises when a deposit is invoiced, not when it is paid (ADR-028). Also: final billing issues a deposit invoice at exit when the stay never had one, which the settlement then cancels (ADR-033) | While a deposit invoice is unpaid during a stay, a deposit-liability total from the ledger includes it; the settlement removes it at approval. A resident who left without ever being invoiced a deposit gets a deposit invoice and its cancellation on the same day. Refund amounts are not affected (review-round-1 AC14, AC15) | Before the first real tenant: decide whether deposit liability posts at payment, and stop issuing a deposit invoice for an ended stay; a spec and an ADR that supersedes part of ADR-028 | `src/server/billing/engine.ts`, `src/server/billing/final.ts` |
+| TD182 | The deposit-liability account rises when a deposit is invoiced, not when it is paid (ADR-028). Final billing no longer issues a deposit invoice at exit (review-round-1 AC17, 2026-12-09) | While a deposit invoice is unpaid during a stay, a deposit-liability total from the ledger includes it; the settlement removes it at approval. Refund amounts are not affected (review-round-1 AC14, AC15) | Before the first real tenant: decide whether deposit liability posts at payment; a spec and an ADR that supersedes part of ADR-028 | `src/server/billing/engine.ts` |

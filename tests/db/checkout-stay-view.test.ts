@@ -63,7 +63,8 @@ describe("stayCheckout and the tiles", () => {
     );
     const view = await stayCheckout(site.org.ownerCtx, { stayId }, deps);
     expect(view).toMatchObject({ status: "ended", endDate: "2027-01-25", keysReturned: true });
-    expect(view.invoices.map((i) => i.kind).sort()).toEqual(["cycle", "deposit"]);
+    // review-round-1 AC17: the stay was never billed before, and the exit invoices no deposit.
+    expect(view.invoices.map((i) => i.kind).sort()).toEqual(["cycle"]);
 
     const warden = await newStaff(site.org, "warden");
     expect((await stayCheckout(warden.ctx, { stayId }, deps)).invoices).toEqual([]);

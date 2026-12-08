@@ -10,7 +10,7 @@ import { billChunk, loadChunk, loadPropertyContext, lockResidents } from "./engi
 export interface FinalBilling {
   /** Credit adjustments issued for days billed at or after the exit. */
   credits: number;
-  /** Invoices issued for the days never billed (the cycle invoice and any deposit invoice). */
+  /** Invoices issued for the days never billed (the cycle invoice). */
   invoices: number;
 }
 
@@ -20,8 +20,8 @@ export interface FinalBilling {
  * days never billed up to the end through the engine's single-resident path. The invoice is the
  * cycle invoice of the stay's billing period that contains the day before the end, or, when
  * that period's cycle invoice already exists, of the next period (the catch-up a run would do).
- * It is issued now and due today, with its deposit invoice if the chain never had one; a later
- * cycle run finds nothing more to bill for the stay. Runs in the caller's `withTenant`
+ * It is issued now and due today. A deposit that was never invoiced during the stay is not
+ * invoiced now (review-round-1 AC17); a later cycle run finds nothing more to bill for the stay. Runs in the caller's `withTenant`
  * transaction after the stay row ended (lock order: resident, then invoices, then the number
  * sequence).
  */
@@ -60,6 +60,7 @@ export async function finalizeEndedStay(
     tx,
     { property, periodStart, actor, runId: null, jobId: null, now: options.now },
     [stay.resident_id],
+    { withoutDeposits: true },
   );
   return { credits: credited.credits + result.credits, invoices: result.invoices };
 }

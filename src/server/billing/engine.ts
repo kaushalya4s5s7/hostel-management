@@ -525,7 +525,7 @@ export async function billChunk(
   tx: Transaction,
   target: BillTarget,
   residentIds: readonly string[],
-  options: { asAt?: (data: ChunkData) => void } = {},
+  options: { asAt?: (data: ChunkData) => void; withoutDeposits?: boolean } = {},
 ): Promise<ChunkResult> {
   const { property, periodStart } = target;
   await lockResidents(tx, property.orgId, residentIds);
@@ -533,6 +533,9 @@ export async function billChunk(
   // The demo bills periods in the past "as they stood then" (see billing/demo.ts).
   options.asAt?.(data);
   const plans = planChunk(data, property, periodStart, residentIds);
+  // Final billing of an ended stay: a deposit is taken to be held during a stay, so one that
+  // was never invoiced is not invoiced on the way out (review-round-1 AC17).
+  if (options.withoutDeposits) for (const plan of plans) plan.deposits = [];
   const issueDate = propertyDate(target.now, property.timezone);
   const dueDate = maxDate(periodStart, issueDate);
   const result: ChunkResult = {
