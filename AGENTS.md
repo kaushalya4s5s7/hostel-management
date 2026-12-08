@@ -4,7 +4,7 @@ Multi-tenant SaaS for hostels and PGs: properties, beds, residents, billing, pay
 checkout, maintenance and a resident portal (PRD Phase 1, FR-01…FR-17).
 Next.js 16.5 (App Router) + React 19.3 + TypeScript strict, PostgreSQL 16, AWS Amplify (`ap-south-1`).
 
-**State (2026-12-08):** Phase 1 is complete and live. New work starts at
+**State (2026-12-09):** Phase 1 is complete and live. New work starts at
 [`docs/tech-debt.md`](docs/tech-debt.md) "Pick up here".
 
 This file is the **map**. Keep it short and point to deeper docs. A closer `AGENTS.md` wins for

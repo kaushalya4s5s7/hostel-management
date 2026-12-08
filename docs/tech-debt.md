@@ -13,22 +13,32 @@ deployed by Amplify, with `scripts/verify.sh`, the end-to-end tests, `pnpm test:
 `review-round-1`: its spec lists the eleven points and its progress log what was done. What is left:
 
 1. **The scheduler is AWS** (ADR-032): EventBridge Scheduler and the Lambda `hostel-jobs-trigger`,
-   created by `scripts/deploy-scheduler.sh`. GitHub never started the schedule of ADR-030, and
-   the hourly schedule of `smoke.yml` has never started either, so nothing checks the site by
-   itself and nobody is notified when the trigger fails. The other AWS operations (firewall,
-   alarms, uptime check) are still not created (TD172). The account is on the AWS Free plan with
-   credits (checked 2026-12-08 with `aws freetier get-account-plan-state`): usage is taken from
-   the credits and cannot become a bill.
+   created by `scripts/deploy-scheduler.sh` with two alarms on the topic `hostel-alerts`
+   (subscribe an address by hand; the comment in the script has the command). GitHub never
+   started the schedule of ADR-030 nor the hourly one of `smoke.yml`. The edge firewall, the
+   outside uptime check and the database alarms are not created (TD172). The account is on the
+   AWS Free plan with credits until April 2027 (`aws freetier get-account-plan-state`): usage is
+   taken from the credits and cannot become a bill, and the plan ends then unless upgraded. The
+   human's rule is no cost: what is not inside a free allowance is documented, not built.
 2. Phase 2 of the PRD has no spec yet: start with `/feature <idea>`.
 3. SES is still in the sandbox (`ProductionAccessEnabled` false, 200 mails a day): mail reaches
    only verified addresses, so a new sign-up cannot verify its email unless its address was
-   verified in SES first. Production access was requested on 2026-12-07 and is not granted.
+   verified in SES first. Production access was requested on 2026-12-09 (review `PENDING`).
 4. `main` is protected (2026-12-08): the CI check `verify` must pass on a commit before `main`
    can move to it, so push `integration` first, wait for CI, then `git push origin integration:main`.
 5. The live suite (`pnpm test:e2e:live`) resets the demo when `JOB_RUNNER_SECRET` is in its
    environment; without it, its records stay until the nightly reset.
-6. The restore drill has not been run (it creates a second database for an hour: the human
-   approves the cost first), and backups stay at one day on the free plan (TD19).
+6. The restore drill is written (`scripts/restore-drill.sh`) and not run on the live database:
+   its second instance costs a few cents. Backups stay at one day on the free plan (TD19).
+7. The live site runs Razorpay in test mode (ADR-031): keys in Parameter Store, the webhook
+   added by hand in the Razorpay dashboard (KD111). `scripts/set-razorpay-keys.sh --back`
+   returns it to the simulated provider.
+8. Port 5432 allows only AWS's EC2 ranges for `ap-south-1` (TD1). A script run from a laptop
+   against the live database needs `scripts/restrict-db-port.sh --allow <cidr>` first; if the
+   site ever answers not ready after AWS adds a range, run the script again.
+9. Approval writes a settlement's dues offset onto the invoices it pays (ADR-033). Left in
+   TD182: deposit liability posts at invoice, and final billing still issues a deposit invoice
+   at exit for a stay that never had one.
 
 ## Deferred by design (each has a trigger)
 

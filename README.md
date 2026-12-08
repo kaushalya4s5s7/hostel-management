@@ -32,7 +32,7 @@ maintenance, communication and checkout, with a mobile-first resident portal.
 > they left open is in [`docs/tech-debt.md`](docs/tech-debt.md). [Try the demo](#try-the-demo)
 > without an account.
 >
-> **Review round 1 (8 December 2026):** the reviewers' eleven points are answered in
+> **Review round 1 (8 and 9 December 2026):** the reviewers' eleven points are answered in
 > [What changed after the first review](#what-changed-after-the-first-review), including what
 > was deliberately not built and why.
 
@@ -72,8 +72,8 @@ progress).
   delivered.
 
 **Signing up with your own email.** Sign-up sends a six-digit code by Amazon SES. The SES
-account is still in its sandbox (production access was requested on 7 December 2026 and is not
-granted yet), so the code reaches only
+account is still in its sandbox (production access was requested again on 9 December 2026 and
+is under review at AWS), so the code reaches only
 addresses verified in that account. A tester has two ways in today: the demo buttons above,
 which cover every role, or sending us the address to verify, after which sign-up, invitations
 and password reset reach it. Nothing else about sign-up differs in the sandbox.
@@ -217,7 +217,7 @@ What the assignment asked for:
 | A public GitHub repository | https://github.com/kaushalya4s5s7/hostel-management |
 | A working product, not a UI prototype | Real PostgreSQL, real email (SES), private file storage (S3), background jobs, payments in test mode |
 | Effective use of AI tools, in clear phases | [How this was built](#how-this-was-built): design, spec, tickets, one gate, independent review |
-| Testing, including edge cases | 235 test files and over 2,600 tests on a real PostgreSQL, plus 15 Playwright suites |
+| Testing, including edge cases | 245 test files and over 2,700 tests on a real PostgreSQL, plus 16 Playwright suites and 7 more that run against the live site |
 
 The PRD's Phase 1, requirement by requirement. Each feature has a spec with numbered acceptance
 criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
@@ -242,7 +242,7 @@ criteria in [`docs/specs/`](docs/specs/) and tickets with their progress in
 | FR-15 Resident portal and documents | Resident portal | 6/6 | Done |
 | FR-16 Operational dashboard and reporting | Dashboard and reports | 8/8 | Done: command centre, lists, expenses, exports, departures and the finance report |
 | FR-17 Platform subscriptions and support | Subscriptions and support, parts 1 and 2 | 9/9 | Done |
-| Non-functional (security, backup, monitoring) | Foundation, Release, Review round 1 | 20/22 | Done: foundation (11/11), the demo reset, the live end-to-end suite, the final reviews and the review round. Scheduled jobs run from EventBridge Scheduler and a small Lambda. Deliberately not done (2 tickets): the paid AWS operations resources (firewall, alarms, uptime check, budget) |
+| Non-functional (security, backup, monitoring) | Foundation, Release, Review round 1 | 20/22 | Done: foundation (11/11), the demo reset, the live end-to-end suite, the final reviews and the review round. Scheduled jobs run from EventBridge Scheduler and a small Lambda. Deliberately not done (2 tickets as written): of their AWS operations resources the scheduler and two alarms now exist; the edge firewall, the outside uptime check and the database alarms do not |
 
 ## How a settlement is calculated
 
@@ -300,8 +300,8 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | 3 | Demo full of test data | The live end-to-end suite now ends with a forced demo reset, and the nightly reset runs. Without the secret the suite says that it left records behind |
 | 4 | README inconsistent | The stay flow, the status table and this section now describe what is built |
 | 5 | Settlement of an uncollected deposit | Explained in [How a settlement is calculated](#how-a-settlement-is-calculated); the refund is fixed by the deposit actually paid, and the settlement shows deposit paid, the unpaid deposit cancelled and the real dues offset apart |
-| 6 | Database port, backups, malware scanning | See [What is deliberately not built](#what-is-deliberately-not-built) and [Backups and recovery](#backups-and-recovery) |
-| 7 | Sign-up blocked by the SES sandbox | Production access was requested on 7 December 2026 and is not granted yet. Until then a tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
+| 6 | Database port, backups, malware scanning | Port 5432 is closed to the internet: only AWS's Mumbai ranges, where the app connects from, are allowed. Two alarms watch the scheduled job call. Seven-day backups, the restore drill and malware scanning cost money on this account and are not done; each has its reason and plan in [What is deliberately not built](#what-is-deliberately-not-built) and [Backups and recovery](#backups-and-recovery) |
+| 7 | Sign-up blocked by the SES sandbox | Production access was requested again on 9 December 2026 and is under review at AWS. Until then a tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
 | 8 | A resolved complaint counted as open | Portal Home counts only open, assigned, in-progress and reopened complaints |
 | 9 | Invalid filters ignored silently | Maintenance, Tasks, Expenses, the open-tickets report and Billing name the filter they could not use and link to the unfiltered list. The other reports already did |
 | 10 | No privacy or terms pages; no WhatsApp or SMS | `/privacy` and `/terms` exist and are linked from the landing footer and sign-up. WhatsApp and SMS are not sent automatically; staff get one-tap links that write the reminder (below) |
@@ -390,9 +390,11 @@ seed to the next (TD164).
   optional), a reminder log and retry for finance staff, announcements scheduled for later, and
   SES bounces and complaints marked on the delivery log.
 - **Review round 1** (review-round-1): the fixes after the first review: the simulated provider
-  refused in production outside the demo, scheduled jobs from an AWS schedule, a demo that is
-  reset after the live test suite, deposit invoiced and deposit paid on the settlement, filter
-  notices on list pages, privacy and terms pages, and portal accessibility tests.
+  refused in production outside the demo and the live site moved to Razorpay test mode,
+  scheduled jobs from an AWS schedule with two alarms, a demo that is reset after the live test
+  suite, a settlement whose refund is checked against payment records and which closes the
+  invoices it pays, the database port closed to the internet, filter notices on list pages,
+  privacy and terms pages, and portal accessibility tests.
 - **Subscriptions and support** (subscriptions-and-support): plans with quotas checked
   atomically on every property and bed write, a 14-day trial, a grace period and then read-only
   mode (nothing is hidden or deleted), a Plan and usage page and status banner, a platform
@@ -540,8 +542,8 @@ process decided what it was allowed to call done.
    worktrees, each with its own test database, port and reserved migration numbers, then
    merged in a fixed order ([`docs/plans/PARALLEL.md`](docs/plans/PARALLEL.md)).
 
-Tests: 235 unit and integration test files (over 2,600 tests, on a real PostgreSQL, not
-mocks) and 15 Playwright suites, including accessibility scans and a 320 px layout.
+Tests: 245 unit and integration test files (over 2,700 tests, on a real PostgreSQL, not
+mocks) and 16 Playwright suites, including accessibility scans and a 320 px layout.
 
 The process is [`docs/harness/METHODOLOGY.md`](docs/harness/METHODOLOGY.md); the current
 status is [`docs/PIPELINE.md`](docs/PIPELINE.md); a map of all docs is
@@ -564,7 +566,7 @@ build, and seed the demo when `DEMO_MODE=true`. Everything is in `ap-south-1` (M
 | Parameter Store | `/hostel/prod/razorpay-key-id`, `/hostel/prod/razorpay-key-secret` (SecureString) | Razorpay test-mode keys, typed in through `scripts/set-razorpay-keys.sh` (ADR-031); Amplify variable `PAYMENT_PROVIDER=razorpay` |
 | IAM role | `hostel-amplify-compute` | The running app: the document bucket and `ses:SendEmail`, nothing else |
 | S3 | the private document bucket | SSE-S3, public access blocked, CORS for uploads from the app origin only, versioning off (a purge must really delete, ADR-024) |
-| SES | sender identity for `MAIL_FROM`; production access requested 2026-12-07 | Account suppression list on for bounces and complaints |
+| SES | sender identity for `MAIL_FROM`; in the sandbox, production access requested 2026-12-09 and under review | Account suppression list on for bounces and complaints |
 
 Roles were bootstrapped once with `scripts/db/bootstrap.ts` over verified TLS using the master
 secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file: the deployed
