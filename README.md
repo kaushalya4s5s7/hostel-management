@@ -73,7 +73,7 @@ progress).
 
 **Signing up with your own email.** Sign-up sends a six-digit code by Amazon SES. The SES
 account is still in its sandbox (production access was requested again on 9 December 2026 and
-is under review at AWS), so the code reaches only
+AWS declined it for this account), so the code reaches only
 addresses verified in that account. A tester has two ways in today: the demo buttons above,
 which cover every role, or sending us the address to verify, after which sign-up, invitations
 and password reset reach it. Nothing else about sign-up differs in the sandbox.
@@ -302,7 +302,7 @@ needs a second approver, and approved figures can't be changed (a trigger refuse
 | 4 | README inconsistent | The stay flow, the status table and this section now describe what is built |
 | 5 | Settlement of an uncollected deposit | Explained in [How a settlement is calculated](#how-a-settlement-is-calculated); the refund is fixed by the deposit actually paid, and the settlement shows deposit paid, the unpaid deposit cancelled and the real dues offset apart |
 | 6 | Database port, backups, malware scanning | Port 5432 is closed to the internet: only AWS's Mumbai ranges, where the app connects from, are allowed. Two alarms watch the scheduled job call. Seven-day backups, the restore drill and malware scanning cost money on this account and are not done; each has its reason and plan in [What is deliberately not built](#what-is-deliberately-not-built) and [Backups and recovery](#backups-and-recovery) |
-| 7 | Sign-up blocked by the SES sandbox | Production access was requested again on 9 December 2026 and is under review at AWS. Until then a tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
+| 7 | Sign-up blocked by the SES sandbox | Production access was requested again on 9 December 2026 and AWS declined it for this account, so SES stays in the sandbox. A tester uses the demo roles or an address we verify; see [Try the demo](#try-the-demo) |
 | 8 | A resolved complaint counted as open | Portal Home counts only open, assigned, in-progress and reopened complaints |
 | 9 | Invalid filters ignored silently | Maintenance, Tasks, Expenses, the open-tickets report and Billing name the filter they could not use and link to the unfiltered list. The other reports already did |
 | 10 | No privacy or terms pages; no WhatsApp or SMS | `/privacy` and `/terms` exist and are linked from the landing footer and sign-up. WhatsApp and SMS are not sent automatically; staff get one-tap links that write the reminder (below) |
@@ -567,7 +567,7 @@ build, and seed the demo when `DEMO_MODE=true`. Everything is in `ap-south-1` (M
 | Parameter Store | `/hostel/prod/razorpay-key-id`, `/hostel/prod/razorpay-key-secret` (SecureString) | Razorpay test-mode keys, typed in through `scripts/set-razorpay-keys.sh` (ADR-031); Amplify variable `PAYMENT_PROVIDER=razorpay` |
 | IAM role | `hostel-amplify-compute` | The running app: the document bucket and `ses:SendEmail`, nothing else |
 | S3 | the private document bucket | SSE-S3, public access blocked, CORS for uploads from the app origin only, versioning off (a purge must really delete, ADR-024) |
-| SES | sender identity for `MAIL_FROM`; in the sandbox, production access requested 2026-12-09 and under review | Account suppression list on for bounces and complaints |
+| SES | sender identity for `MAIL_FROM`; in the sandbox; production access requested 2026-12-09 and declined by AWS | Account suppression list on for bounces and complaints |
 
 Roles were bootstrapped once with `scripts/db/bootstrap.ts` over verified TLS using the master
 secret. TLS uses the pinned RDS CAs in `src/server/db/rds-ca.ts` (not a CA file: the deployed

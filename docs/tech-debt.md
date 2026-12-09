@@ -23,7 +23,8 @@ deployed by Amplify, with `scripts/verify.sh`, the end-to-end tests, `pnpm test:
 2. Phase 2 of the PRD has no spec yet: start with `/feature <idea>`.
 3. SES is still in the sandbox (`ProductionAccessEnabled` false, 200 mails a day): mail reaches
    only verified addresses, so a new sign-up cannot verify its email unless its address was
-   verified in SES first. Production access was requested on 2026-12-09 (review `PENDING`).
+   verified in SES first. Production access was requested on 2026-12-09 and AWS declined it (review `DENIED`; the
+   reason is in AWS's mail to the account address).
 4. `main` is protected (2026-12-08): the CI check `verify` must pass on a commit before `main`
    can move to it, so push `integration` first, wait for CI, then `git push origin integration:main`.
 5. The live suite (`pnpm test:e2e:live`) resets the demo when `JOB_RUNNER_SECRET` is in its
